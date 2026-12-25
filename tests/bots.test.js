@@ -26,6 +26,10 @@ test('only Yeezy knows where you are without seeing or hearing you', () => {
   }
 });
 test('your own team never gets to cheat', () => { for (const side of ['attack', 'defend']) { const m = new Match({ map: 'house', skill: 'yeezy', side, seed: dice(5) }); m.prepare(); m.begin(); m.arriving = () => false; for (const f of m.fighters) if (f.bot) assert.equal(!!f.brain.prey, f.team !== side); } });
+test('with people on both teams, Yeezy bots go for the nearest person against them', () => {
+  const m = new Match({ map: 'house', skill: 'yeezy', side: 'attack', seed: dice(5) }); m.prepare(); m.begin(); m.arriving = () => false; const [a, b] = m.team('defend'), [c, bot] = m.team('attack'); a.bot = b.bot = false; Object.assign(a, { x: bot.x + 9, z: bot.z, y: bot.y }); Object.assign(b, { x: bot.x + 3, z: bot.z, y: bot.y });
+  assert.equal(bot.brain.prey, b); b.alive = false; assert.equal(bot.brain.prey, a); assert.equal(m.team('defend')[2].brain.prey, c); a.alive = false; assert.equal(bot.brain.prey, null);
+});
 test('bots finish Yeezy rounds too, with nobody at the controls', () => {
   for (const [seed, map] of ['house', 'hotel', 'gnomes', 'library'].entries()) { const m = new Match({ map, skill: 'yeezy', side: seed % 2 ? 'attack' : 'defend', seed: dice(seed + 1) }); m.prepare(); m.begin(); let n = 0; while (!['done', 'over'].includes(m.phase) && n++ < 30 * 300) { m.step(1 / 30, { ...IDLE, yaw: m.player.yaw }); m.events.length = 0; } assert.ok(m.over, map); }
 });

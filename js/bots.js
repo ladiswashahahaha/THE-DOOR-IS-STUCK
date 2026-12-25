@@ -4,7 +4,6 @@ import { weak } from './acts.js';
 import { roomAt, siteAt } from './map.js';
 import { DOOR, DUCK, VAULT } from './world.js';
 import { rescue } from './bleed.js';
-import { SKILLS } from './ops.js';
 
 const gap = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, ((a.y ?? 0) - (b.y ?? 0)) * 1.4); // as match.js counts it
@@ -41,10 +40,9 @@ export class Brain {
   constructor(f, m) {
     Object.assign(this, { f, m, yaw: f.yaw, pitch: 0, foe: null, seen: 0, lost: 9, last: null, look: null, lookWait: 0, think: m.random() * 0.12, way: null, wayTo: null, wayWait: 0, err: [0, 0], errTo: [0, 0], errWait: 0, burst: 0, rest: 0, stuck: 0, at: { x: f.x, y: f.y, z: f.z }, side: 1, sideWait: 0, watch: [], phase: 'enter', pause: 0, done: new Set(), boards: [], press: {} });
   }
-  /** The player's own team can be better or worse than the other one. */
-  get skill() { const { f, m } = this; return m.withPlayer && f.team === m.side ? SKILLS[m.skill.mates] : m.skill; }
-  /** The player, if this bot always knows where they are. */
-  get prey() { const { f, m } = this, p = this.skill.knows ? m.player : null; return p?.alive && p.team !== f.team && !m.arriving(p) ? p : null; }
+  get skill() { return this.m.skill; }
+  /** The nearest person on the other team, if this bot always knows where people are. Not other bots: a team without people against it has to look and listen. */
+  get prey() { const { f, m } = this; if (!this.skill.knows) return null; let best = null; for (const o of m.fighters) if (!o.bot && o.alive && o.team !== f.team && !m.arriving(o) && (!best || far(o, f) < far(best, f))) best = o; return best; }
   /** Somebody shot it: that tells it roughly where from. */
   hit(by) { if (!this.foe) { this.last = { x: by.x, y: by.y, z: by.z, at: this.m.time }; this.alarm = 2.5; } }
 
@@ -75,14 +73,14 @@ export class Brain {
       if (front < (dist < 2.2 ? -0.2 : 0.35) && o !== this.foe) continue;
       if (dist > 34 || (dist > 5 && m.arriving(o))) continue;
       if (!m.sees(e, o.chest) && !m.sees(e, o.eye)) continue;
-      const reach = o === this.prey ? 40 : m.seenFrom(o, e) * (o === this.foe ? 1.4 : 1); if (dist > reach) continue; o.dim = Math.max(0.5, Math.min(1, 1.35 - dist / reach)); // people in the dark are hard to make out
+      const reach = this.skill.knows && !o.bot ? 40 : m.seenFrom(o, e) * (o === this.foe ? 1.4 : 1); if (dist > reach) continue; o.dim = Math.max(0.5, Math.min(1, 1.35 - dist / reach)); // people in the dark are hard to make out
       const score = dist * (o === this.foe ? 0.7 : 1); if (score < near) { near = score; best = o; }
     }
     this.sees = !!best; this.clearly = best?.dim ?? 1;
     if (!best && !this.foe && f.stun <= 0.4) this.beams(e, d);
     if (best) { if (best !== this.foe) { this.foe = best; this.seen = this.lost < 2 ? this.seen * 0.5 : 0; this.aimHead = m.random() < this.skill.head; } m.tell(f.team, best); }
   }
-  /** Yeezy: no need to see or hear the player. The gun is already on the spot where their head will appear. */
+  /** Yeezy: no need to see or hear people. The gun is already on the spot where their head will appear. */
   track() {
     const { f, m, prey: p } = this; if (!p || this.foe) return;
     this.last = { x: p.x, y: p.eye.y - 1.35, z: p.z, at: Math.max(this.last?.at ?? 0, m.time - 2.6) }; // an old sighting, so that nobody throws grenades at a wall

@@ -6,20 +6,20 @@ import { FIT } from './gear.js';
 const V = () => new THREE.Vector3(), FORWARD = new THREE.Vector3(0, 0, -1), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ANGLE = 0.5, POWER = 300;
 
-/** What a flashlight throws on a white wall: a hot middle, a weak ring, and spill that ends in a soft edge. */
-function pattern() {
-  const n = 256, c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d'), img = g.createImageData(n, n);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const dx = (x + 0.5) / n - 0.5, dy = (y + 0.5) / n - 0.5, r = Math.hypot(dx * 1.03, dy) * 2, a = Math.atan2(dy, dx);
-    const hot = Math.exp(-((r / 0.23) ** 2)), ring = Math.exp(-(((r - 0.36 - 0.006 * Math.sin(a * 3)) / 0.045) ** 2)) * 0.045, spill = 0.17 * (1 - r * 0.35), edge = clamp((0.97 - r) / 0.1, 0, 1), v = (hot * 0.85 + ring + spill) * edge * edge * (3 - 2 * edge);
-    const warm = clamp((r - 0.25) * 0.25, 0, 0.12), i = (y * n + x) * 4, to = (q) => 255 * clamp(q, 0, 1) ** (1 / 2.2); img.data[i] = to(v); img.data[i + 1] = to(v * (0.99 - warm * 0.5)); img.data[i + 2] = to(v * (0.95 - warm)); img.data[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t;
-}
+/** What a flashlight throws on a white wall: a hot middle, a weak ring, and spill that ends in a soft edge. Worked out in
+ *  the shader and not kept as a picture, because every flashlight would need its own picture slot and most cards have 16. */
+const DECAY = 1.75; // no other light has this, which is how the shader knows a flashlight
+export const BEAM = {
+  code: `vec3 beam( float c ) {
+    float r = sqrt( max( 0.0, 1.0 - c * c ) ) / max( c, 0.01 ) / ${Math.tan(ANGLE).toFixed(5)}, ring = ( r - 0.36 ) / 0.045, edge = smoothstep( 0.0, 1.0, ( 0.97 - r ) / 0.1 ), warm = clamp( ( r - 0.25 ) * 0.25, 0.0, 0.12 );
+    return min( ( 0.85 * exp( - r * r / 0.0529 ) + 0.045 * exp( - ring * ring ) + 0.17 * ( 1.0 - r * 0.35 ) ) * edge, 1.0 ) * vec3( 1.0, 0.99 - warm * 0.5, 0.95 - warm );
+  }`,
+  use: `if ( abs( spotLight.decay - ${DECAY} ) < 0.001 ) light.color *= beam( angleCos );`,
+};
 
 export class Torches {
   constructor(scene) {
-    this.scene = scene; this.map = pattern(); this.slots = []; this.group = new THREE.Group(); scene.add(this.group); this.list = new Map(); this.tick = 0;
+    this.scene = scene; this.slots = []; this.group = new THREE.Group(); scene.add(this.group); this.list = new Map(); this.tick = 0;
     this.bounce = new THREE.PointLight(new THREE.Color(1, 0.94, 0.85), 0, 7, 1.5); scene.add(this.bounce);
     // the beam in the dust, seen from the side
     const cone = new THREE.CylinderGeometry(1, 0.03, 1, 28, 1, true); cone.translate(0, 0.5, 0); cone.rotateX(-Math.PI / 2); this.cone = cone;
@@ -33,7 +33,7 @@ export class Torches {
   }
   setQuality(q) {
     for (const s of this.slots) { this.scene.remove(s.light, s.light.target); s.light.dispose(); }
-    this.slots = Array.from({ length: q.torches }, (_, n) => { const l = new THREE.SpotLight(new THREE.Color(1, 0.97, 0.92), 0, 26, ANGLE, 0.05, 1.75), size = n ? q.shadow : Math.max(q.shadow, 512); l.map = this.map; l.castShadow = true; l.shadow.mapSize.set(size, size); l.shadow.camera.near = 0.1; l.shadow.bias = -0.0015; l.shadow.normalBias = 0.015; l.shadow.radius = 1.6; l.shadow.autoUpdate = false; this.scene.add(l, l.target); return { light: l, f: null, k: 0 }; });
+    this.slots = Array.from({ length: q.torches }, (_, n) => { const l = new THREE.SpotLight(new THREE.Color(1, 0.97, 0.92), 0, 26, ANGLE, 0.05, DECAY), size = n ? q.shadow : Math.max(q.shadow, 512); l.castShadow = true; l.shadow.mapSize.set(size, size); l.shadow.camera.near = 0.1; l.shadow.bias = -0.0015; l.shadow.normalBias = 0.015; l.shadow.radius = 1.6; l.shadow.autoUpdate = false; this.scene.add(l, l.target); return { light: l, f: null, k: 0 }; });
   }
   start(match) { this.match = match; for (const p of this.list.values()) this.group.remove(p.beam, p.star); this.list.clear(); for (const s of this.slots) { s.f = null; s.k = 0; }
     for (const f of match.fighters) { const beam = new THREE.Mesh(this.cone, this.dust()), star = new THREE.Mesh(this.quad, this.glare()); beam.frustumCulled = star.frustumCulled = false; beam.renderOrder = 8; star.renderOrder = 9; this.group.add(beam, star); this.list.set(f, { f, beam, star, at: V(), way: V(), k: 0 }); } }

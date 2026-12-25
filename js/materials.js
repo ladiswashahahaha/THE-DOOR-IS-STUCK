@@ -1,9 +1,11 @@
 // Turns the names in mats.js into real materials, and teaches every one of them to read the light field.
 import * as THREE from 'three';
 import { GLOW, MATS } from './mats.js';
+import { BEAM } from './torches.js';
 
 // Photo-scanned pictures cover more wall than the drawn ones that the models and walls were measured for: how many times more.
 const SCAN = { brick: 1.55, tile: 1.6, ceil: 1.6, paint: 1.8, siding: 1.45, shingle: 1.4, concrete: 1.15, grass: 1.15 };
+const LAMPS = THREE.ShaderChunk.lights_pars_begin.replace('void getSpotLightInfo(', BEAM.code + '\nvoid getSpotLightInfo(').replace('light.color = spotLight.color * spotAttenuation;', '$&\n' + BEAM.use);
 const base = new URL('../assets/tex/', import.meta.url).href;
 // Surfaces that stay where they are get worn: patches, dirt along the floor, streaks below the roof, and shine that isn't even.
 const WORN = { floor: [1, 1, 0], wallpaper: [0.7, 0.8, 0], paint: [0.7, 1, 0], trim: [0.7, 1.3, 0], ceil: [0.8, 0, 0], gyp: [0.8, 0.8, 0], kwall: [0.7, 1, 0], tile: [0.9, 0.9, 0], pines: [0.7, 0.8, 0], brick: [1.1, 1, 1], siding: [1, 1, 1], grass: [1.5, 0, 0], carpet: [1.1, 0, 0], rug: [0.9, 0, 0], concrete: [1.2, 1, 0.5], shingle: [1.1, 0, 0.4], enamel: [0.5, 0.6, 0] };
@@ -81,7 +83,7 @@ export class Materials {
         vAt = ( modelMatrix * fieldAt ).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
         varying vec3 vAt; uniform highp sampler3D uFieldC; uniform highp sampler3D uFieldD; uniform vec3 uFieldMin, uFieldSize, uNight; uniform float uFlash, uFieldTop;${worn ? 'uniform sampler2D uClouds; uniform vec3 uWorn;' : ''}`)
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (worn ? WEAR : ''))
+        .replace('#include <lights_pars_begin>', LAMPS).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (worn ? WEAR : ''))
         .replace('#include <lights_fragment_end>', `{
           vec3 wn = inverseTransformDirection( geometryNormal, viewMatrix ), flatN = inverseTransformDirection( normalize( vNormal ), viewMatrix );
           vec3 q = vAt + flatN * 0.3 - uFieldMin; float storey = floor( ( vAt.y + flatN.y * 0.1 - uFieldMin.y ) / 3.0 ) * 3.0;

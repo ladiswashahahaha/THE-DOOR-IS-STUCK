@@ -17,10 +17,15 @@ import { Torches } from './torches.js';
 const MOON = new THREE.Vector3(0.55, 0.62, -0.42).normalize();
 export const QUALITY = { low: { name: 'Fast', post: 0, scale: 0.8, spots: 1, torches: 2, shadow: 512, moon: 1024, max: 1 }, medium: { name: 'Balanced', post: 1, scale: 1, spots: 1, torches: 3, shadow: 512, moon: 2048, max: 1.25 }, high: { name: 'Beautiful', post: 2, scale: 1, spots: 2, torches: 4, shadow: 1024, moon: 2048, max: 2 } };
 
+const LOWER = { high: 'medium', medium: 'low', low: 'bare' }; // 'bare' is only for cards that can't even do Fast
+QUALITY.bare = { ...QUALITY.low, name: 'Bare', spots: 0, torches: 1 };
+
 export class View {
   constructor(canvas) {
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.info.autoReset = false;
+    // A shader the card refuses leaves holes where the walls should be. Never show that: go down a step until everything draws.
+    this.refused = new Set(); this.broken = false; r.debug.onShaderError = (gl, program) => { console.error('This card refused a shader at', this.qid, gl.getProgramInfoLog(program)); this.broken = true; };
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(new THREE.Color(0.02, 0.026, 0.042), 0.011); this.camera = new THREE.PerspectiveCamera(75, 1, 0.025, 260); this.scene.add(this.camera); this.camera.rotation.order = 'YXZ';
     this.field = new LightField(); this.mats = new Materials(this.field, r); this.scene.environment = surroundings(r); this.post = new Post(r); this.post.exposure = 1.15; this.look = {};
     this.moon = new THREE.DirectionalLight(new THREE.Color(0.5, 0.68, 1), 1.15); this.moon.castShadow = true; Object.assign(this.moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 90 }); this.moon.shadow.bias = -0.0006; this.moon.shadow.normalBias = 0.03; this.scene.add(this.moon, this.moon.target);
@@ -48,7 +53,8 @@ export class View {
     return new Blob(parts).arrayBuffer();
   }
   setQuality(id) {
-    const q = this.q = QUALITY[id] ?? QUALITY.high; this.qid = id;
+    if (!QUALITY[id]) id = 'high'; while (this.refused.has(id) && LOWER[id]) id = LOWER[id];
+    const q = this.q = QUALITY[id]; this.qid = id;
     for (const s of this.spots) { this.scene.remove(s.light, s.light.target); s.light.dispose(); }
     this.spots = Array.from({ length: q.spots }, () => { const l = new THREE.SpotLight(0xffffff, 0, 9, 1.16, 0.35, 1.9); l.castShadow = true; l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.camera.near = 0.12; l.shadow.bias = -0.002; l.shadow.normalBias = 0.02; l.shadow.radius = 2.5; this.scene.add(l, l.target); return { light: l, lamp: null, k: 0 }; });
     this.torches.setQuality(q); this.moon.shadow.mapSize.set(q.moon, q.moon); this.moon.shadow.map?.dispose(); this.moon.shadow.map = null; this.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); this.resize();
@@ -77,6 +83,8 @@ export class View {
   draw(dt) {
     this.house.update(); this.house.works(this.match, () => alarm(this.mats)); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lasers.draw(this.match); this.lights(dt); this.torches.draw(dt, this.camera, this.people.hidden, this.people, this.hands); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
     this.drones.draw(dt); this.ropes.draw(); this.look.time = (this.look.time ?? 0) + dt; this.look.dt = dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
+    for (let k = 0; this.broken && LOWER[this.qid] && k < 3; k++) { this.broken = false; this.refused.add(this.qid); this.setQuality(LOWER[this.qid]); this.renderer.shadowMap.needsUpdate = true; this.post.render(this.scene, this.camera, this.look); } // the same frame again, so nobody sees the holes
+    this.broken = false;
   }
 }
 export { NIGHT };

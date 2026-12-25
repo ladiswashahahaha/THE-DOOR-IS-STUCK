@@ -1,11 +1,11 @@
-// A match: two teams of five, rounds, guns, gadgets and the smoke alarm nobody wants in their house. Knows nothing about graphics or keys: main.js
+// A match: two teams of one to five, rounds, guns, gadgets and the smoke alarm nobody wants in their house. Knows nothing about graphics or keys: main.js
 // hands it what the player presses, bots.js what the bots would press, and what happened comes out as events.
 import { HIGH, PLANS, SITES, SPAWNS, roomAt, siteAt, useMap } from './map.js';
 import { briefing } from './brief.js';
 import { World, RADIUS, TALL, LOW, FLAT } from './world.js';
 import { ABILITIES, NAMES, OPS, PACE, RULES, SKILLS, opsOf } from './ops.js';
 import { body, clean, tune } from './loadout.js';
-import { Brain, planRound } from './bots.js';
+import { Brain, joinIn, planRound } from './bots.js';
 import { Drone } from './drone.js';
 import { BLEED, bleedOut, care, finish, getUp, goDown, grab, lies, rayFallen } from './bleed.js';
 
@@ -38,9 +38,10 @@ export class Fighter {
 }
 
 export class Match {
-  /** map: which building, or nothing for a random one. side: where the player starts. pick: their operator. player: false makes everyone a bot. */
-  constructor({ map = null, skill = 'normal', side = 'attack', name = 'You', player = true, seed = Math.random } = {}) {
-    Object.assign(this, { skill: SKILLS[skill] ?? SKILLS.normal, side, name, withPlayer: player, random: seed, score: [0, 0], round: 0, events: [], time: 0, phase: 'wait', tally: {} });
+  /** map: which building, or nothing for a random one. side: where the player starts. player: false makes everyone a bot. size: how many on your team and on the other one.
+   *  people: everyone who isn't a bot, as { id, name, mine } (mine: on your team); me: which of them sits at this computer. Bots take the other places. */
+  constructor({ map = null, skill = 'normal', side = 'attack', name = 'You', player = true, size = [RULES.size, RULES.size], people = player ? [{ id: 'me', name, mine: true }] : [], me = 'me', seed = Math.random } = {}) {
+    Object.assign(this, { size: size.map((n) => clamp(Math.round(n) || 1, 1, RULES.size)), people, me, skill: SKILLS[skill] ?? SKILLS.normal, side, random: seed, score: [0, 0], round: 0, events: [], time: 0, phase: 'wait', tally: {} });
     this.map = useMap(PLANS.some((p) => p.id === map) ? map : PLANS[Math.floor(seed() * PLANS.length)].id); // score: yours, theirs
   }
   emit(type, data) { this.events.push({ type, ...data }); }
@@ -59,28 +60,35 @@ export class Match {
     const { sites, roam: [r] } = (this.brief ??= briefing(new World())); return [...sites.map((s, k) => ({ name: `${s.id}, ${this.map.sites[k].name}`, ...s.anchors[0] })), { name: roomAt(r.x, r.z, r.y).name, ...r }];
   }
   starts(side) { return this.places(side).map((p) => p.name); }
-  /** pick: the player's loadout, or the name of a ready-made one. spot: which of starts() they begin at, or null for any. */
-  begin(pick, spot = null) {
+  /** pick: the player's loadout, or the name of a ready-made one. spot: which of starts() they begin at, or null for any. picks: the same for the others, by id: { kit, spot }. */
+  begin(pick, spot = null, picks = {}) {
     useMap(this.map.id); this.world = new World(); this.brief = briefing(this.world);
     Object.assign(this, { phase: 'prep', clock: RULES.prep, over: null, device: null, falling: [], fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], known: { attack: new Map(), defend: new Map() }, roundTime: 0 });
-    const names = [...NAMES].sort(() => this.random() - 0.5); let id = 0;
+    const taken = this.people.map((p) => p.name), names = NAMES.filter((n) => !taken.includes(n)).sort(() => this.random() - 0.5), want = { ...picks, [this.me]: { kit: pick, spot } }; let id = 0;
     for (const team of ['attack', 'defend']) {
-      const mine = team === this.side, ops = opsOf(team).map((o) => o.id), list = [...ops, ...ops].slice(0, RULES.size);
-      if (mine && this.withPlayer) { const kit = pick ?? ops[0], own = typeof kit === 'string' ? kit : null, same = list.findIndex((o) => o === own || (!own && OPS[o].ability === kit.ability)); list.splice(same < 0 ? list.length - 1 : same, 1); list.unshift(kit); } // the bots bring what you don't
-      list.forEach((op, k) => this.fighters.push(new Fighter(id++, mine && this.withPlayer && !k ? this.name : names.pop(), team, op, !(mine && this.withPlayer && !k))));
+      const mine = team === this.side, n = this.size[mine ? 0 : 1], here = this.people.filter((p) => p.mine === mine).slice(0, n), ops = opsOf(team).map((o) => o.id), bots = n < ops.length ? ops.sort(() => this.random() - 0.5).slice(0, n) : ops.slice(0, n);
+      for (const p of here) {
+        const kit = want[p.id]?.kit ?? opsOf(team)[0].id, own = typeof kit === 'string' ? kit : null, same = bots.findIndex((o) => o === own || (!own && OPS[o].ability === kit.ability)); bots.splice(same < 0 ? bots.length - 1 : same, 1); // the bots bring what you don't
+        this.fighters.push(Object.assign(new Fighter(id++, p.name, team, kit, false), { person: p.id }));
+      }
+      for (const op of bots) this.fighters.push(new Fighter(id++, names.pop(), team, op, true));
     }
-    this.player = this.withPlayer ? this.fighters.find((f) => !f.bot) : null;
-    const attackers = this.team('attack'), defenders = this.team('defend');
-    // two come from the first place, two from another, and one from a third
-    const own = (side, n) => (this.withPlayer && this.side === side && spot !== null && spot >= 0 && spot < n ? spot : Math.floor(this.random() * n)), first = own('attack', SPAWNS.length), gates = [SPAWNS[first], ...SPAWNS.filter((s, k) => k !== first).sort(() => this.random() - 0.5)];
-    attackers.forEach((f, k) => { const g = (f.gate = gates[k >> 1]), s = k === 4 ? 0 : k % 2 ? 0.55 : -0.55; Object.assign(f, { x: g.x + Math.cos(g.yaw) * s, z: g.z - Math.sin(g.yaw) * s, yaw: g.yaw + (k % 2 ? -1 : 1) * (Math.PI / 2) }); }); // back to back, each facing a way out from behind the cover
-    const [A, B] = this.brief.sites, homes = [0, 1, 1, 0, 2]; if (this.side === 'defend' && this.withPlayer) { const mine = own('defend', 3); homes.splice(homes.indexOf(mine), 1); homes.unshift(mine); }
-    const free = [[...A.anchors], [...B.anchors], [...this.brief.roam]]; defenders.forEach((f, k) => { f.home = homes[k]; const s = free[f.home].shift(); Object.assign(f, { x: s.x, z: s.z, y: s.y, yaw: this.openTo(s) }); });
+    this.player = this.fighters.find((f) => f.person === this.me) ?? null;
+    const attackers = this.team('attack'), defenders = this.team('defend'), chose = (f, n) => { const k = f.bot ? null : want[f.person]?.spot; return k !== null && k >= 0 && k < n ? k : null; }, any = (n) => Math.floor(this.random() * n);
+    // two come from the first place, two from another, and one from a third; whoever picked a place starts there
+    const first = chose(attackers[0], SPAWNS.length) ?? any(SPAWNS.length), gates = [SPAWNS[first], ...SPAWNS.filter((s, k) => k !== first).sort(() => this.random() - 0.5)], at = new Map(gates.map((g) => [g, []]));
+    for (const f of attackers) { const k = chose(f, SPAWNS.length); f.gate = k !== null ? SPAWNS[k] : gates.find((g) => at.get(g).length < 2) ?? gates[0]; at.get(f.gate).push(f); }
+    for (const [g, list] of at) list.forEach((f, k) => { const n = list.length, s = n === 1 ? 0 : n === 2 ? (k ? 0.55 : -0.55) : (k - (n - 1) / 2) * 0.505; Object.assign(f, { x: g.x + Math.cos(g.yaw) * s, z: g.z - Math.sin(g.yaw) * s, yaw: g.yaw + (k % 2 ? -1 : 1) * (Math.PI / 2) }); }); // back to back, each facing a way out from behind the cover
+    const [A, B] = this.brief.sites, turn = defenders.length < 5 ? any(2) : 0, homes = [[0], [0, 1], [0, 1, 2], [0, 1, 1, 0], [0, 1, 1, 0, 2]][defenders.length - 1].map((h) => (h === 2 ? 2 : h ^ turn)), free = [[...A.anchors], [...B.anchors], [...this.brief.roam]];
+    for (const f of defenders) if (!f.bot) { f.home = chose(f, 3) ?? any(3); const k = homes.indexOf(f.home); homes.splice(k < 0 ? homes.length - 1 : k, 1); }
+    for (const f of defenders) { if (f.bot) f.home = homes.shift(); const s = free[f.home].shift() ?? free.flat()[0]; Object.assign(f, { x: s.x, z: s.z, y: s.y, yaw: this.openTo(s) }); }
     for (const f of this.fighters) { this.world.settle(f, f.y, TALL); if (f.bot) f.brain = new Brain(f, this); }
-    planRound(this);
-    for (const f of [...this.team('attack')].sort((a, b) => a.bot - b.bot).slice(0, 3)) this.drones.push(new Drone(this, f));
+    planRound(this); const pilots = [...attackers].sort((a, b) => a.bot - b.bot);
+    for (const f of pilots.slice(0, Math.max(3, pilots.filter((p) => !p.bot).length))) this.drones.push(new Drone(this, f));
     this.emit('round', {});
   }
+  /** Somebody left in the middle of a round: a bot carries on in their place. */
+  takeOver(f) { if (!f || f.bot) return; Object.assign(f, { bot: true, person: null, remote: null, brain: new Brain(f, this) }); f.brain.pitch = f.pitch; joinIn(this, f); }
   team(t, alive = false) { return this.fighters.filter((f) => f.team === t && (!alive || f.alive)); }
 
   step(dt, input = null) {

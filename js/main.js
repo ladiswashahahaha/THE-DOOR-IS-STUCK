@@ -16,7 +16,7 @@ import { handle, hurting, hush, listen, play, rest, setVolume, shot, snap, wake,
 
 const $ = (id) => document.getElementById(id), canvas = $('view'), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const saved = (() => { try { return JSON.parse(localStorage.getItem('stuck') ?? '{}'); } catch { return {}; } })();
-const opts = { quality: null, sens: 1, aimsens: 0.85, fov: 84, bright: 1.25, full: 'on', volume: 0.7, crouch: 'hold', lean: 'hold', map: 'any', side: 'attack', skill: 'normal', ...saved };
+const opts = { quality: null, sens: 1, aimsens: 0.85, fov: 84, bright: 1.25, full: 'on', volume: 0.7, crouch: 'hold', lean: 'hold', map: 'any', side: 'attack', skill: 'normal', ours: '5', theirs: '5', ...saved };
 const save = () => { try { localStorage.setItem('stuck', JSON.stringify(opts)); } catch { /* private window: fine */ } };
 
 const SHAKE = 1, cam = new Bodycam(), arms = new Arms(); let flying = null; // the drone you are driving, during the setup
@@ -34,7 +34,7 @@ function marked() { for (const p of document.querySelectorAll('.pick[data-set]')
 const GO = {
   kit: () => { back = screen; show('kit'); kits.open(screenSide(), back === 'pick'); if (thumbs) $('kitlist').firstChild.focus(); },
   play: () => show('setup'), title: () => { leave(); match = null; playing = false; flying = null; whirr(null); if (whole()) document.exitFullscreen().catch(() => {}); free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => { if (back === 'pick') cards(); show(back); },
-  start: () => { match = new Match({ map: opts.map, side: opts.side, skill: opts.skill, name: 'You' }); nextRound(); }, begin: () => begin(), resume: () => resume(), quit: () => GO.title(),
+  start: () => { match = new Match({ map: opts.map, side: opts.side, skill: opts.skill, name: 'You', size: [+opts.ours, +opts.theirs] }); nextRound(); }, begin: () => begin(), resume: () => resume(), quit: () => GO.title(),
 };
 addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; wake(); play('ui');

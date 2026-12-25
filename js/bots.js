@@ -36,6 +36,13 @@ export function planRound(m) {
   climbers.forEach((f) => { const o = ropes.map((o) => ({ o, far: far(o, f.gate) * 0.3 + far(o, site) + random() * 12 })).sort((a, b) => a.far - b.far)[0].o; ropes.splice(ropes.indexOf(o), 1); Object.assign(f.brain, { rope: o, other: f.brain.entry, entry: o, hold: 2 + random() * 9 }); });
 }
 
+/** The same for one of them, when a bot takes somebody's place halfway. */
+export function joinIn(m, f) {
+  const { brief, random } = m, near = (list) => [...list].sort((a, b) => far(a, f) - far(b, f))[0], any = (list) => list[Math.floor(random() * list.length)];
+  if (f.team === 'attack') { const site = m.target ?? 0; Object.assign(f.brain, { site, entry: near(brief.entries), hold: 0, patience: 0.8 + random() * 1.4, breach: null, spot: any(brief.sites[site].anchors), phase: roomAt(f.x, f.z, f.y) ? 'inside' : 'enter' }); return; }
+  const site = m.sites.indexOf(near(m.sites)); Object.assign(f.brain, { site, roams: false, seal: null, post: any(brief.sites[site].anchors) });
+}
+
 export class Brain {
   constructor(f, m) {
     Object.assign(this, { f, m, yaw: f.yaw, pitch: 0, foe: null, seen: 0, lost: 9, last: null, look: null, lookWait: 0, think: m.random() * 0.12, way: null, wayTo: null, wayWait: 0, err: [0, 0], errTo: [0, 0], errWait: 0, burst: 0, rest: 0, stuck: 0, at: { x: f.x, y: f.y, z: f.z }, side: 1, sideWait: 0, watch: [], phase: 'enter', pause: 0, done: new Set(), boards: [], press: {} });

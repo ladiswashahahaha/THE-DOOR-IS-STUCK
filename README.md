@@ -1,6 +1,6 @@
 # THE DOOR IS STUCK
 
-A first-person tactical shooter for the browser. Five attackers want to leave a smoke alarm with a dying battery somewhere in a building at night. Five defenders would rather not listen to it. You play one of the ten; bots play the rest.
+A first-person tactical shooter for the browser. Five attackers want to leave a smoke alarm with a dying battery somewhere in a building at night. Five defenders would rather not listen to it. You play one of the ten; bots play the rest. Each team can also be smaller, from one to five, and they don't have to be equal.
 
 **Play:** https://ladiswashahahaha.github.io/THE-DOOR-IS-STUCK/ (once GitHub Pages is on: Settings, Pages, Deploy from a branch, this branch, `/ (root)`).
 

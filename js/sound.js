@@ -82,7 +82,7 @@ function nightfall() {
   night = { f, g, loops: {}, id: null };
 }
 // The weather. What you hear all the time outdoors, and the rain against the windows and the roof when you are inside.
-const AIR = { clear: { crickets: 0.1, wind: 0.5 }, rain: { rain: 1.5, wind: 0.4, pane: 0.5 }, storm: { downpour: 2, wind: 1.1, pane: 0.85 }, fog: { crickets: 0.05, wind: 0.25 }, snow: { wind: 0.75 }, dusk: { crickets: 0.13, wind: 0.35, birds: 0.05 }, dawn: { birds: 0.3, wind: 0.25 } };
+const AIR = { clear: { crickets: 0.1, wind: 0.5 }, rain: { rain: 1.2, wind: 0.35, pane: 0.5 }, storm: { downpour: 1.3, wind: 0.8, pane: 0.85 }, fog: { crickets: 0.05, wind: 0.25 }, snow: { wind: 0.75 }, dusk: { crickets: 0.13, wind: 0.35, birds: 0.05 }, dawn: { birds: 0.3, wind: 0.25 } };
 let fetching = null, struck = null, rolling = [];
 /** Call it every frame of a match. sky: from js/weather.js. time: the match's, which says when there is thunder. */
 export function weather(sky, time) {

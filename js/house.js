@@ -305,7 +305,7 @@ export class House {
     const sm = sg.children[0], im = new THREE.InstancedMesh(sm.geometry, sm.material, slats.length); slats.forEach((s, k) => im.setMatrixAt(k, s)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.group.add(im); void M4;
   }
   outside() {
-    const h = new Heap(), m = this.map, Y = m.yard, pits = m.holes[m.below], land = (mat, x0, z0, x1, z1, y, per) => { for (const p of cut({ x0, x1, z0, z1 }, pits)) flat(h, mat, p, y, per); };
+    const h = new Heap(), m = this.map, Y = m.yard, pits = [...m.holes[m.below], ...m.rooms.filter((r) => r.level === m.below)] /* no grass under the floors: it came through them */, land = (mat, x0, z0, x1, z1, y, per) => { for (const p of cut({ x0, x1, z0, z1 }, pits)) flat(h, mat, p, y, per); };
     land('grass', Y.x0 - 60, Y.z0 - 60, Y.x1 + 60, Y.z1 + 60, -0.02, 2.2); m.paths.forEach(([x0, z0, x1, z1], k) => land('concrete', x0, z0, x1, z1, 0.002 + k * 0.001, 2.6));
     // fence
     const board = (x0, z0, x1, z1) => { const along = Math.abs(x1 - x0) > Math.abs(z1 - z0), n = Math.round((along ? x1 - x0 : z1 - z0) / 0.16); for (let k = 0; k < n; k++) { const t = k * 0.16, y = 1.86 + hash(k, x0, z0) * 0.08; if (along) h.box('pineold', x0 + t, 0, z0, x0 + t + 0.145, y, z0 + 0.025, 0.6, 'd'); else h.box('pineold', x0, 0, z0 + t, x0 + 0.025, y, z0 + t + 0.145, 0.6, 'd'); } if (along) for (const y of [0.5, 1.5]) h.box('pine', x0, y, z0 - 0.03, x1, y + 0.08, z0 + 0.055, 0.6); else for (const y of [0.5, 1.5]) h.box('pine', x0 - 0.03, y, z0, x0 + 0.055, y + 0.08, z1, 0.6); };

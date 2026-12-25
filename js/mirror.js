@@ -17,8 +17,8 @@ const between = (a, b, k, turn) => a + (turn ? Math.atan2(Math.sin(b - a), Math.
 
 export class Mirror extends Match {
   /** me: which person sits here. mine: on the same team as the host. send(message, quick) goes to the host. */
-  constructor({ map, mode = 'alarm', size, people, me, mine, side, round, score, send, now = () => performance.now() / 1000 }) {
-    super({ map, mode, size, people, me }); this.mirror = true; this.same = mine; this.sendIt = send; this.seconds = now; this.round = round; this.wasOut = 0; this.sites = SITES; this.sides({ side, score });
+  constructor({ map, mode = 'alarm', size, people, me, mine, side, round, score, send, sky, now = () => performance.now() / 1000 }) {
+    super({ map, mode, size, people, me, sky }); this.mirror = true; this.same = mine; this.sendIt = send; this.seconds = now; this.round = round; this.wasOut = 0; this.sites = SITES; this.sides({ side, score });
   }
   sides({ side, score }) { this.side = this.same ? side : this.other(side); this.score = this.same ? [...score] : [score[1], score[0]]; }
   prepare({ side, round, score, goal = null }) { this.goal = goal; useMap(this.map.id); this.sites = SITES; this.round = round; this.sides({ side, score }); this.phase = 'pick'; }

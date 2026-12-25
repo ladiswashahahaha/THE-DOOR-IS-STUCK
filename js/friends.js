@@ -5,12 +5,13 @@ import { TOP } from './career.js';
 import { MAPS } from './map.js';
 import { Match } from './match.js';
 import { Mirror } from './mirror.js';
+import { SKIES } from './weather.js';
 import { MODES, tellGoal } from './modes.js';
 import { Room, SEATS } from './net.js';
 import { RULES, SKILLS } from './ops.js';
 import { Relay } from './relay.js';
 
-export const TALK = 5; // goes up whenever the messages change or a building or gear is added, so that an old copy of the game can't join a new one
+export const TALK = 6; // goes up whenever the messages change or a building or gear is added, so that an old copy of the game can't join a new one
 export const PICK = { first: 45, next: 25 }; // seconds to choose a loadout and a place before the round starts by itself
 export const TEAM_SIZES = [1, 2, 3, 4, 5].slice(0, RULES.size);
 const LAG = 1.2; // seconds the host waits longer than it says, for what was chosen at the last moment
@@ -31,7 +32,7 @@ export class Friends {
 
   // ---------- Getting in and out ----------
   host(name, set = {}) {
-    this.clear(); this.role = 'host'; this.set = { map: 'any', mode: 'alarm', skill: 'normal', size: [5, 5], first: 0, ...set }; this.people = [{ id: 0, name: tidyName(name) || 'Host', team: 0, level: levelFrom(this.level()) }];
+    this.clear(); this.role = 'host'; this.set = { map: 'any', sky: 'any', mode: 'alarm', skill: 'normal', size: [5, 5], first: 0, ...set }; this.people = [{ id: 0, name: tidyName(name) || 'Host', team: 0, level: levelFrom(this.level()) }];
     this.room = this.connect({ open: (code) => { this.code = code; this.open = true; this.on.change(); }, join: () => {}, message: (id, m) => this.asked(id, m), leave: (id) => this.gone(id), fail: (why) => this.shut(why) }); this.room.host(); this.on.change();
   }
   join(name, code) {
@@ -68,10 +69,10 @@ export class Friends {
   roomOn(t) { return this.crew(t).length < this.set.size[t]; }
   /** Somebody goes to the other team. Only between matches. */
   move(id, team) { if (team !== 0 && team !== 1) return; if (!this.hosting) { this.room?.send(0, { k: 'team', team }); return; } const p = this.people.find((q) => q.id === id); if (!p || p.team === team || this.phase !== 'room' || !this.roomOn(team)) return; p.team = team; this.tell(); }
-  /** The host changes something: map, mode, skill, first (the team that attacks first), or size as [team, n]. */
+  /** The host changes something: map, sky, mode, skill, first (the team that attacks first), or size as [team, n]. */
   change(what, v) {
     if (!this.hosting || this.phase !== 'room') return; const { set } = this;
-    if (what === 'map' && (v === 'any' || MAPS.some((m) => m.id === v))) set.map = v; else if (what === 'mode' && Object.hasOwn(MODES, v)) set.mode = v; else if (what === 'skill' && Object.hasOwn(SKILLS, v)) set.skill = v; else if (what === 'first') set.first = v ? 1 : 0;
+    if (what === 'map' && (v === 'any' || MAPS.some((m) => m.id === v))) set.map = v; else if (what === 'sky' && (v === 'any' || SKIES.some((s) => s.id === v))) set.sky = v; else if (what === 'mode' && Object.hasOwn(MODES, v)) set.mode = v; else if (what === 'skill' && Object.hasOwn(SKILLS, v)) set.skill = v; else if (what === 'first') set.first = v ? 1 : 0;
     else if (what === 'size') { const [t, n] = v; if (!TEAM_SIZES.includes(n) || n < this.crew(t).length) return; set.size[t] = n; } else return; this.tell();
   }
 
@@ -79,11 +80,11 @@ export class Friends {
   list() { const t = this.you.team; return this.people.map((p) => ({ id: p.id, name: p.name, mine: p.team === t })); }
   start() {
     if (!this.hosting || !this.open || this.phase !== 'room') return; const { set } = this, t = this.you.team;
-    this.match = new Match({ map: set.map, mode: set.mode, skill: set.skill, side: set.first === t ? 'attack' : 'defend', size: [set.size[t], set.size[1 - t]], people: this.list(), me: 0 }); this.next();
+    this.match = new Match({ map: set.map, sky: set.sky, mode: set.mode, skill: set.skill, side: set.first === t ? 'attack' : 'defend', size: [set.size[t], set.size[1 - t]], people: this.list(), me: 0 }); this.next();
   }
   /** Everybody chooses what to bring to the next round. */
   next() { const m = this.match; this.relay = null; m.people = this.list(); m.prepare(); this.phase = 'pick'; this.sure = this.last = false; this.picks = {}; this.ready = new Set(); this.left = m.round === 1 ? PICK.first : PICK.next; this.tell(); for (const p of this.people) if (p.id) this.invite(p.id); this.on.pick(m); this.waiting(); }
-  invite(id) { const m = this.match, p = this.people.find((q) => q.id === id); this.room.send(id, { k: 'pick', map: m.map.id, mode: m.mode, goal: tellGoal(m.goal), round: m.round, side: m.side, score: m.score, size: m.size, people: this.list(), mine: p.team === this.you.team, left: this.left }); }
+  invite(id) { const m = this.match, p = this.people.find((q) => q.id === id); this.room.send(id, { k: 'pick', map: m.map.id, sky: m.sky.id, mode: m.mode, goal: tellGoal(m.goal), round: m.round, side: m.side, score: m.score, size: m.size, people: this.list(), mine: p.team === this.you.team, left: this.left }); }
   chose(id, { kit, spot, set }) { if (this.phase !== 'pick') return; this.picks[id] = { kit: kit && typeof kit === 'object' ? kit : undefined, spot: Number.isInteger(spot) ? spot : null }; const was = this.ready.size; if (set) this.ready.add(id); else this.ready.delete(id); if (was !== this.ready.size) this.waiting(); }
   waiting() { if (this.phase !== 'pick') return; const names = this.people.filter((p) => !this.ready.has(p.id)).map((p) => p.name); for (const p of this.people) if (p.id) this.room.send(p.id, { k: 'wait', names, left: Math.max(0, this.left) }); this.names = names; this.on.change(); if (!names.length) this.go(); }
   go() {
@@ -110,7 +111,7 @@ export class Friends {
       const was = this.people, first = !this.open; Object.assign(this, { open: true, me: m.you, people: m.people, set: m.set }); if (m.phase !== 'pick' && !(m.phase === 'play' && this.phase === 'pick')) this.phase = m.phase === 'room' ? 'room' : this.match?.world ? this.phase : 'play';
       if (!first) { for (const p of m.people) if (!was.some((q) => q.id === p.id)) this.on.note(`${p.name} joined`); for (const p of was) if (!m.people.some((q) => q.id === p.id)) this.on.note(`${p.name} left${this.playing ? '. A bot takes over' : ''}`); } this.on.change();
     } else if (m.k === 'pick') {
-      const old = this.match; this.match = new Mirror({ map: m.map, mode: m.mode, size: m.mine ? m.size : [...m.size].reverse(), people: m.people, me: this.me, mine: m.mine, side: m.side, round: m.round, score: m.score, send: (message, quick) => this.room?.send(0, message, quick) });
+      const old = this.match; this.match = new Mirror({ map: m.map, sky: m.sky, mode: m.mode, size: m.mine ? m.size : [...m.size].reverse(), people: m.people, me: this.me, mine: m.mine, side: m.side, round: m.round, score: m.score, send: (message, quick) => this.room?.send(0, message, quick) });
       if (old && m.round > 1) this.match.tally = old.tally; this.match.prepare(m); this.phase = 'pick'; this.left = m.left; this.sure = this.last = false; this.names = m.people.map((p) => p.name); this.on.pick(this.match);
     } else if (m.k === 'wait') { this.names = m.names; this.left = m.left; this.on.change(); } else if (m.k === 'begin') { if (this.phase !== 'pick') return; this.match.begin(m); this.phase = 'play'; this.on.begin(this.match); } else if (m.k === 'stop') { this.match = null; this.phase = 'room'; this.on.stop(); } else this.match?.hear(m);
   }

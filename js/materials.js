@@ -41,6 +41,8 @@ export class Materials {
     if (this.list[name]) return this.list[name];
     let m; const [variant] = name.split('+'), man = /^((?:attack|defend)\d)_(man|visor)$/.exec(name);
     if (man) m = this.person(man[1], man[2] === 'visor');
+    else if (name === 'scan') { const pic = (k, colour) => { const t = this.texture('scan_' + k, colour); t.flipY = false; return t; }, rm = pic('r'); m = this.lit(new THREE.MeshStandardMaterial({ map: pic('c', true), normalMap: pic('n'), roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1 })); } // all the scanned furniture, in one picture
+    else if (name === 'leaves') { const t = this.texture('leaf_c', true); t.flipY = false; m = this.lit(new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.62, metalness: 0 })); m.forceSinglePass = true; }
     else if (GLOW[name]) { const [c, s] = GLOW[name]; m = new THREE.MeshBasicMaterial({ color: new THREE.Color(...c).multiplyScalar(s * (name === 'bulb' ? 0.35 : 0.3)) }); }
     else if (name === 'domeglass') m = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.6, 1.9) });
     else if (['portrait', 'stencil', 'dust'].includes(name)) m = this.lit(new THREE.MeshStandardMaterial({ map: this.texture(name + '_c', true), roughness: name === 'portrait' ? 0.5 : 0.95, transparent: name !== 'portrait', depthWrite: name === 'portrait', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));

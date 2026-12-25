@@ -193,19 +193,22 @@ export function play(name, at = null, loud = 1, wait = 0) {
   let len = 0; for (const [take, gain, later, rate, k] of s.slice(2)) len = Math.max(len, later + start(p.to, take, now + later, gain, rate * vary(k))); count(len + wait);
 }
 
+// The newer guns borrow recordings: [whose, how much higher or lower], and the same for the sounds their parts make.
+const LIKE = { carbine: ['rifle', 1.07, 'rifle'], pdw: ['smg', 1.1, 'smg'], autoshotgun: ['shotgun', 1.08, 'lmg'], bolt: ['marksman', 0.9, 'marksman'], hush: ['pistol', 1.12, 'pistol'], sawnoff: ['shotgun', 0.93, 'revolver'] };
 const LOUD = { rifle: 2.3, lmg: 2.3, smg: 1.7, autopistol: 1.6, pistol: 1.8, revolver: 2.3, shotgun: 2.6, marksman: 2.7 }, FAR = { rifle: 32, lmg: 34, smg: 27, autopistol: 26, pistol: 28, revolver: 34, shotgun: 36, marksman: 38 };
 /** Many shots at once: each gives way a little, so that together they stay clean. */
 let crowd = 0, lastShot = 0;
 function share(now) { crowd = crowd * Math.exp((lastShot - now) / 0.25) + 1; lastShot = now; return 1 / Math.sqrt(Math.max(1, crowd / 1.8)); }
 /** A shot. id: which gun. at: null for your own. floor: what the empty case lands on. */
-export function shot(id, quiet, at = null, floor = null) {
-  if (!ready()) return; const now = ctx.currentTime + 0.001, small = id === 'smg' || id === 'autopistol' || id === 'pistol', p = place(at, quiet ? (small ? 0.5 : 0.62) : (LOUD[id] ?? 2) * (at ? 1.45 : 1), quiet ? 9 : FAR[id] ?? 30, quiet ? soft : bang); if (!p) return; if (!quiet) { flinch(p.heard); p.to.gain.value *= 1 - (1 - share(now)) * clamp(p.heard, 0, 1); }
+export function shot(gun, quiet, at = null, floor = null) {
+  if (!ready()) return; const [id, tone] = LIKE[gun] ?? [gun, 1]; const now = ctx.currentTime + 0.001, small = id === 'smg' || id === 'autopistol' || id === 'pistol', p = place(at, quiet ? (gun === 'hush' ? 0.34 : small ? 0.5 : 0.62) : (LOUD[id] ?? 2) * (at ? 1.45 : 1), quiet ? (gun === 'hush' ? 6 : 9) : FAR[id] ?? 30, quiet ? soft : bang); if (!p) return; if (!quiet) { flinch(p.heard); p.to.gain.value *= 1 - (1 - share(now)) * clamp(p.heard, 0, 1); }
   if (quiet) count(start(p.to, small ? 'hush_small' : 'hush', now, 1, vary(0.03)));
   else { // from far away it is another sound: less crack, more of the neighbourhood
-    const k = at ? clamp((p.far - 7) / 24 + (p.shut ? 0.25 : 0), 0, 1) : 0; if (k < 0.98) start(p.to, id, now, Math.sqrt(1 - k), vary(0.025)); if (k > 0.02) start(p.to, id + '_far', now, Math.sqrt(k), vary(0.025)); else if (ear.space === 'yard') start(p.to, id + '_far', now, 0.3, vary(0.025)); count(0.6);
+    const k = at ? clamp((p.far - 7) / 24 + (p.shut ? 0.25 : 0), 0, 1) : 0; if (k < 0.98) start(p.to, id, now, Math.sqrt(1 - k), tone * vary(0.025)); if (k > 0.02) start(p.to, id + '_far', now, Math.sqrt(k), tone * vary(0.025)); else if (ear.space === 'yard') start(p.to, id + '_far', now, 0.3, vary(0.025)); count(0.6);
   }
-  if (id === 'shotgun') { const c = place(at, 0.4, 8); if (c) start(c.to, 'pump', now + 0.24, 1, 1); }
-  if (id !== 'revolver' && (floor === 'wood' || floor === 'tile') && p.far < 7 && busy < 34) { const c = place(at, floor === 'tile' ? 0.09 : 0.06, 4); if (c) start(c.to, 'casing', now + (id === 'shotgun' ? 0.75 : 0.42) + Math.random() * 0.2, 1, (id === 'shotgun' ? 0.45 : small ? 1.1 : 0.9) * vary(0.1)); }
+  if (gun === 'bolt') { const c = place(at, 0.36, 7); if (c) start(c.to, 'marksman_bolt', now + 0.42, 1, 1); }
+  if (gun === 'shotgun') { const c = place(at, 0.4, 8); if (c) start(c.to, 'pump', now + 0.24, 1, 1); }
+  if (id !== 'revolver' && gun !== 'sawnoff' && (floor === 'wood' || floor === 'tile') && p.far < 7 && busy < 34) { const c = place(at, floor === 'tile' ? 0.09 : 0.06, 4); if (c) start(c.to, 'casing', now + (gun === 'shotgun' ? 0.75 : gun === 'bolt' ? 0.95 : 0.42) + Math.random() * 0.2, 1, (id === 'shotgun' ? 0.45 : small ? 1.1 : 0.9) * vary(0.1)); }
 }
 /** A bullet going past your head: the crack comes before the bang. at: where it was nearest. */
 export function snap(at, near) { if (!ready()) return; const p = place(at, 1.1 * (1 - near / 2.4), 8); if (p) start(p.to, 'snap', ctx.currentTime, 1, vary(0.12)); }
@@ -213,7 +216,7 @@ export function snap(at, near) { if (!ready()) return; const p = place(at, 1.1 *
 const HANDS = { cloth: ['cloth', 0.5], out: ['_out', 1], in: ['_in', 1.1], bolt: ['_bolt', 1.1], pump: ['pump', 1], open: ['_open', 1], close: ['_bolt', 1.1], eject: ['_eject', 0.9], drop: ['magazine', 0.45] };
 /** Plays one movement now. step: a name from HANDS. at: where, or null for your own. floor: what a magazine falls on ('wood', 'tile', 'soft', 'grass'). */
 export function handle(id, step, at = null, floor = null) {
-  if (!ready() || !HANDS[step]) return; const [take, gain] = HANDS[step], hush = step === 'drop' && (floor === 'soft' || floor === 'grass' || floor === 'snow'), name = take[0] === '_' ? id + take : take;
+  if (!ready() || !HANDS[step]) return; const [take, gain] = HANDS[step], hush = step === 'drop' && (floor === 'soft' || floor === 'grass' || floor === 'snow'), name = take[0] === '_' ? (LIKE[id]?.[2] ?? id) + take : take;
   const p = place(at, 0.34 * gain * (hush ? 0.35 : 1), 6); if (p) count(start(p.to, where[name] ? name : 'strap', ctx.currentTime + 0.001, 1, vary(0.03) * (hush ? 0.8 : 1)));
 }
 

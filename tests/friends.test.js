@@ -40,3 +40,7 @@ test('everybody in the room is out in the same weather', () => {
   for (const sky of ['fog', 'any']) { const { host, join } = house({ size: [1, 1], sky }), a = join('Ann'); assert.equal(a.set.sky, sky); host.start(); ready(host, a); assert.equal(a.match.sky, host.match.sky); if (sky !== 'any') assert.equal(a.match.sky.id, sky); }
   const { host, join } = house(), a = join('Ann'); a.change('sky', 'snow'); assert.equal(host.set.sky, 'any', 'only the host changes that'); host.change('sky', 'snow'); assert.equal(a.set.sky, 'snow'); host.change('sky', 'frogs'); assert.equal(host.set.sky, 'snow');
 });
+test('everybody sees each other\'s finishes and ranks', () => {
+  const { host, join } = house({ size: [2, 2], map: 'house' }), a = join('Ann'), b = join('Bob'); a.level = () => 9; a.risen(); assert.equal(host.people.find((p) => p.name === 'Ann').level, 9); assert.equal(b.people.find((p) => p.name === 'Ann').level, 9); host.asked(b.me, { k: 'level', level: 'x' }); assert.equal(b.you.level, 1); host.start();
+  a.bring({ gun: 'smg', arm: 'pistol', skin: 'gold', armskin: 'nope' }, 0, true); ready(host, b); for (const f of [host, a, b]) { const g = f.match.fighters.find((q) => q.name === 'Ann').guns; assert.equal(g[0].skin, 'gold'); assert.equal(g[1].skin, 'factory'); }
+});

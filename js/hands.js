@@ -1,11 +1,11 @@
 // Your own arms and gun, seen from the camera on your chest. The gun has weight: it lags, overshoots and settles, the way
 // something heavy does, and it points where you aim even when the camera hasn't caught up yet.
 import * as THREE from 'three';
-import { FIT, PLACES, assemble, crane, handFrame, lineOf, reticle, tipOf } from './gear.js';
+import { FIT, PLACES, assemble, boltAt, crane, opens, handFrame, lineOf, reticle, tipOf } from './gear.js';
 import { Arms } from './arms.js';
 import { holdOf } from './people.js';
 import { GUNS } from './ops.js';
-import { BODY, weak, blow, heldAt, loading, swapping, tossing, work, propped } from './acts.js';
+import { BODY, weak, blow, bolting, heldAt, loading, swapping, tossing, work, propped } from './acts.js';
 
 const mix = (a, b, t) => a + (b - a) * t, smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
@@ -24,7 +24,7 @@ export class Hands {
     this.guns = f.guns.map((g) => { const m = assemble(models, g, true), see = reticle(g); this.group.add(m, see); return { id: g.id, g, m, see, home: see.position.clone(), mag: m.children[1], slide: m.getObjectByName('slide'), brass: m.children[1].getObjectsByProperty('isMesh', true).filter((o) => o.material.name === 'brass'), fit: FIT[g.id], line: lineOf(g), side: GUNS[g.id].slot === 'side' }; });
     this.arms = new Arms(models[look]); camera.add(this.arms.group);
     this.tools = {}; for (const n of ['flash', 'smoke', 'frag']) if (f.gadget === n) { const t = models[n].clone(true); t.visible = false; camera.add(t); this.tools[n] = t; }
-    this.kit = new THREE.Group(); camera.add(this.kit); for (const n of ['hammer', 'bar', 'drill', 'shell', 'loader', 'ring']) { const t = models[n].clone(); t.name = n; t.visible = false; this.kit.add(t); }
+    this.kit = new THREE.Group(); camera.add(this.kit); for (const n of ['hammer', 'bar', 'drill', 'shell', 'pair', 'loader', 'ring']) { const t = models[n].clone(); t.name = n; t.visible = false; this.kit.add(t); }
     for (const g of [this.group, this.arms.group, this.kit, ...Object.values(this.tools)]) g.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = !o.material.isMeshBasicMaterial; o.onBeforeShadow = (r, q, c, light, geo) => { if (light.userData.own) geo.setDrawRange(0, 0); }; o.onAfterShadow = (r, q, c, light, geo) => geo.setDrawRange(0, Infinity); /* the shadow of your own arms and gun, but not from the light on that gun */ if (!o.material.isMeshBasicMaterial) o.material = near(o.material); } });
   }
   fired(s) { this.cycle = 1; const k = s.pellets > 1 ? 2.2 : 1 + s.kick * 22, q = this.s; q.back.v = Math.min(130, q.back.v + 58 * k); q.up.v = Math.min(90, q.up.v + s.kick * 1500 + 7); q.side.v += (Math.random() - 0.5) * 34 * k; q.roll.v += (Math.random() - 0.5) * 5 * k; }
@@ -42,6 +42,7 @@ export class Hands {
     let [lx, ly, lz] = gun.fit.off; const load = f.load && f.reload > 0 ? (this.rl = loading(f.load, this.rl)) : null, places = PLACES[id]; this.cycle = Math.max(0, (this.cycle ?? 0) - dt / 0.075);
     if (load) { const o = heldAt(small, load.pose), j = load.jolt; x += o[0]; y += o[1] + j * 0.013; z += o[2] - j * 0.004; rx += o[3] + j * 0.035; ry += o[4]; rz += o[5] - j * 0.03; }
     const pump = id === 'shotgun' ? (load ? load.slide * 0.075 : f.wait > 0 && f.wait < 0.5 ? Math.sin(Math.min(1, (0.5 - f.wait) / 0.36) * Math.PI) * 0.075 : 0) : 0; lz += pump;
+    const work2 = bolting(f, id, (this.bolt ??= {})), C = work2?.on && !f.change && !f.toss && !f.busy ? work2 : null; if (C) { rz += C.turn * 0.05 - C.back * 0.03; rx += C.back * 0.03 * (1 - ads * 0.5); z += C.back * 0.008; x -= C.hand * 0.006; }
     // one gun goes down, the other comes up: the long one hangs from its strap, the short one lives at the hip
     const C0 = swapping(f.change), off0 = f.change ? (f.change.done ? 1 - C0.out : C0.away) : 0; if (off0) { if (small) { x += off0 * 0.16; y -= off0 * 0.3; z += off0 * 0.12; rx -= off0 * 1.0; rz -= off0 * 0.3; } else { x -= off0 * 0.13; y -= off0 * 0.27; z -= off0 * 0.02; rx -= off0 * 0.5; ry += off0 * 0.5; rz += off0 * 0.95; } }
     // kicking, planting, throwing
@@ -60,12 +61,13 @@ export class Hands {
       const t = W.tool && this.kit.getObjectByName(W.tool); if (t) { const z = dir(drill ? [0, -1, 0] : [0, 0, -1]); z.addScaledVector(way, -z.dot(way)).normalize(); t.position.copy(jobs.R.at); t.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(way.clone().cross(z), way, z)); t.visible = this.slung > 0.4; }
     }
     // the arms follow: each palm to its place on the gun, or to whatever else it is doing
-    g.updateMatrix(); const A = this.arms, T = this.held ??= { L: null, R: null }, vec = ([p, q, w]) => ({ at: new THREE.Vector3(...p), f: new THREE.Vector3(...q).normalize(), side: new THREE.Vector3(...w).normalize() }), open = load?.open ?? 0, arm = this.arm0 ??= new THREE.Matrix4(); crane(open, arm);
+    g.updateMatrix(); const A = this.arms, T = this.held ??= { L: null, R: null }, vec = ([p, q, w]) => ({ at: new THREE.Vector3(...p), f: new THREE.Vector3(...q).normalize(), side: new THREE.Vector3(...w).normalize() }), open = load?.open ?? 0, arm = this.arm0 ??= new THREE.Matrix4(); crane(id, open, arm); const under = small && !gun.fit.fore;
     const onGun = (h, m = null) => { const o = { at: h.at.clone(), f: h.f.clone(), side: h.side.clone(), grasp: h.grasp }; if (m) { o.at.applyMatrix4(m); o.f.transformDirection(m); o.side.transformDirection(m); } o.at.applyMatrix4(g.matrix); o.f.applyQuaternion(g.quaternion); o.side.applyQuaternion(g.quaternion); return o; };
-    const place = (n) => (n === 'guard' ? onGun({ at: holdOf('L', id).at.clone().add(t1.set(lx, ly, lz)), f: holdOf('L', id).f, side: holdOf('L', id).side, grasp: small ? 'hold' : 'guard' }) : places[n] ? onGun(places[n], id === 'revolver' && !places[n].still ? arm : null) : { ...vec(BODY.pouch), grasp: 'hold' });
+    const place = (n) => (n === 'guard' ? onGun({ at: holdOf('L', id).at.clone().add(t1.set(lx, ly, lz)), f: holdOf('L', id).f, side: holdOf('L', id).side, grasp: under ? 'hold' : 'guard' }, id === 'sawnoff' ? arm : null) : places[n] ? onGun(places[n], opens(id) && !places[n].still ? arm : null) : { ...vec(BODY.pouch), grasp: 'hold' });
     const blend = (p, q, w) => { p.at.lerp(q.at, w); p.f.lerp(q.f, w); p.side.lerp(q.side, w); if (w > 0.5 && q.grasp) p.grasp = q.grasp; return p; }; let on = 0;
     const hand = { L: place('guard'), R: { ...onGun(holdOf('R', id)), grasp: 'grip' } }, { L, R } = hand;
     if (load) { const [from, to, w] = load.hand; Object.assign(L, place(from)); const up = to === 'pouch' || from === 'pouch' ? Math.sin(w * Math.PI) * 0.03 : 0; blend(L, place(to), w); L.at.x -= up; }
+    if (C) { const h = places.handle, m = boltAt(C, (this.m4 ??= new THREE.Matrix4())); blend(R, onGun({ at: h.at.clone().applyMatrix4(m), f: h.f, side: h.side, grasp: 'grip' }), C.hand); }
     if (jobs) { on = this.slung; blend(L, { at: jobs.L.at, f: jobs.L.f, side: jobs.L.side, grasp: this.work.carry ? 'grip' : 'loose' }, on); blend(R, { at: jobs.R.at, f: jobs.R.f, side: jobs.R.side, grasp: this.work.tool || this.work.carry ? 'grip' : 'loose' }, on); }
     else if (a > 0.02) { const w = Math.sin(time * 9) * 0.02; blend(L, { at: t1.set(-0.09 + w, -0.2 + w * 0.6, -0.45).clone(), f: new THREE.Vector3(0.35, 0.25, -0.9), side: new THREE.Vector3(0.5, 0.8, 0.2), grasp: 'loose' }, a); }
     if (f.change) { const w = smooth((off0 - 0.35) / 0.5); if (small || f.change.done || w > 0) { const rest = vec([[-0.24, -0.46, -0.2], [0.2, -0.5, -0.85], [0.7, 0.6, 0]]); if (small) blend(L, rest, smooth((off0 - 0.12) / 0.3)); else blend(R, vec(BODY.hip), f.change.done ? smooth((off0 - 0.55) / 0.35) : smooth((off0 - 0.4) / 0.5)); } }
@@ -83,16 +85,17 @@ export class Hands {
     for (const s of ['L', 'R']) { // a hand can only go so fast, so it never jumps from one thing to the next
       const h = hand[s], was = T[s]; h.f.normalize(); h.side.normalize(); if (was && dt < 0.2) { const d = h.at.distanceTo(was.at), most = (this.work?.carry && jobs ? 9 : 4.2) * dt; if (d > most + 0.012) { const w = most / d; h.at.lerpVectors(was.at, h.at, w); h.f.lerpVectors(was.f, h.f, w * 1.3 > 1 ? 1 : w * 1.3); h.side.lerpVectors(was.side, h.side, w * 1.3 > 1 ? 1 : w * 1.3); } } T[s] = { at: h.at.clone(), f: h.f.clone(), side: h.side.clone() }; A.put(s, h.at, h.f, h.side);
     }
-    const soft = (this.close2 = mix(this.close2 ?? 0, L.grasp === 'loose' ? 1 : 0, 1 - Math.exp(-16 * dt))), firing = f.wait > 0 && !f.change; A.pose({ L: [L.grasp === 'loose' ? (small ? 'hold' : 'guard') : L.grasp, 'loose', soft], R: [R.grasp === 'loose' ? 'hold' : R.grasp === 'grip' && !jobs && !toss && (firing || ads > 0.5) ? 'trigger' : 'grip', R.grasp === 'loose' ? 'loose' : 'trigger', R.grasp === 'loose' ? 0.6 : firing && !jobs && !toss ? 1 : 0] }, ads * 0.5);
+    const soft = (this.close2 = mix(this.close2 ?? 0, L.grasp === 'loose' ? 1 : 0, 1 - Math.exp(-16 * dt))), firing = f.wait > 0 && !f.change; A.pose({ L: [L.grasp === 'loose' ? (under ? 'hold' : 'guard') : L.grasp, 'loose', soft], R: [R.grasp === 'loose' ? 'hold' : R.grasp === 'grip' && !jobs && !toss && !C && (firing || ads > 0.5) ? 'trigger' : 'grip', R.grasp === 'loose' ? 'loose' : 'trigger', R.grasp === 'loose' ? 0.6 : firing && !jobs && !toss && !C ? 1 : 0] }, ads * 0.5);
     // what the left hand has in it moves with it, held the way it was grabbed
     const M = gun.mag; M.visible = true; M.position.set(0, 0, pump); M.quaternion.identity(); for (const b of gun.brass) b.visible = true;
-    const grab = handFrame(L.at, L.f, L.side, (this.m1 ??= new THREE.Matrix4())), inG = (this.m2 ??= new THREE.Matrix4()).copy(g.matrix).invert(), item = load && load.mag === 'new' ? { shotgun: 'shell', revolver: 'loader' }[id] : null;
+    const grab = handFrame(L.at, L.f, L.side, (this.m1 ??= new THREE.Matrix4())), inG = (this.m2 ??= new THREE.Matrix4()).copy(g.matrix).invert(), item = load && load.mag === 'new' ? { shotgun: 'shell', revolver: 'loader', sawnoff: 'pair' }[id] : null;
     if (load) {
-      if (id === 'revolver') { arm.decompose(M.position, M.quaternion, t1); for (const b of gun.brass) b.visible = load.mag !== 'none' && load.mag !== 'new'; }
+      if (opens(id)) { arm.decompose(M.position, M.quaternion, t1); for (const b of gun.brass) b.visible = load.mag !== 'none' && load.mag !== 'new'; }
       else if (id !== 'shotgun' && load.mag !== 'gun') { const w = places.well; M.visible = load.mag !== 'none'; const k = handFrame(w.at, w.f, w.side, (this.m3 ??= new THREE.Matrix4())).invert(); inG.multiply(grab).multiply(k).decompose(M.position, M.quaternion, t1); }
-      if (item) { const o = this.kit.getObjectByName(item), out = L.f; o.visible = true; o.position.copy(L.at).addScaledVector(out, item === 'shell' ? 0.075 : 0.085).addScaledVector(t1.crossVectors(L.f, L.side), item === 'shell' ? 0.012 : 0.02); o.quaternion.setFromUnitVectors(UPWARD, t1.set(0, 0, -1).applyQuaternion(g.quaternion)); }
+      if (item) { const o = this.kit.getObjectByName(item), out = L.f; o.visible = true; o.position.copy(L.at).addScaledVector(out, item === 'loader' ? 0.085 : 0.075).addScaledVector(t1.crossVectors(L.f, L.side), item === 'loader' ? 0.02 : 0.012); o.quaternion.setFromUnitVectors(UPWARD, t1.set(0, 0, -1).applyQuaternion(g.quaternion)); }
     }
-    if (gun.slide) gun.slide.position.z = load ? load.slide * (small ? 0.042 : 0.075) : (small && !gun.g.ammo && id !== 'revolver' ? 0.8 : Math.sin(this.cycle * Math.PI)) * (small ? 0.042 : 0.05);
+    if (work2 && gun.slide) boltAt(work2, (this.m4 ??= new THREE.Matrix4())).decompose(gun.slide.position, gun.slide.quaternion, t1);
+    else if (gun.slide) gun.slide.position.z = gun.fit.travel ? (load ? load.slide : small && !gun.g.ammo ? 1 : Math.sin(this.cycle * Math.PI)) * gun.fit.travel : load ? load.slide * (small ? 0.042 : 0.075) : (small && !gun.g.ammo && id !== 'revolver' ? 0.8 : Math.sin(this.cycle * Math.PI)) * (small ? 0.042 : 0.05);
     for (const t of Object.values(this.tools)) t.visible = false; const nade = toss?.held && this.tools[f.toss.kind];
     if (nade) { const n = t1.crossVectors(L.f, L.side).normalize().clone(), up = L.side.clone().addScaledVector(L.f, 0.25).normalize(); nade.visible = true; nade.quaternion.setFromUnitVectors(UPWARD, up).multiply(ROUND); nade.getObjectByName('pin_' + f.toss.kind).visible = !toss.pulled; nade.position.copy(L.at).addScaledVector(n, 0.03).addScaledVector(up, -0.055); const ring = this.kit.getObjectByName('ring'); ring.visible = toss.pulled && toss.pull > 0.02 && f.toss.t < 0.9; ring.position.copy(R.at).addScaledVector(R.f, 0.07); }
     this.guns.forEach((q, n) => { q.see.visible = n === f.gun && ads > 0.5; q.see.position.copy(q.home); if (q.g.parts) q.m.children[2].visible = !(q.g.parts.sight === 'scope' && ads > 0.5); });

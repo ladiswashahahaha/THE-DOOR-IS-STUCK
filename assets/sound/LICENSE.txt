@@ -14,5 +14,7 @@ different-steps-on-wood-stone-leaves-gravel-and-mud, glass-break                
 crickets-ambient-noise-loopable   Wolfgang_        park-ambiences, cannon-fire   Thimras        radio-noise-1   Kresiek The Furry
 motor-sound-effect   EZduzziteh                    compressed-gas-leak-sfx   0new4y             camera   themightyglider
 breathing-tired   mikeask          heartbeat-sounds (made in a music program, not recorded)   bart
+rain-loopable   Ylmir              rain-on-window-loop   alxl          ambient-bird-sounds   isaiah658          rain-long-thunder   WuxiaScrub
+4-dry-snow-steps   qubodup         (these, and more thunder from 100-cc0-sfx-2, are the weather: tools/skysounds.py)
 
 The smoke alarm's chirp, the timer's beep and the ringing in your ears are made in code, because the real ones are plain tones too.

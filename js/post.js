@@ -34,10 +34,12 @@ export class Post {
     // how bright the picture is on average, remembered from one frame to the next, so the camera takes a moment to adjust
     this.meter = pass(`uniform sampler2D map, was; uniform float k; void main(){ float s=0.,w=0.; for(int x=0;x<6;x++) for(int y=0;y<5;y++){ vec2 u=(vec2(x,y)+.5)/vec2(6.,5.); float q=1.-dot(u-.5,u-.5); s+=log(.004+dot(min(texture2D(map,u).rgb,vec3(4.)),vec3(.3,.6,.1)))*q; w+=q; } gl_FragColor=vec4(mix(texture2D(was,vec2(.5)).r,s/w,k)); }`, { map: null, was: null, k: 1 }); this.eyes = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...half, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
     // The camera on your chest: a wide lens, grain, smear when it swings, and colours a little off towards the edges.
-    this.last = pass(`uniform sampler2D map, ao, glow, meter, depth, near_, shine; uniform float more; uniform float exposure, time, stun, hurt, dead, shade, fish, wide, aspect, grain, adapt, feed, lost; uniform vec2 px, drag;
+    this.last = pass(`uniform sampler2D map, ao, glow, meter, depth, near_, shine; uniform float more; uniform float exposure, time, stun, hurt, dead, shade, fish, wide, aspect, grain, adapt, feed, lost, drops; uniform vec2 px, drag;
       vec3 film(vec3 x){ x*=.6; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
       float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
-      void main(){ vec2 c=uv_-.5; float r=length(c*vec2(aspect,1.))*2./sqrt(aspect*aspect+1.), a=atan(wide); float bend=r>.001?tan(r*a)/(wide*r):a/wide; vec2 u=.5+c*mix(1.,bend,fish); c=u-.5; float d=dot(c,c); vec3 col;
+      // water on the lens: a few drops that sit there for a while and bend what is behind them
+      vec2 water(vec2 u){ vec2 o=vec2(0.); for(int k=0;k<2;k++){ float s=k==0?5.:9.; vec2 g=vec2(u.x*aspect,u.y)*s+float(k)*4.3, id=floor(g); float h=hash(id+7.), t=time*(.07+.05*h)+h*9.; vec2 q=id+floor(t)*17., at=.5+.3*(vec2(hash(q+3.),hash(q+11.))-.5), v=fract(g)-at; v.y*=.85; float age=fract(t), R=(.07+.16*hash(q+5.))*step(hash(q+1.),drops*.42)*smoothstep(0.,.03,age)*smoothstep(1.,.6,age); if(R>.01){ float r=length(v)/R; o-=v*smoothstep(1.,.3,r)*(1.1+r)/s*vec2(1./aspect,1.); } } return o; }
+      void main(){ vec2 c=uv_-.5; float r=length(c*vec2(aspect,1.))*2./sqrt(aspect*aspect+1.), a=atan(wide); float bend=r>.001?tan(r*a)/(wide*r):a/wide; vec2 u=.5+c*mix(1.,bend,fish); if(drops>.02) u+=water(uv_); c=u-.5; float d=dot(c,c); vec3 col;
         float ab=.0022*d+fish*.011*r*r+stun*.006; vec2 e=c*ab, g=vec2(0.);
         if(texture2D(depth,u).r>.968) g=drag; if(stun>.01) g+=vec2(sin(time*3.1),cos(time*2.3))*.02*stun;
         if(dot(g,g)>1e-7){ col=vec3(0.); float j=hash(gl_FragCoord.xy+time*60.)-.5; for(int i=0;i<7;i++){ vec2 o=g*((float(i)+j)/6.-.5); col+=vec3(texture2D(map,u+o+e).r,texture2D(map,u+o).g,texture2D(map,u+o-e).b); } col/=7.; }
@@ -50,7 +52,7 @@ export class Post {
         if(feed>0.){ l=dot(col,vec3(.3,.6,.1)); col=mix(col,vec3(l)*vec3(.86,1.02,.96),feed*.6); col*=1.-feed*.07*step(.5,fract(gl_FragCoord.y/4.)); }
         float t=floor(time*24.), n=hash(gl_FragCoord.xy+t*vec2(17.,31.)), m=hash(floor(gl_FragCoord.xy/2.)+t*vec2(29.,13.)); col+=((n-.5)*.6+(m-.5)*.75)*grain*(1.-l*.7)*(.7+.3*gain)*vec3(1.,.93,1.08);
         if(lost>0.){ float row=hash(vec2(floor(uv_.y*90.),t)), s=hash(floor(gl_FragCoord.xy/vec2(5.,2.))+t); col=mix(col,vec3(s*.4+.05*row),lost); }
-        gl_FragColor=vec4(col,1.); }`, { map: null, ao: null, glow: null, meter: null, depth: null, near_: null, shine: null, more: 0, exposure: 1, time: 0, stun: 0, hurt: 0, dead: 0, shade: 1, fish: 1, wide: 1, aspect: 1, grain: 0.05, adapt: 1, feed: 0, lost: 0, px: new THREE.Vector2(), drag: new THREE.Vector2() });
+        gl_FragColor=vec4(col,1.); }`, { map: null, ao: null, glow: null, meter: null, depth: null, near_: null, shine: null, more: 0, exposure: 1, time: 0, stun: 0, hurt: 0, dead: 0, shade: 1, fish: 1, wide: 1, aspect: 1, grain: 0.05, adapt: 1, feed: 0, lost: 0, drops: 0, px: new THREE.Vector2(), drag: new THREE.Vector2() });
     // Only for Ultra. What lit surfaces throw on whatever is close to them, colour and all.
     this.bounce = pass(EYE + `uniform sampler2D map; uniform vec2 near;
       void main(){ vec3 p=at(uv_); if(p.z<-30.){ gl_FragColor=vec4(0.,0.,0.,-p.z); return; } vec3 n=facing(p), s=vec3(0.); float turn=dither(0.)*6.283, off=dither(1.), R=min(.34,1.5*near.x/-p.z);
@@ -87,7 +89,7 @@ export class Post {
     }
     let from = this.main; for (const [k, m] of this.mips.entries()) { this.down.uniforms.map.value = from.texture; this.down.uniforms.px.value.set(1 / from.width, 1 / from.height); this.down.uniforms.cut.value = k ? 0 : 0.75; this.draw(this.down, m); from = m; }
     for (let k = this.mips.length - 1; k > 0; k--) { this.up.uniforms.map.value = this.mips[k].texture; this.up.uniforms.px.value.set(1 / this.mips[k].width, 1 / this.mips[k].height); this.up.uniforms.k.value = 0.8; this.draw(this.up, this.mips[k - 1], false); }
-    const u = this.last.uniforms; u.map.value = this.main.texture; u.ao.value = this.quality >= 1 ? this.a2.texture : this.white; u.glow.value = this.mips[0].texture; u.exposure.value = this.exposure; u.px.value.set(1 / this.w, 1 / this.h); for (const k of ['time', 'stun', 'hurt', 'dead', 'feed', 'lost']) u[k].value = look[k] ?? 0;
+    const u = this.last.uniforms; u.map.value = this.main.texture; u.ao.value = this.quality >= 1 ? this.a2.texture : this.white; u.glow.value = this.mips[0].texture; u.exposure.value = this.exposure; u.px.value.set(1 / this.w, 1 / this.h); for (const k of ['time', 'stun', 'hurt', 'dead', 'feed', 'lost', 'drops']) u[k].value = look[k] ?? 0;
     u.more.value = this.b2 ? 1 : 0; u.near_.value = this.b2?.texture ?? this.black; u.shine.value = this.s2?.texture ?? this.black;
     const m = this.meter.uniforms, [was, now] = this.eyes; m.map.value = this.mips[2].texture; m.map.value = this.main.texture; m.was.value = was.texture; m.k.value = this.fresh === false ? Math.min(1, (look.dt ?? 0.016) * 2.2) : 1; this.fresh = false; this.draw(this.meter, now); this.eyes.reverse(); u.meter.value = now.texture;
     u.depth.value = this.main.depthTexture; u.aspect.value = camera.aspect; u.wide.value = lens(camera); u.fish.value = look.fish ?? 1; u.grain.value = look.grain ?? 0.09; u.adapt.value = look.adapt ?? 1; u.drag.value.set(look.dragX ?? 0, look.dragY ?? 0); this.draw(this.last, null);

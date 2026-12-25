@@ -40,7 +40,7 @@ test('stairs take you up to another floor, and back down', () => {
   for (const { id } of MAPS) {
     const m = begin('attack', undefined, id); still(m); m.skipPrep(); clearOut(m); const p = m.player, w = m.world, start = SPAWNS[0], there = m.brief.sites.map((s) => s.anchors[0]).find((a) => Math.abs(a.y) > 1); assert.ok(there, `${id} has a site on another floor`);
     for (const d of w.doors) d.open = true; for (const g of w.panes) g.broken = true;
-    const walk = (to) => { const way = w.path(p.x, p.z, to.x, to.z, null, p.y, to.y); let i = 0; for (let t = 0; t < 90 && i < way.length; t += 1 / 60) { const q = way[i], x = q.x - p.x, z = q.z - p.z, d = Math.hypot(x, z); if (d < 0.12) { i++; continue; } m.step(1 / 60, { ...IDLE, yaw: Math.atan2(-x, -z), z: -Math.min(1, d * 3), crouch: q.kind === DUCK || way[i - 1]?.kind === DUCK, vault: q.via?.type === 'window' && d < 1 && Math.floor(t * 4) % 2 === 0 }); } assert.ok(Math.abs(p.y - to.y) < 0.1, `${id}: at height ${p.y.toFixed(2)}, wanted ${to.y}`); };
+    const walk = (to) => { const way = w.path(p.x, p.z, to.x, to.z, null, p.y, to.y); let i = 0; for (let t = 0; t < 90 && i < way.length; t += 1 / 60) { const q = way[i], x = q.x - p.x, z = q.z - p.z, d = Math.hypot(x, z); if (d < 0.12) { i++; continue; } m.step(1 / 60, { ...IDLE, yaw: Math.atan2(-x, -z), z: -Math.min(1, d * 3), crouch: q.kind === DUCK || way[i - 1]?.kind === DUCK, vault: q.via?.type === 'window' && d < 1.2 && Math.floor(t * 4) % 2 === 0 }); } assert.ok(Math.abs(p.y - to.y) < 0.1, `${id}: at height ${p.y.toFixed(2)}, wanted ${to.y}`); };
     place(p, start.x, start.z); walk(there); walk({ x: start.x, z: start.z, y: 0 });
   }
 });
@@ -209,7 +209,7 @@ test('most lamps are out, but one burns on every floor and none over a site', ()
   for (const { id } of MAPS) { useMap(id); const on = MAP.lamps.filter((l) => l.on); assert.ok(on.length < MAP.lamps.length * 0.3, id); for (const n of new Set(MAP.lamps.map((l) => l.level))) assert.ok(on.some((l) => l.level === n), `${id}, floor ${n}`); }
 });
 test('the flashlight switches on and off, lights somebody up, and gives its owner away', () => {
-  const m = begin('attack'); m.skipPrep(); still(m); const [me, foe] = [m.player, m.team('defend')[0]]; m.lampLight = () => 0; me.light = false; me.pace = foe.pace = 0; clearOut(m);
+  const m = begin('attack'); m.skipPrep(); still(m); const [me, foe] = [m.player, m.team('defend')[0]]; m.lampLight = () => 0; me.light = foe.light = false; me.pace = foe.pace = 0; clearOut(m);
   const s = SPAWNS[0], a = s.yaw + Math.PI / 2; place(me, s.x, s.z, a); const at = (d) => place(foe, s.x - Math.sin(a) * d, s.z - Math.cos(a) * d, a + Math.PI); at(1); m.shine = () => {}; for (const f of m.fighters) f.glow = 0;
   let far = 1; while (far < 9 && (at(far + 1), m.world.clear(me.eye, foe.chest))) far++; at(far); const dark = m.seenFrom(foe, me.eye); assert.ok(dark < 6, 'hard to see in the dark');
   run(m, 0.05, { light: true }); assert.equal(me.light, true); at(far); assert.ok(m.seenFrom(foe, me.eye) > 20, 'my beam shows them'); assert.ok(m.seenFrom(me, foe.eye) > 30, 'and shows them me');
@@ -232,7 +232,7 @@ test('only attackers get a rope, and only once the round has started', () => {
 });
 test('every sound the game asks for has a recording', async () => {
   const { TAKES } = await import('../js/takes.js'), sound = readFileSync(new URL('../js/sound.js', import.meta.url), 'utf8'), main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
-  const have = new Set(Object.values(TAKES).flatMap(Object.keys)), table = sound.slice(sound.indexOf('const S = {'), sound.indexOf('const ready')), named = [...table.matchAll(/\['([a-z_]+)', [\d.]+/g)].map((m) => m[1]);
+  const { SKY_TAKES } = await import('../js/skytakes.js'), have = new Set([...Object.values(TAKES).flatMap(Object.keys), ...Object.keys(SKY_TAKES)]), table = sound.slice(sound.indexOf('const S = {'), sound.indexOf('const ready')), named = [...table.matchAll(/\['([a-z_]+)', [\d.]+/g)].map((m) => m[1]);
   assert.ok(named.length > 50); for (const n of named) assert.ok(have.has(n), `no recording: ${n}`);
   for (const id of ['rifle', 'smg', 'shotgun', 'marksman', 'lmg', 'pistol', 'revolver', 'autopistol']) for (const n of [id, `${id}_far`]) assert.ok(have.has(n), `no recording: ${n}`);
   for (const n of ['cloth', 'pump', 'magazine', 'revolver_open', 'revolver_eject', 'shotgun_in', ...['rifle', 'smg', 'marksman', 'lmg', 'pistol', 'autopistol'].flatMap((id) => ['out', 'in', 'bolt'].map((s) => `${id}_${s}`))]) assert.ok(have.has(n), `no recording: ${n}`);
@@ -262,3 +262,16 @@ test('you start where you chose to, and the bots spread out', () => {
       for (const a of m.fighters) for (const b of m.fighters) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z, a.y - b.y) > 0.5, 'nobody starts inside somebody else');
     }); }
 });
+// ---------- The newer guns ----------
+test('one pull of the burst rifle is three rounds, held or not, and then a pause', () => {
+  const m = alone('attack', custom({ gun: 'carbine' })), p = m.player, g = p.guns[0]; run(m, 0.05, { fire: true }); assert.equal(g.ammo, 29); run(m, 0.45); assert.equal(g.ammo, 27); run(m, 0.6, { fire: true }); assert.equal(g.ammo, 24, 'holding it down gives no more'); run(m, 0.05); run(m, 0.05, { fire: true }); run(m, 0.02, { reload: true }); run(m, 0.3); assert.ok(g.ammo >= 22 && p.reload > 0, 'a reload ends it'); g.ammo = 2; p.load = null; p.reload = 0; run(m, 0.4); run(m, 0.05, { fire: true }); run(m, 0.4); assert.equal(g.ammo, 0);
+});
+test('sharp rounds are worth more behind a wall, and the hunting rifle takes one hit', () => {
+  const hit = (gun, wall) => { const m = alone('attack', custom({ gun })), p = m.player, foe = m.team('defend')[0]; foe.max = foe.hp = 1000; const w = m.world.walls.find((o) => o.kind === 'wall' && !o.ext && o.soft && o.axis === 'x' && o.y === 0 && o.to - o.from > 2 && m.world.fits((o.from + o.to) / 2, o.at - 0.8, 0, 1.8, 0.35) && m.world.fits((o.from + o.to) / 2, o.at + 0.8, 0, 1.8, 0.35)), x = (w.from + w.to) / 2; place(p, x, w.at - 0.8, Math.PI); place(foe, x, w.at + 0.8, 0); const b = { y: 1.2 }; m.bullet(p, { x, y: b.y, z: wall ? w.at - 0.5 : w.at + 0.2 }, { x: 0, y: 0, z: 1 }, p.stats); return 1000 - foe.hp; };
+  const share = (gun) => hit(gun, true) / hit(gun, false); assert.ok(share('pdw') > 0.88 && share('smg') < 0.72, `${share('pdw')} ${share('smg')}`); assert.ok(hit('bolt', false) >= 100);
+});
+test('the bolt has to be worked between two shots, and the two barrels are filled again together', () => {
+  const m = alone('defend', custom({ gun: 'bolt', arm: 'sawnoff' })), p = m.player; for (let k = 0; k < 6; k++) { run(m, 0.05, { fire: true }); run(m, 0.05); } assert.equal(p.guns[0].ammo, 4); run(m, 1.3); run(m, 0.05, { fire: true }); assert.equal(p.guns[0].ammo, 3);
+  run(m, 0.05, { swap: true }); run(m, 1.2); assert.equal(p.gun, 1); for (let k = 0; k < 2; k++) { run(m, 0.05, { fire: true }); run(m, 0.4); } assert.equal(p.guns[1].ammo, 0); run(m, 0.05, { reload: true }); const seen = run(m, 3.2).filter((e) => e.type === 'load').map((e) => e.step); assert.deepEqual(seen, ['open', 'eject', 'cloth', 'in', 'close']); assert.equal(p.guns[1].ammo, 2); assert.equal(p.guns[1].spare, 12);
+});
+test('the silenced pistol is only heard close by', () => { const m = alone('defend', custom({ arm: 'hush' })); run(m, 0.05, { swap: true }); run(m, 1.2); m.noises.length = 0; run(m, 0.03, { fire: true }); assert.ok(m.noises.length && m.noises.every((n) => n.r < 8)); });

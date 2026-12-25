@@ -5,9 +5,10 @@ import house from './maps/house.js';
 import hotel from './maps/hotel.js';
 import gnomes from './maps/gnomes.js';
 import library from './maps/library.js';
+import baths from './maps/baths.js';
 
 export { CELL, HIGH, STOREY, STEPS, boxOf, rampAt };
-export const PLANS = [house, hotel, gnomes, library];
+export const PLANS = [house, hotel, gnomes, library, baths];
 export const MAPS = PLANS.map(({ id, name, about, levels }) => ({ id, name, about, floors: levels.length }));
 
 export let MAP = null, HOUSE = null, YARD = null, ROOMS = null, PROPS = null, WALLS = null, SITES = null, SPAWNS = null;

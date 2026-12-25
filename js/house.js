@@ -1,15 +1,15 @@
-// Draws the house: walls that come apart, frames, floors, furniture, the garden and the night around it.
+// Draws the house: walls that come apart, frames, floors, furniture, the garden and the street around it.
 import * as THREE from 'three';
 import { CELL, HIGH, STOREY } from './map.js';
 import { SIZES, cut } from './maps/build.js';
 import { work } from './acts.js';
-import { MADE, flat, roof, shell } from './shell.js';
+import { MADE, flat, puddle, roof, shell } from './shell.js';
 
 // finish: material, metres per tile, and what runs along the bottom
 const FINISH = {
   mint: { mat: 'w_mint', per: 1, low: 'skirt' }, stripe: { mat: 'wallpaper', per: 1.05, low: 'panel' }, sand: { mat: 'w_teal', per: 1.05, low: 'panel' }, cream: { mat: 'w_cream', per: 1, low: 'panel' },
   block: { mat: 'concrete', per: 1.6 }, tiles: { mat: 'w_white', per: 0.8, low: 'skirt' }, white: { mat: 'w_white', per: 0.8, low: 'skirt' }, floral: { mat: 'pines', per: 1.05, low: 'panel' }, green: { mat: 'w_green', per: 1, low: 'panel' },
-  brick: { mat: 'brick', per: 1.1 }, siding: { mat: 'siding', per: 1.4 }, siding2: { mat: 'w_panel', per: 1.4 }, door: { mat: 'walnut', per: 0.7 },
+  pool: { mat: 'w_pool', per: 0.3 }, brick: { mat: 'brick', per: 1.1 }, siding: { mat: 'siding', per: 1.4 }, siding2: { mat: 'w_panel', per: 1.4 }, door: { mat: 'walnut', per: 0.7 },
 };
 const shapes = {}, kept = {}; // models as numbers, and the furniture of every building seen so far
 const hash = (a, b, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
@@ -48,7 +48,8 @@ export class House {
     Object.assign(this, { scene, mats, models, world, group: new THREE.Group(), loose: new Map(), seen: new Map() });
     scene.add(this.group);
     mats.tinted('w_mint', 'paint', [0.55, 0.74, 0.66]); mats.tinted('w_teal', 'wallpaper', [1.5, 1.0, 0.78]); mats.tinted('w_cream', 'paint', [0.98, 0.86, 0.66]); mats.tinted('w_white', 'paint', [1.2, 1.24, 1.2], { roughness: 0.7 }); mats.tinted('w_green', 'paint', [0.24, 0.33, 0.27]);
-    mats.tinted('w_panel', 'siding', [0.62, 0.74, 0.8]); mats.lit(mats.get('concrete'));
+    mats.tinted('w_panel', 'siding', [0.62, 0.74, 0.8]); mats.lit(mats.get('concrete')); mats.tinted('w_pool', 'tile', [0.72, 1.12, 1.22], { roughness: 0.6 }); mats.tinted('w_line', 'tile', [0.05, 0.1, 0.2], { roughness: 0.6 });
+    mats.list.water ??= mats.lit(new THREE.MeshStandardMaterial({ color: 0x0b1f22, transparent: true, opacity: 0.5, roughness: 0.03, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.map = world.map; this.walls = new THREE.Group(); this.group.add(this.walls);
     for (const w of world.walls) this.seen.set(w, w.version);
     this.mergeWalls(); this.fixed(); this.furniture(); this.lamps(); this.openings(); this.outside();
@@ -221,9 +222,10 @@ export class House {
   // ---------- What never moves ----------
   fixed() {
     const h = new Heap(), m = this.map; shell(h, this.world);
-    for (const r of m.rugs) h.box('rug', r.x - r.w / 2, r.y, r.z - r.d / 2, r.x + r.w / 2, r.y + 0.012, r.z + r.d / 2, 1.1, 'd');
+    for (const r of m.rugs) h.box(r.mat, r.x - r.w / 2, r.y, r.z - r.d / 2, r.x + r.w / 2, r.y + 0.012, r.z + r.d / 2, 1.1, 'd');
+    for (const p of m.puddles) puddle(h, 'water', p);
     h.meshes(this.mats, this.group);
-    this.pictures = []; for (const p of m.pictures) this.portrait(p.x, p.y, p.z, p.turn, p.s);
+    this.pictures = []; for (const n of m.notices ?? []) this.notice(...n); for (const p of m.pictures) this.portrait(p.x, p.y, p.z, p.turn, p.s);
     for (const s of m.sites) this.letter(s);
   }
   /** A big A or B on the wall of a site, so you know when you have arrived. */
@@ -232,6 +234,13 @@ export class House {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const mat = this.mats.lit(new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     const clear = (w, a, b) => { for (let u = Math.floor((a - w.from) / CELL); u < (b - w.from) / CELL; u++) for (let v = 12; v < 24; v++) if (!w.whole[v * w.nu + u]) return false; return true; };
     for (const w of this.world.walls) { if (w.kind !== 'wall' || w.level !== s.level) continue; const low = s.rooms.includes(w.low), high = s.rooms.includes(w.high); if (low === high) continue; const n = low ? -1 : 1; for (let u = w.from + 0.8; u < w.to - 0.8; u += 0.5) if (clear(w, u - 0.6, u + 0.6)) { const p = new THREE.Mesh(this.tile ??= new THREE.PlaneGeometry(0.95, 0.95), mat), q = w.at + n * (w.t / 2 + 0.006); p.position.set(w.axis === 'x' ? u : q, w.y + 1.9, w.axis === 'x' ? q : u); p.rotation.y = w.axis === 'x' ? (n > 0 ? 0 : Math.PI) : n > 0 ? Math.PI / 2 : -Math.PI / 2; p.receiveShadow = true; this.group.add(p); this.pictures.push({ g: p, x: p.position.x, z: p.position.z, y: p.position.y }); break; } }
+  }
+  /** An enamel sign on a wall. The first line is the biggest. w: how wide; every line makes it higher. */
+  notice(text, x, y, z, turn, w) {
+    const lines = text.split('\n'), H = 90 + lines.length * 120, c = document.createElement('canvas'); c.width = 640; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#e8e6dc'; g.fillRect(0, 0, 640, H); g.strokeStyle = g.fillStyle = '#173a5c'; g.lineWidth = 12; g.strokeRect(20, 20, 600, H - 40); g.textAlign = 'center'; g.textBaseline = 'middle'; lines.forEach((l, k) => { g.font = '700 108px Door, sans-serif'; g.fillText(l, 320, 112 + k * 120, 540); });
+    g.fillStyle = '#6b4a2c'; for (let k = 0; k < 90; k++) { g.globalAlpha = hash(k, 5) * 0.4; g.fillRect(hash(k, 1, x) * 640, hash(k, 2, x) ** 0.3 * H, 1 + hash(k, 3) * 6, 1 + hash(k, 4) * 16); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const p = new THREE.Mesh(new THREE.PlaneGeometry(w, (w * H) / 640), this.mats.lit(new THREE.MeshStandardMaterial({ map: t, roughness: 0.4 }))), o = new THREE.Group(); p.position.z = 0.012; p.receiveShadow = true; o.add(p);
+    o.position.set(x, y, z); o.rotation.y = (turn * Math.PI) / 2; this.group.add(o); this.pictures.push({ g: o, x, z, y });
   }
   portrait(x, y, z, turn, s) {
     const g = new THREE.Group(), h = new Heap(), w = 0.18 * s, t = 0.055 * s, k = 0.24 * s;
@@ -258,14 +267,14 @@ export class House {
       const room = this.map.rooms.find((r) => r.level === p.level && p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1), key = room?.id ?? `out${p.x > (this.map.x0 + this.map.x1) / 2}${p.z > (this.map.z0 + this.map.z1) / 2}`, h = rooms.get(key) ?? new Heap(); rooms.set(key, h);
       for (const s of this.parts(names[p.kind] ?? p.look)) { const g = h.part(p.kind === 'lamp' && !p.on && s.m === 'bulb' ? 'white' : s.m), k = g.p.length / 3; for (let j = 0; j < s.p.length; j += 3) { v.set(s.p[j], s.p[j + 1], s.p[j + 2]).applyMatrix4(M); g.p.push(v.x, v.y, v.z); v.set(s.n[j], s.n[j + 1], s.n[j + 2]).applyMatrix3(N).normalize(); g.n.push(v.x, v.y, v.z); } for (const q of s.u) g.u.push(q); for (const q of s.i) g.i.push(q + k); }
     }
-    this.props = kept[this.map.id] = new THREE.Group(); for (const [key, h] of rooms) { const g = new THREE.Group(); g.name = key; h.meshes(this.mats, g); this.props.add(g); }
+    this.props = kept[this.map.id] = new THREE.Group(); for (const [key, h] of rooms) { const g = new THREE.Group(); g.name = key; if (key.startsWith('out')) this.weathered(h); h.meshes(this.mats, g); this.props.add(g); }
     this.group.add(this.props);
   }
   lamps() {
     this.shades = this.map.lamps.map((l) => { const m = this.model(l.kind, false); if (!l.on) m.traverse((o) => { if (o.isMesh && ['bulb', 'domeglass', 'tube'].includes(o.material.name)) o.material = this.mats.get('white'); }); m.position.set(l.x, l.base + (l.kind === 'pendant' ? 2.08 : HIGH), l.z); if (l.kind === 'tube' && l.across) m.rotation.y = Math.PI / 2; this.group.add(m); return m; });
   }
   openings() {
-    const h = new Heap(), glass = new THREE.MeshStandardMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, envMapIntensity: 0.5, depthWrite: false }); this.mats.lit(glass);
+    const h = new Heap(), glass = new THREE.MeshStandardMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, envMapIntensity: 0.5, depthWrite: false }); this.mats.lit(glass, null, 'pane');
     this.glass = []; const slat = new Heap(); slat.box('enamel', -0.5, -0.0008, -0.022, 0.5, 0.0008, 0.022, 0.8); const sg = new THREE.Group(); slat.meshes(this.mats, sg); const slats = []; const M4 = new THREE.Matrix4(), O = new THREE.Object3D();
     for (const o of this.world.openings) {
       const x = o.axis === 'x', T = o.t / 2, m = o.ext && o.type === 'garage' ? 'bluesteel' : 'trim',
@@ -287,6 +296,7 @@ export class House {
       const inside = -o.out, mid = (o.a + o.b) / 2, w = o.b - o.a;
       put(o.a, o.b, o.y0 - 0.001, o.y0 + 0.03, -T - 0.04, T + 0.06 * inside); for (const [a, b, c, d] of [[o.a, o.a + 0.05, o.y0, o.y1], [o.b - 0.05, o.b, o.y0, o.y1], [o.a, o.b, o.y1 - 0.06, o.y1], [o.a, o.b, o.y0 + 0.03, o.y0 + 0.08]]) put(a, b, c, d, -0.03, 0.03);
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.08, o.y1 - o.y0 - 0.1), glass); pane.position.set(o.x, Y + (o.y0 + o.y1) / 2, o.z); if (!x) pane.rotation.y = Math.PI / 2; this.group.add(pane); this.glass[o.pane.id] = pane;
+      if (!o.ext) continue; // no curtains or blinds between two rooms
       for (let y = o.y1 - 0.08; y > o.y1 - 0.42; y -= 0.036) { O.position.set(x ? mid : o.at + inside * (T - 0.05), Y + y, x ? o.at + inside * (T - 0.05) : mid); O.rotation.set(0, x ? 0 : Math.PI / 2, 0); O.rotateX(inside * (x ? 0.6 : 0.6)); O.scale.set(w - 0.06, 1, 1); O.updateMatrix(); slats.push(O.matrix.clone()); }
       put(o.a - 0.35, o.b + 0.35, 2.29, 2.315, inside * (T + 0.06) - 0.012, inside * (T + 0.06) + 0.012, 'brass');
       for (const s of [-1, 1]) { const flip = x ? inside : -inside, c = this.model((s * flip < 0) ? 'curtain_l' : 'curtain_r'); const u = mid + s * (w / 2 + 0.32); c.position.set(x ? u : o.at + inside * (T + 0.02), Y, x ? o.at + inside * (T + 0.02) : u); c.rotation.y = x ? (inside > 0 ? 0 : Math.PI) : inside > 0 ? Math.PI / 2 : -Math.PI / 2; this.group.add(c); }
@@ -295,7 +305,7 @@ export class House {
     const sm = sg.children[0], im = new THREE.InstancedMesh(sm.geometry, sm.material, slats.length); slats.forEach((s, k) => im.setMatrixAt(k, s)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.group.add(im); void M4;
   }
   outside() {
-    const h = new Heap(), m = this.map, Y = m.yard, pits = m.holes[m.below], land = (mat, x0, z0, x1, z1, y, per) => { for (const p of cut({ x0, x1, z0, z1 }, pits)) flat(h, mat, p, y, per); };
+    const h = new Heap(), m = this.map, Y = m.yard, pits = [...m.holes[m.below], ...m.rooms.filter((r) => r.level === m.below)] /* no grass under the floors: it came through them */, land = (mat, x0, z0, x1, z1, y, per) => { for (const p of cut({ x0, x1, z0, z1 }, pits)) flat(h, mat, p, y, per); };
     land('grass', Y.x0 - 60, Y.z0 - 60, Y.x1 + 60, Y.z1 + 60, -0.02, 2.2); m.paths.forEach(([x0, z0, x1, z1], k) => land('concrete', x0, z0, x1, z1, 0.002 + k * 0.001, 2.6));
     // fence
     const board = (x0, z0, x1, z1) => { const along = Math.abs(x1 - x0) > Math.abs(z1 - z0), n = Math.round((along ? x1 - x0 : z1 - z0) / 0.16); for (let k = 0; k < n; k++) { const t = k * 0.16, y = 1.86 + hash(k, x0, z0) * 0.08; if (along) h.box('pineold', x0 + t, 0, z0, x0 + t + 0.145, y, z0 + 0.025, 0.6, 'd'); else h.box('pineold', x0, 0, z0 + t, x0 + 0.025, y, z0 + t + 0.145, 0.6, 'd'); } if (along) for (const y of [0.5, 1.5]) h.box('pine', x0, y, z0 - 0.03, x1, y + 0.08, z0 + 0.055, 0.6); else for (const y of [0.5, 1.5]) h.box('pine', x0 - 0.03, y, z0, x0 + 0.055, y + 0.08, z1, 0.6); };
@@ -318,13 +328,10 @@ export class House {
     if (m.sign) { // the name over the door, half of it lit
       const [text, sx, sz, sy] = m.sign, c = document.createElement('canvas'); c.width = 1024; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#14181a'; g.fillRect(0, 0, 1024, 160); g.font = '700 128px Door, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd9a0'; g.fillText(text, 512, 88); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 0.84), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(0.9, 0.9, 0.9) })); s.position.set(sx, sy, sz + 0.05); this.group.add(s); h.box('gunmetal', sx - 2.75, sy - 0.46, sz, sx + 2.75, sy + 0.46, sz + 0.045);
     }
-    h.meshes(this.mats, this.group);
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { moon: { value: new THREE.Vector3() } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 moon; float h(vec3 p){ return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5); } float n(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
-        void main(){ vec3 v=normalize(d); float up=max(v.y,0.); vec3 c=mix(vec3(.05,.045,.06),vec3(.006,.011,.028),smoothstep(0.,.45,up)); float m=max(dot(v,moon),0.); vec3 q=v/(up+.18)*1.4; float cl=smoothstep(.45,.85,n(q*1.5)*.6+n(q*3.7)*.3+n(q*8.)*.12);
-        c+=vec3(.5,.62,.9)*(pow(m,900.)*.0+pow(m,40.)*.05+pow(m,6.)*.03); vec3 g=floor(v*340.); float s=step(.9978,h(g)); c+=s*vec3(.5,.55,.7)*h(g+3.)*(1.-cl)*smoothstep(.05,.3,up); c=mix(c,vec3(.03,.036,.055)*(1.+pow(m,8.)*3.),cl*.8*smoothstep(0.,.2,up)); c+=vec3(4.,4.4,5.)*smoothstep(.99955,.9997,m)*(1.-cl*.5); gl_FragColor=vec4(c,1.); }` }));
-    sky.frustumCulled = false; this.sky = sky; this.group.add(sky);
+    this.weathered(h).meshes(this.mats, this.group);
   }
+  /** Everything in this heap is out in the weather. */
+  weathered(h) { h.of = Object.fromEntries(Object.entries(h.of).map(([m, g]) => [this.mats.outdoors(m), g])); return h; }
 
   /** A door comes down: a leaf that falls flat, and stays. */
   dropDoor(d, dir) {

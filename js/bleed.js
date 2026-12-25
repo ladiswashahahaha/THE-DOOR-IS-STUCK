@@ -52,6 +52,7 @@ function haul(m, f, b, dt) {
   const o = b.by, job = o.busy; if (!o.alive || job?.kind !== 'drag' || job.mate !== f) { b.by = null; return; }
   const d = ahead(o), dx = o.x + d.x * 0.62 - f.x, dz = o.z + d.z * 0.62 - f.z, l = Math.hypot(dx, dz), go = Math.min(l, 2.1 * dt, l * (1 - Math.exp(-9 * dt)) + 1e-4), was = { x: f.x, z: f.z };
   if (l > 0.02) { f.x += (dx / l) * go; f.z += (dz / l) * go; } m.world.settle(f, f.y, FLAT, 0.2); f.y = m.world.floorAt(f.x, f.z, f.y); Object.assign(job.at, { x: f.x, y: f.y + 0.3, z: f.z });
+  for (const p of b.body ?? []) { p.x += f.x - was.x; p.z += f.z - was.z; } // where nobody is drawing them: online, while the host looks at another tab
   b.gone += Math.hypot(f.x - was.x, f.z - was.z); if (b.gone > 0.55) { b.gone = 0; m.noise(o, 5); m.emit('drag', { f: o, mate: f }); }
   if (apart(o, f) > 1.7) { o.busy = null; b.by = null; m.emit('letgo', { f: o }); }
 }

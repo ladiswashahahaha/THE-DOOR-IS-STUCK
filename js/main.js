@@ -3,9 +3,11 @@ import * as THREE from 'three';
 import { View } from './view.js';
 import { Match, IDLE } from './match.js';
 import { RULES, SKILLS } from './ops.js';
+import { MODES, foes, goalText } from './modes.js';
 import { KitScreen } from './kitscreen.js';
 import { floorPlan } from './plan.js';
 import { MAP, MAPS, roomAt } from './map.js';
+import { SKIES } from './weather.js';
 import { Hud } from './hud.js';
 import { Pad, PAD, PAUSE, buttonName, turnSpeed } from './pad.js';
 import { Assist } from './assist.js';
@@ -15,57 +17,62 @@ import { Ending } from './ending.js';
 import { Flair, picture } from './flair.js';
 import { Friends } from './friends.js';
 import { Rooms } from './rooms.js';
-import { handle, hurting, hush, listen, play, rest, setVolume, shot, snap, wake, whirr } from './sound.js';
+import { Career } from './career.js';
+import { RecordScreen } from './record.js';
+import { handle, hurting, hush, listen, play, rest, setVolume, shot, snap, wake, weather, whirr } from './sound.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('view'), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const saved = (() => { try { return JSON.parse(localStorage.getItem('stuck') ?? '{}'); } catch { return {}; } })();
-const opts = { quality: null, sens: 1, aimsens: 0.85, fov: 84, bright: 1.25, full: 'on', volume: 0.7, crouch: 'hold', lean: 'hold', map: 'any', side: 'attack', skill: 'normal', ours: '5', theirs: '5', ...saved };
+const opts = { quality: null, sens: 1, aimsens: 0.85, fov: 84, bright: 1.25, full: 'on', volume: 0.7, crouch: 'hold', lean: 'hold', map: 'any', sky: 'any', mode: 'alarm', side: 'attack', skill: 'normal', ours: '5', theirs: '5', ...saved };
 const save = () => { try { localStorage.setItem('stuck', JSON.stringify(opts)); } catch { /* private window: fine */ } };
 
 const SHAKE = 1, cam = new Bodycam(), arms = new Arms(); let flying = null; // the drone you are driving, during the setup
 let view, hud, kits, ending, match = null, screen = 'loading', back = 'title', playing = false, demo = null, watched = null, last = 0, yaw = 0, pitch = 0, slowFrames = 0, frames = 0, stairs = 0, locked = false;
 const flair = new Flair(), pad = new Pad(() => navigator.getGamepads?.() ?? []), assist = new Assist(); let thumbs = false;
 
+// what you have done so far has a place of its own, so that clearing one never costs you the other
+const career = new Career({ read: () => localStorage.getItem('stuck-record'), write: (t) => localStorage.setItem('stuck-record', t) }); let record = null;
+
 // ---------- With friends ----------
 const friends = new Friends({
   change: () => { rooms?.fill(); }, note: (text) => { if (screen === 'play') hud.note(text, 3.5);; }, closed: (why) => { home(); rooms.closed(why); rooms.fill(); }, stop: () => { home(); show('room'); rooms.fill(); },
   pick: (m) => { match = m; $('banner').hidden = true; leave(); brief(); rooms.fill(); }, begin: () => { rooms.fill(); flair.burst(enter); },
-}); let rooms = null;
+}, undefined, () => career.level); let rooms = null;
 /** Out of the match and back to the menu, but not out of the room. */
-function home() { leave(); match = null; playing = false; flying = null; whirr(null); free(); if (!demo) attract(); }
+function home() { leave(); career.stop(); match = null; playing = false; flying = null; whirr(null); free(); if (!demo) attract(); }
 /** A hidden page isn't drawn, but the others' match has to go on: a worker keeps the time. */
 let clockwork = null, ticked = 0;
 function wind(on) {
   if (on === !!clockwork) return; if (!on) { clockwork.terminate(); clockwork = null; return; }
   clockwork = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 33)'], { type: 'text/javascript' }))); ticked = performance.now();
-  clockwork.onmessage = () => { const now = performance.now(), dt = Math.min(1, (now - ticked) / 1000); if (dt < 1 && !document.hidden) return; ticked = now; friends.tick(dt); if (!friends.hosting || !friends.playing) return; for (let t = 0; t < dt; t += 1 / 60) { match.step(1 / 60, idle()); friends.after(1 / 60); } match.events.length = 0; turned(); };
+  clockwork.onmessage = () => { const now = performance.now(), dt = Math.min(1, (now - ticked) / 1000); if (dt < 1 && !document.hidden) return; ticked = now; friends.tick(dt); if (!friends.hosting || !friends.playing) return; for (let t = 0; t < dt; t += 1 / 60) { match.step(1 / 60, idle()); friends.after(1 / 60); career.hear(match); match.events.length = 0; } turned(); };
 }
 /** Somebody comes back to this page after a while: what happened meanwhile is over, and shouldn't all be heard at once. */
-function awake() { const me = match.player; match.events.length = 0; view.people.settle(); if (!me) return; if (flying && match.phase !== 'prep') { flying = null; whirr(null); view.post.fresh = true; } if (!flying) { yaw = me.yaw; pitch = me.pitch; } cam.reset(me); arms.reset(yaw, 0); }
+function awake() { const me = match.player; career.hear(match); match.events.length = 0; view.people.settle(); if (!me) return; if (flying && match.phase !== 'prep') { flying = null; whirr(null); view.post.fresh = true; } if (!flying) { yaw = me.yaw; pitch = me.pitch; } cam.reset(me); arms.reset(yaw, 0); }
 const idle = () => ({ ...IDLE, yaw: flying ? yaw : arms.yaw, pitch: flying ? pitch : arms.pitch, crouch: low, prone: flat });
 /** Is the round over? Then on to the next one, or to the score. */
 function turned() {
   if (match.phase === 'done') { if (friends.active && !friends.hosting) return; $('banner').hidden = true; nextRound(); } // the host says when
-  else if (match.phase === 'over') { playing = false; free(); flair.results(match, match.tally.you ?? { kills: 0, deaths: 0 }); $('over').querySelector('[data-go=start]').textContent = friends.active ? 'Back to the room' : 'Play again'; show('over'); if (friends.hosting) friends.finish(); }
+  else if (match.phase === 'over') { playing = false; free(); flair.results(match, match.tally.you ?? { kills: 0, deaths: 0 }); $('over').querySelector('[data-go=start]').textContent = friends.active ? 'Back to the room' : 'Play again'; record.results(); show('over'); friends.risen(); if (friends.hosting) friends.finish(); }
 }
 
 // ---------- Screens ----------
 function show(id) {
   screen = id; for (const s of $('menu').children) s.hidden = s.id !== id; $('menu').className = id === 'play' ? 'play' : id === 'loading' || id === 'broken' ? 'solid' : ''; $('hud').hidden = id !== 'play'; if (id !== 'play') { $('banner').hidden = true; $('board').hidden = true; }
-  flair.screen(id); if (view) view.post.exposure = opts.bright * (['title', 'friends', 'room'].includes(id) ? 2.3 : 1); // a dark house looks like nothing through a doorway
+  if (id === 'title') record?.title(); if (id === 'record') record.open(); flair.screen(id); if (view) view.post.exposure = opts.bright * (['title', 'friends', 'room'].includes(id) ? (view.sky.look.bounce ? 1.3 : 2.3) : 1); // a dark house looks like nothing through a doorway
   if (id === 'settings') for (const k of ['sens', 'aimsens', 'fov', 'bright', 'volume']) $(k).value = opts[k];
   marked(); if (thumbs && id !== 'play') buttons()[0]?.focus();
 }
 const buttons = () => [...document.querySelectorAll(`#${screen} button, #${screen} input`)].filter((b) => b.offsetParent);
-function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('skillabout').textContent = (SKILLS[opts.skill] ?? SKILLS.normal).about; flair.setup(opts, MAPS, SKILLS); }
+function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } if (!Object.hasOwn(MODES, opts.mode)) opts.mode = 'alarm'; $('modeabout').textContent = MODES[opts.mode].about; $('skillabout').textContent = (SKILLS[opts.skill] ?? SKILLS.normal).about; flair.setup(opts, MAPS, SKILLS); }
 const GO = {
-  kit: () => { back = screen; show('kit'); kits.open(screenSide(), back === 'pick'); if (thumbs) $('kitlist').firstChild.focus(); },
-  play: () => show('setup'), title: () => { if (friends.active) friends.leave(); leave(); match = null; playing = false; flying = null; whirr(null); if (whole()) document.exitFullscreen().catch(() => {}); free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => { if (back === 'pick') cards(); show(back); },
+  kit: () => { back = screen; show('kit'); kits.open(screenSide(), back === 'pick'); if (thumbs) $('kitlist').firstChild.focus(); }, record: () => { back = screen; show('record'); }, finishes: () => { back = 'title'; kits.page = 'skin'; show('kit'); kits.open(opts.side, false); if (thumbs) $('kitopts').firstChild?.focus(); },
+  play: () => show('setup'), title: () => { if (friends.active) friends.leave(); leave(); career.stop(); match = null; playing = false; flying = null; whirr(null); if (whole()) document.exitFullscreen().catch(() => {}); free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => { if (back === 'pick') cards(); show(back); },
   friends: () => { show('friends'); rooms.fill(); }, host: () => rooms.host(), startroom: () => friends.start(), leaveroom: () => { friends.leave(); GO.friends(); },
-  start: () => { if (friends.active) { home(); show('room'); rooms.fill(); return; } match = new Match({ map: opts.map, side: opts.side, skill: opts.skill, name: 'You', size: [+opts.ours, +opts.theirs] }); nextRound(); }, begin: () => (friends.active ? begin() : flair.kick(begin)), resume: () => resume(), quit: () => { if (friends.hosting) friends.finish(true); else GO.title(); },
+  start: () => { if (friends.active) { home(); show('room'); rooms.fill(); return; } match = new Match({ map: opts.map, sky: opts.sky, mode: opts.mode, side: opts.side, skill: opts.skill, name: 'You', size: [+opts.ours, +opts.theirs] }); nextRound(); }, begin: () => (friends.active ? begin() : flair.kick(begin)), resume: () => resume(), quit: () => { if (friends.hosting) friends.finish(true); else GO.title(); },
 };
 addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b || flair.busy) return; wake(); play('ui'); if (b.classList.contains('big')) play('thunk', null, 0.4); if (b.dataset.go === 'begin' && !friends.active) hold(); // the mouse has to be asked for in the click itself
+  const b = e.target.closest('button'); if (!b || flair.kicking) return; wake(); play('ui'); if (b.classList.contains('big')) play('thunk', null, 0.4); if (b.dataset.go === 'begin' && !friends.active) hold(); // the mouse has to be asked for in the click itself
   if (b.dataset.go) GO[b.dataset.go](); else if (b.dataset.card) { opts.slot[match.side] = +b.dataset.card; save(); cards(); } else if (b.dataset.spot) places(+b.dataset.spot); else if (b.dataset.v) { opts[b.parentElement.dataset.set] = b.dataset.v; save(); marked(); if (b.parentElement.dataset.set === 'quality') view.setQuality(opts.quality); }
 });
 for (const k of ['sens', 'aimsens', 'fov', 'bright', 'volume']) $(k).addEventListener('input', (e) => { opts[k] = +e.target.value; if (k === 'volume') setVolume(opts.volume); if (k === 'bright') view.post.exposure = opts.bright; save(); });
@@ -75,8 +82,8 @@ function nextRound() { if (friends.active) { friends.next(); return; } match.pre
 /** What the next round is about, and what you bring. */
 function brief() {
   startAt = -1; playing = false; free(); const a = match.side === 'attack', [A, B] = match.sites;
-  flair.brief(match, RULES.wins); $('roundline').textContent = `${match.map.name}, round ${match.round}`; $('job').textContent = a ? 'You are attacking' : 'You are defending';
-  $('jobtext').textContent = a ? `Scout with a drone first. Then leave a smoke alarm with a dying battery at A (${A.name}) or B (${B.name}), and keep them off it for ${RULES.fuse} seconds.` : `They want to leave a chirping smoke alarm at A (${A.name}) or B (${B.name}). Stop them, or take the battery out before anyone cracks. You have ${RULES.prep} seconds and steel for ${RULES.plates} walls first. Shoot their drones.`;
+  flair.brief(match, RULES.wins); $('roundline').textContent = `${match.map.name}, ${match.sky.name.toLowerCase()}, round ${match.round}`; $('job').textContent = a ? 'You are attacking' : 'You are defending';
+  $('jobtext').textContent = goalText(match, RULES.prep, RULES.plates) ?? (a ? `Scout with a drone first. Then leave a smoke alarm with a dying battery at A (${A.name}) or B (${B.name}), and keep them off it for ${RULES.fuse} seconds.` : `They want to leave a chirping smoke alarm at A (${A.name}) or B (${B.name}). Stop them, or take the battery out before anyone cracks. You have ${RULES.prep} seconds and steel for ${RULES.plates} walls first. Shoot their drones.`);
   cards(); places(); show('pick');
 }
 let startAt = 0; // where the player starts, out of match.starts()
@@ -94,11 +101,12 @@ function leave() { ending.reset(); setVolume(opts.volume); view.look.dead = 0; }
 function begin() { if (friends.active) { bring(!friends.sure); if (friends.sure) fill(); rooms.count(); return; } match.begin(kits.chosen(match.side), startAt); enter(); }
 /** Into the round. */
 function enter() {
-  leave(); demo = null; view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
+  leave(); demo = null; career.start(match, friends.active ? friends.set.skill : Object.keys(SKILLS).find((k) => SKILLS[k] === match.skill)); view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
   flying = match.drones.find((d) => d.f === match.player) ?? null; if (flying) { yaw = flying.yaw; pitch = 0; } cam.reset(match.player); arms.reset(match.player.yaw, 0); view.drones.hidden = flying; low = flat = soft = false; tilt = 0;
 }
-/** Which building to play in. */
+/** Which building to play in, and what it is like outside. */
 function mapButtons() {
+  if (opts.sky !== 'any' && !SKIES.some((s) => s.id === opts.sky)) opts.sky = 'any'; $('skies').replaceChildren(...[{ id: 'any', name: 'Any' }, ...SKIES].map((s) => { const b = document.createElement('button'); b.dataset.v = s.id; b.textContent = s.name; return b; }));
   if (opts.map !== 'any' && !MAPS.some((m) => m.id === opts.map)) opts.map = 'any';
   $('maps').replaceChildren(...[{ id: 'any', name: 'Any', about: 'A different building every match.' }, ...MAPS].map((m) => {
     const b = document.createElement('button'), shots = document.createElement('span'), name = document.createElement('b'), about = document.createElement('small'); b.dataset.v = m.id; name.textContent = m.name; about.textContent = m.about; shots.className = 'shots';
@@ -106,7 +114,7 @@ function mapButtons() {
   }));
 }
 /** Behind the menu the bots play on their own. */
-function attract() { demo = new Match({ map: opts.map, player: false, skill: 'normal' }); demo.prepare(); demo.begin(); demo.shotTime = 0; view.start(demo); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); }
+function attract() { demo = new Match({ map: opts.map, sky: opts.sky, player: false, skill: 'normal' }); demo.prepare(); demo.begin(); demo.shotTime = 0; view.start(demo); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); }
 
 // ---------- The mouse ----------
 function hold() { if (thumbs) return; try { const p = canvas.requestPointerLock?.({ unadjustedMovement: true }); p?.catch?.((e) => { if (e?.name === 'NotSupportedError') canvas.requestPointerLock()?.catch?.(() => {}); }); } catch { /* the click-to-play note covers it */ } canvas.focus(); fill(); }
@@ -138,7 +146,7 @@ const KEYS = { KeyW: 'ahead', ArrowUp: 'ahead', KeyS: 'back', ArrowDown: 'back',
 function press(what) { if (!what) return; if (!down.has(what)) taps.add(what); down.add(what); if (what === 'crouch' && (opts.crouch === 'toggle' || thumbs)) low = !low; if (what === 'crouch' && flat) { flat = false; if (opts.crouch === 'toggle' || thumbs) low = true; } if (what === 'prone') { flat = !flat; low = false; } if (what === 'quiet') soft = !soft; if (what === 'leanleft') tilt = tilt < 0 ? 0 : -1; if (what === 'leanright') tilt = tilt > 0 ? 0 : 1; if (what === 'run' && !down.has('aim')) tilt = 0; if ((what === 'run' && !down.has('aim')) || (what === 'vault' && flat)) { low = flat = soft = false; tilt = 0; } }
 function clearKeys() { down.clear(); taps.clear(); assist.reset(); }
 addEventListener('keydown', (e) => {
-  if (screen !== 'play') { if (e.code === 'Escape') { if (screen === 'pause') resume(); else if (['settings', 'help', 'kit'].includes(screen)) GO.back(); else if (screen === 'setup' || screen === 'friends') GO.title(); } return; }
+  if (screen !== 'play') { if (e.code === 'Escape') { if (screen === 'pause') resume(); else if (['settings', 'help', 'kit', 'record'].includes(screen)) GO.back(); else if (screen === 'setup' || screen === 'friends') GO.title(); } return; }
   if (e.code === 'Escape' || e.code === 'KeyP') { pause(); return; }
   if (e.code === 'F11' || e.code === 'F12' || e.code === 'F5') return; e.preventDefault(); // no find bar, no bookmark, no save window, no menu bar
   if (e.code.startsWith('Control')) { if (e.repeat) return; if (ctrl) press('crouch'); else if (!flying) hud.note('Crouch is C', 1.6); return; }
@@ -164,7 +172,7 @@ function thumbsIn(dt) {
   if (screen !== 'play') {
     const step = pad.steps(p, dt), list = buttons(), at = list.indexOf(document.activeElement), a = document.activeElement;
     if (step) { if (a?.type === 'range' && (step === 'left' || step === 'right')) { if (step === 'left') a.stepDown(2); else a.stepUp(2); a.dispatchEvent(new Event('input')); } else (nextTo(list, a, step) ?? (at < 0 ? list[0] : null))?.focus(); }
-    if (p.down.includes(0)) (at >= 0 ? a : list[0])?.click(); if (p.down.includes(1) || (p.down.includes(PAUSE) && screen === 'pause')) { if (screen === 'pause') resume(); else if (['settings', 'help', 'kit'].includes(screen)) GO.back(); else if (screen === 'setup' || screen === 'friends') GO.title(); } return null;
+    if (p.down.includes(0)) (at >= 0 ? a : list[0])?.click(); if (p.down.includes(1) || (p.down.includes(PAUSE) && screen === 'pause')) { if (screen === 'pause') resume(); else if (['settings', 'help', 'kit', 'record'].includes(screen)) GO.back(); else if (screen === 'setup' || screen === 'friends') GO.title(); } return null;
   }
   for (const n of p.down) { if (n === PAUSE) { pause(); return null; } if (PAD[n] === 'run' && !down.has('aim')) stairs = 1; press(PAD[n]); } for (const n of p.up) down.delete(PAD[n]);
   if (down.has('crouch')) { const was = holdB; holdB += dt; if (was < 0.35 && holdB >= 0.35 && !flat) { flat = true; low = false; } } else holdB = 0; // hold the crouch button to lie down
@@ -175,7 +183,7 @@ function thumbsIn(dt) {
 const names = () => { const n = (w) => buttonName(w, pad.brand); return thumbs ? { use: n('use'), melee: n('melee'), vault: n('vault'), fire: n('fire'), climb: 'Left stick' } : { climb: 'W S', use: 'F', melee: 'V', vault: 'Space', fire: 'Click' }; };
 
 // ---------- What happened ----------
-const floorSound = (f) => { const r = roomAt(f.x, f.z, f.y); return !r ? 'grass' : { wood: 'wood', tile: 'tile', concrete: 'tile', carpet: 'soft' }[r.floor]; }, at = (f, y = 1.2) => ({ x: f.x, y: (f.wall ? f.wall.y : f.y ?? 0) + y, z: f.z }), muzzle = new THREE.Vector3(); let lastHole = 0;
+const floorSound = (f) => { const r = roomAt(f.x, f.z, f.y); return !r ? (match ?? demo)?.sky.id === 'snow' ? 'snow' : 'grass' : { wood: 'wood', tile: 'tile', concrete: 'tile', carpet: 'soft' }[r.floor]; }, at = (f, y = 1.2) => ({ x: f.x, y: (f.wall ? f.wall.y : f.y ?? 0) + y, z: f.z }), muzzle = new THREE.Vector3(); let lastHole = 0;
 /** Bullets that go close by your head. */
 function passing(e, f) { const c = f.eye, a = e.from; for (const b of (e.ends ?? []).slice(0, 3)) { const q = b.at ?? b, d = [q.x - a.x, q.y - a.y, q.z - a.z], l = Math.hypot(...d); if (!(l > 1)) continue; const t = clamp(((c.x - a.x) * d[0] + (c.y - a.y) * d[1] + (c.z - a.z) * d[2]) / (l * l), 0, 1), p = { x: a.x + d[0] * t, y: a.y + d[1] * t, z: a.z + d[2] * t }, near = Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z); if (t * l > 3 && near < 2) { snap(p, near); return; } } }
 function happened(m, me) {
@@ -185,7 +193,7 @@ function happened(m, me) {
     case 'wall': E.wall(e); { const w = e.wall, c = e.at ?? null; if (e.big) { play('crash', c ?? at({ x: (w.x0 + w.x1) / 2, y: w.y, z: (w.z0 + w.z1) / 2 })); if (c) view.field.touch(c.x, c.z, w.y); } else if ((w.hits = (w.hits ?? 0) + 1) % 8 === 0) view.field.touch(w.axis === 'x' ? clamp(me?.x ?? 0, w.x0, w.x1) : w.at, w.axis === 'x' ? w.at : clamp(me?.z ?? 0, w.z0, w.z1), w.y); } break;
     case 'flesh': E.flesh(e); play('flesh', e.at); view.people.hit(e.f, e.dir, 34, e.head); break;
     case 'hurt': if (e.f === seen) { play('hurt'); hud.harm(e.f.hurtFrom, seen); view.look.hurt = Math.min(0.6, view.look.hurt + e.n / 110); cam.jolt(1.1 + e.n / 40, (Math.random() - 0.5) * 5, 0.3); if (e.f === me) pad.rumble(0.8, 0.12); } break;
-    case 'down': if (m === match) { hud.fell(e); if (me && e.by === me && e.f.team !== me.team) { hud.killed(e.spot ?? e.f.chest); play('kill'); } flair.downed(e, m); } play('fall', at(e.f)); break;
+    case 'down': if (m === match) { hud.fell(e); if (me && e.by === me && foes(e.f, me)) { hud.killed(e.spot ?? e.f.chest); play('kill'); } flair.downed(e, m); } play('fall', at(e.f)); break;
     case 'up': if (e.f === me) { low = flat = soft = false; tilt = 0; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.look.dead = 0; } break;
     case 'grab': play('grab', e.f === me ? null : at(e.f, 0.4)); break; case 'drag': play('haul', e.mate === me ? null : at(e.mate, 0.1)); break;
     case 'rope': if (e.f === me) { low = flat = false; } play('rope', e.f === me ? null : at(e.f)); break;
@@ -201,6 +209,7 @@ function happened(m, me) {
     case 'boom': E.boom(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z, e.wall.y); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y - e.at.y, seen.z - e.at.z); shake = Math.max(shake, clamp(1.4 - d / 9, 0, 1)); if (d < 8) { pad.rumble(1, 0.4); cam.jolt(2.6 * (1 - d / 8), (Math.random() - 0.5) * 6 * (1 - d / 8), 0.5); } } break;
     case 'flash': E.flash(e); play('flash', e.at); break; case 'cloud': E.cloud(e); play(e.c.white ? 'spray' : 'hiss', at(e.c, 0.5)); break; case 'burst': E.burst(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z, e.at.y); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y - e.at.y, seen.z - e.at.z); shake = Math.max(shake, clamp(1.2 - d / 9, 0, 1)); if (d < 8) { pad.rumble(1, 0.35); cam.jolt(2.2 * (1 - d / 8), (Math.random() - 0.5) * 5 * (1 - d / 8), 0.4); } } break; case 'beep': play('beep', at(e.at)); break; case 'clink': play('clink', e.at); break; case 'planted': play('thunk', at(e.f)); break;
     case 'busy': if (e.kind === 'seal') play('drill', e.f === me ? null : at(e.f)); if (e.kind === 'firstaid' || e.kind === 'revive') play('tape', e.f === me ? null : at(e.f)); if (e.kind === 'plant' || e.kind === 'defuse') play('tick', at(e.f)); break;
+    case 'freed': case 'led': play('tape', e.f === me ? null : at(e.f)); break; case 'hostageSeen': if (!demo && m.side === 'attack') { play('spotted'); hud.note('Your team found the hostage', 3); } break; case 'leftBehind': if (!demo) hud.note(m.side === 'attack' ? 'The hostage is on their own' : 'Whoever led the hostage is down', 3); break; case 'holding': if (!demo) play('tick', null, 0.8); break;
     case 'alarmSet': play('thunk', at(e.f, 0.2)); break;
     case 'chirp': play('chirp', { x: e.at.x, y: e.at.y + 0.1, z: e.at.z }); break; case 'alarmOff': play('swap', at(e.f, 0.2)); break; case 'sealed': play('thunk', at(e.f)); break;
     case 'gadget': if (['flash', 'smoke', 'frag'].includes(e.kind)) play('throw', e.f === seen ? null : at(e.f)); if (e.kind === 'spikes' || e.kind === 'tripwire') play('spikes', at(e.f, 0.1)); if (e.kind === 'camera') play('camera', at(e.f, 0.3)); if (e.kind === 'wedge') play('thunk', at(e.f));
@@ -231,20 +240,21 @@ function attractStep(dt) {
   demo.step(Math.min(dt, 0.04)); happened(demo, null); if (['done', 'over'].includes(demo.phase)) { attract(); return; }
   dolly += dt; const n = Math.floor(dolly / 11) % MAP.views.length, t = (dolly % 11) / 11, [x, y, z, a, p, drift] = MAP.views[n], c = view.camera; c.position.set(x + Math.cos(a) * drift * t * 6, y, z - Math.sin(a) * drift * t * 6); c.rotation.set(p, a + drift * t, 0); if (c.fov !== 62) { c.fov = 62; c.updateProjectionMatrix(); }
 }
-const COVERED = new Set(['setup', 'pick', 'kit', 'over']); // screens with a picture of their own: nothing behind them to draw
+const COVERED = new Set(['record', 'setup', 'pick', 'kit', 'over']); // screens with a picture of their own: nothing behind them to draw
 function frame(time) {
   requestAnimationFrame(frame); const gap = (time - last) / 1000 || 0.016, dt = clamp(gap, 0, 0.1); last = time; ticked = performance.now(); wind(friends.active); friends.tick(dt); if (friends.phase === 'pick') { rooms.count(); if (friends.left < 0.4 && !friends.last) { friends.last = true; bring(friends.sure); } }
   if (gap > 1 && friends.playing && playing) awake(); const left = thumbsIn(dt);
   if (playing && (screen === 'play' || friends.active)) {
     const here = screen === 'play';    const me = match.player; if (me.alive && !flying) { pitch = clamp(pitch + arms.step(me, yaw, pitch, dt, down.has('run')), -1.5 + 0.9 * me.flat, 1.5 - 0.7 * me.flat); yaw += arms.drift; } let i = here ? input(left) : idle(); if (ending.busy) i.watching = true; if (here && friends.active && !locked && !thumbs) hud.note('Click to look around', 0.5); const n = Math.max(1, Math.ceil(dt / (1 / 60)));
     for (let k = 0; k < n; k++) { match.step(dt / n, i); friends.after(dt / n); }
+    career.hear(match);
     if (!me.alive) { const mates = match.team(match.side, true); if (ending.stage === 'done' && mates.length && match.phase !== 'end') { if (!watched || !watched.alive || taps.has('fire')) { watched = mates[(mates.indexOf(watched) + 1) % mates.length]; view.look.dead = 0; cam.reset(watched); } } else if (watched && !watched.alive) watched = mates[0] ?? watched; }
     ending.step(dt, match, me, taps.has('fire') || taps.has('vault')); taps.clear(); const film = ending.film, shown = film?.killer ?? watched, M = film?.match ?? match; // who you see it through, and which match: this one, or a moment ago
     if (film) { const then = ending.sift(match); hush(!match.events.some((e) => e.type === 'finish')); happened(match, me); hush(false); happened(then, film.killer); } else happened(match, me); setVolume(opts.volume * (1 - ending.black));
     view.people.hidden = shown ?? (flying ? null : me); lensOf();
     let off = null; const who = shown ?? me; if (flying) fly(flying, dt); else if (shown) { view.hold(shown); off = wear(shown, dt, shown.yaw, shown.pitch); } else if (me.alive) off = wear(me, dt, yaw, pitch, arms); else ending.floor(me, dt, yaw, pitch); smear(dt);
     const f = shown ?? me, L = view.look; L.stun = flying ? 0 : clamp(f.stun / 2.2, 0, 1); const gone = shown ? 0 : ending.gone(me), sick = flying || !f.alive ? 0 : weak(f), beat = hurting(shown ? 0 : me.bleeding ? 1 - gone * 0.6 : sick); pulse = f.alive ? beat : 0; L.hurt = Math.max(f.alive ? sick * 0.46 + beat * 0.16 : 0.3, L.hurt - dt * 0.7); L.dead = gone * 0.85; if (me.bleeding) L.hurt = 0.5 + beat * 0.3;
-    const ty = shown ? shown.yaw : yaw, tp = shown ? shown.pitch : pitch; { const e = who.sight, d = who.look(), near = who.alive && match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 0.85); view.hands.close = near ? clamp((0.85 - near.t) / 0.45, 0, 1) : 0; } view.hands.draw(dt, { x: Math.atan2(Math.sin(ty - wasYaw), Math.cos(ty - wasYaw)), y: tp - wasPitch }, !flying && who.alive, M.time, off); if (who.alive && !flying) { const e = who.sight, d = who.look(), far = match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 60)?.t ?? 60; view.camera.updateMatrixWorld(); view.hands.mark(spot.set(e.x + d.x * far, e.y + d.y * far, e.z + d.z * far)); } wasYaw = ty; wasPitch = tp; L.feed = flying ? 1 : 0; L.lost = flying ? (flying.alive ? Math.max(0, (L.lost ?? 0) - dt * 4) : 1) : 0; whirr(flying ? (flying.alive ? flying.pace ?? 0 : 0) : null); const c = view.camera; listen(c.position.x, c.position.y, c.position.z, c.rotation.y, match.world, f.stun); hud.draw(dt, me, watched, names(), { drone: flying, breath: arms.holding }); ending.write(match, me, names()); hud.board(down.has('score'));
+    const ty = shown ? shown.yaw : yaw, tp = shown ? shown.pitch : pitch; { const e = who.sight, d = who.look(), near = who.alive && match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 0.85); view.hands.close = near ? clamp((0.85 - near.t) / 0.45, 0, 1) : 0; } view.hands.draw(dt, { x: Math.atan2(Math.sin(ty - wasYaw), Math.cos(ty - wasYaw)), y: tp - wasPitch }, !flying && who.alive, M.time, off); if (who.alive && !flying) { const e = who.sight, d = who.look(), far = match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 60)?.t ?? 60; view.camera.updateMatrixWorld(); view.hands.mark(spot.set(e.x + d.x * far, e.y + d.y * far, e.z + d.z * far)); } wasYaw = ty; wasPitch = tp; L.feed = flying ? 1 : 0; L.lost = flying ? (flying.alive ? Math.max(0, (L.lost ?? 0) - dt * 4) : 1) : 0; whirr(flying ? (flying.alive ? flying.pace ?? 0 : 0) : null); const c = view.camera; listen(c.position.x, c.position.y, c.position.z, c.rotation.y, match.world, f.stun); weather(M.sky ?? match.sky, match.time); hud.draw(dt, me, watched, names(), { drone: flying, breath: arms.holding }); ending.write(match, me, names()); hud.board(down.has('score'));
     turned();
   } else if (demo && !COVERED.has(screen)) { attractStep(dt); lensOf(); smear(0.0167); view.look.dragX = view.look.dragY = view.look.feed = view.look.lost = 0; }
   if (!playing || (screen !== 'play' && !friends.active)) { whirr(null); rest(); }
@@ -257,6 +267,6 @@ try {
   const test = document.createElement('canvas').getContext('webgl2'); if (!test) throw new Error('It needs WebGL 2. Try a recent Chrome, Edge, Firefox or Safari, and turn on hardware acceleration in its settings.'); test.getExtension('WEBGL_lose_context')?.loseContext();
   view = new View(canvas); if (opts.quality) view.setQuality(opts.quality); view.post.exposure = opts.bright; setVolume(opts.volume); hud = new Hud(view.camera); ending = new Ending(view);
   const lines = ['Unlocking the house', 'Polishing the gnomes', 'Flattening the batteries', 'Checking the door. It is stuck']; await view.load((k) => { flair.loading(k); $('loading').querySelector('i').style.width = k * 100 + '%'; $('loadtext').textContent = lines[Math.min(3, Math.floor(k * 4))]; });
-  kits = new KitScreen(opts, save, view.studio); if (!opts.quality) opts.quality = null; rooms = new Rooms(friends, opts, save, show); mapButtons(); requestAnimationFrame(frame); await flair.kick(() => { attract(); if (rooms.invited()) GO.friends(); else show('title'); }, false);
+  kits = new KitScreen(opts, save, view.studio, career); record = new RecordScreen(career, (id) => kits.picture(kits.gun('gun', id, kits.opts.kits[opts.side][opts.slot[opts.side]]), 200, 76)); if (!opts.quality) opts.quality = null; rooms = new Rooms(friends, opts, save, show); mapButtons(); requestAnimationFrame(frame); await flair.kick(() => { attract(); if (rooms.invited()) GO.friends(); else show('title'); }, false);
 } catch (e) { console.error(e); show('broken'); $('brokentext').textContent = /WebGL/.test(e.message) ? e.message : `Something went wrong while loading (${e.message}). Reload the page to try again.`; }
-if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game: { kits, friends, get playing() { return playing; }, get match() { return match; }, get view() { return view; }, get screen() { return screen; }, get ending() { return ending; }, get demo() { return demo; }, press, down, opts, turn: (a, b) => { yaw = a; pitch = b; }, GO, names } });
+if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game: { kits, career, friends, get playing() { return playing; }, get match() { return match; }, get view() { return view; }, get screen() { return screen; }, get ending() { return ending; }, get demo() { return demo; }, press, down, opts, turn: (a, b) => { yaw = a; pitch = b; }, GO, names } });

@@ -30,7 +30,7 @@ export class Mirror extends Match {
   begin(b) {
     useMap(b.map); this.map = this.map.id === b.map ? this.map : useMap(b.map); this.sites = SITES; this.world = new World(); this.world.locked = true;
     Object.assign(this, { round: b.round, time: b.t, clock: b.clock, over: null, device: null, falling: [], fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], events: [], roundTime: 0, snaps: [], offset: null, view: b.t, pending: [], number: 0, unsent: 0, newest: 0, slip: null });
-    b.fighters.forEach((q, id) => { const f = new Fighter(id, q.name, q.team, q.kit, q.bot); Object.assign(f, { op: q.op, person: q.person, x: q.x, y: q.y, z: q.z, yaw: q.yaw, lie: q.yaw, top: q.y, gate: q.gate === null ? undefined : SPAWNS[q.gate] }); this.fighters.push(f); });
+    b.fighters.forEach((q, id) => { const f = new Fighter(id, q.name, q.team, q.kit, q.bot); Object.assign(f, { op: q.op, person: q.person, x: q.x, y: q.y, z: q.z, yaw: q.yaw, lie: q.yaw, top: q.y, gate: q.gate === null ? undefined : SPAWNS[q.gate] }); if (q.team === 'civil') f.gadgets = f.plates = 0; this.fighters.push(f); });
     this.player = this.fighters.find((f) => f.person === this.me) ?? null; for (const id of b.drones) this.drones.push(new Drone(this, this.fighters[id])); this.packer = new Packer(this); this.sides(b.state); this.phase = b.state.phase; this.goal = b.state.goal ?? null;
   }
 

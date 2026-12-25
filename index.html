@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>THE DOOR IS STUCK</title>
-<meta name="claude:search" content="THE DOOR IS STUCK is a first-person tactical shooter that runs in the browser: five against five with bots, in a suburban bungalow at night. Attackers must break in and turn down the thermostat; defenders must stop them. Walls can be shot through and blown open, doors kicked down. Similar to siege-style FPS games.">
+<meta name="claude:search" content="THE DOOR IS STUCK is a first-person tactical shooter that runs in the browser: five against five with bots, in four buildings of two and three floors at night. Attackers must break in and leave a chirping smoke alarm at site A or B; defenders must stop them or take its battery out. Walls can be shot through and blown open, doors kicked down. Similar to siege-style FPS games.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="A slow, serious five-against-five with bots about a thermostat.">
+<meta name="description" content="A slow, serious five-against-five with bots about a smoke alarm.">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three.min.js" } }</script>
 </head>
@@ -24,7 +24,7 @@
   <div id="note"></div>
   <div id="prompt"></div>
   <div id="work"><span></span><div><i></i></div></div>
-  <div id="dial"><span>Thermostat</span><div><i></i></div></div>
+  <div id="dial" hidden><span></span><div><i></i></div></div>
   <div id="left"><div id="place"></div><div id="health"><b>100</b><div><i></i></div></div></div>
   <div id="right"><div id="gadget"></div><div id="ammo"><b>30</b><span>120</span></div><div id="gun"></div></div>
   <div id="watching" hidden></div>
@@ -36,11 +36,12 @@
   <section id="loading"><h1>THE DOOR<br>IS STUCK</h1><div class="bar"><i></i></div><p id="loadtext">Unlocking the house</p></section>
   <section id="title" hidden>
     <h1>THE DOOR<br>IS STUCK</h1>
-    <p class="lead">Five people want to turn down the thermostat. Five people would rather they didn't.</p>
+    <p class="lead">Five people want to leave a smoke alarm with a dying battery in your house. Five people would rather they didn't.</p>
     <nav><button data-go="play" class="big">Play 5v5 with bots</button><button data-go="settings">Settings</button><button data-go="help">How to play</button></nav>
   </section>
   <section id="setup" hidden>
     <h2>New match</h2>
+    <div class="row"><span>Building</span><div class="pick" id="maps" data-set="map"></div></div><p class="small" id="mapabout"></p>
     <div class="row"><span>Start as</span><div class="pick" data-set="side"><button data-v="attack">Attackers</button><button data-v="defend">Defenders</button></div></div>
     <div class="row"><span>Bots</span><div class="pick" data-set="skill"><button data-v="easy">Relaxed</button><button data-v="normal">Serious</button><button data-v="hard">Deadly serious</button></div></div>
     <p class="small">First to 3 rounds. The teams swap jobs every round.</p>
@@ -64,7 +65,7 @@
   </section>
   <section id="help" hidden>
     <h2>How to play</h2>
-    <p><b>Attackers</b> find the thermostat and hold F on it for six seconds, or take out every defender. <b>Defenders</b> keep them off it until the time runs out.</p>
+    <p><b>Attackers</b> get to A or B, hold F there to leave a smoke alarm with a dying battery, and guard it for 45 seconds. Or they take out every defender. <b>Defenders</b> keep them out until the time runs out. Once it chirps, hold F next to it to take the battery out.</p>
     <p>Shut doors are stuck. Kick them down. Thin walls can be shot through, kicked in or blown open. Brick and steel can't, except by a breaching charge on steel.</p>
     <table><tbody>
       <tr><th></th><th>Keyboard and mouse</th><th>Controller</th></tr>

@@ -50,11 +50,12 @@ export class Materials {
         #endif
         vAt = ( modelMatrix * fieldAt ).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vAt; uniform highp sampler3D uFieldC; uniform highp sampler3D uFieldD; uniform vec3 uFieldMin, uFieldSize, uNight; uniform float uFlash;`)
+        varying vec3 vAt; uniform highp sampler3D uFieldC; uniform highp sampler3D uFieldD; uniform vec3 uFieldMin, uFieldSize, uNight; uniform float uFlash, uFieldTop;`)
         .replace('#include <lights_fragment_end>', `{
           vec3 wn = inverseTransformDirection( geometryNormal, viewMatrix ), flatN = inverseTransformDirection( normalize( vNormal ), viewMatrix );
-          vec3 q = ( vAt + flatN * 0.3 - uFieldMin ) / uFieldSize;
-          float out_ = max( step( 2.72, vAt.y ), smoothstep( 0.0, 0.03, max( max( -q.x, q.x - 1.0 ), max( -q.z, q.z - 1.0 ) ) ) );
+          vec3 q = vAt + flatN * 0.3 - uFieldMin; float storey = floor( ( vAt.y + flatN.y * 0.1 - uFieldMin.y ) / 3.0 ) * 3.0;
+          q.y = storey + clamp( q.y - storey, 0.25, 2.25 ); q /= uFieldSize; // never the light of the floor above or below
+          float out_ = max( step( uFieldTop, vAt.y ), smoothstep( 0.0, 0.03, max( max( -q.x, q.x - 1.0 ), max( -q.z, q.z - 1.0 ) ) ) );
           vec4 fc = texture( uFieldC, q ), fd = texture( uFieldD, q );
           float one = length( fd.xyz ); vec3 way = one > 0.01 ? fd.xyz / one : vec3( 0.0, 1.0, 0.0 );
           float warm = clamp( fd.w, 0.3, 4.0 ); vec3 tint = vec3( sqrt( warm ), 1.0, 1.0 / sqrt( warm ) ); tint /= ( tint.x + tint.y + tint.z ) / 3.0;

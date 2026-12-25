@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader, MeshoptDecoder } from 'three';
 import { Materials, surroundings } from './materials.js';
-import { LightField, LAMPS, NIGHT } from './light.js';
+import { LightField, NIGHT } from './light.js';
 import { House } from './house.js';
 import { Post } from './post.js';
 import { People } from './people.js';
@@ -20,7 +20,7 @@ export class View {
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.FogExp2(new THREE.Color(0.02, 0.026, 0.042), 0.011); this.camera = new THREE.PerspectiveCamera(75, 1, 0.025, 260); this.scene.add(this.camera); this.camera.rotation.order = 'YXZ';
     this.field = new LightField(); this.mats = new Materials(this.field, r); this.scene.environment = surroundings(r); this.post = new Post(r); this.post.exposure = 1.15; this.look = {};
     this.moon = new THREE.DirectionalLight(new THREE.Color(0.5, 0.68, 1), 1.15); this.moon.castShadow = true; Object.assign(this.moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 90 }); this.moon.shadow.bias = -0.0006; this.moon.shadow.normalBias = 0.03; this.scene.add(this.moon, this.moon.target);
-    this.flash = new THREE.PointLight(0xffc27a, 0, 11, 1.6); this.scene.add(this.flash); this.street = new THREE.SpotLight(new THREE.Color(1, 0.72, 0.42), 130, 24, 1.0, 0.9, 1.7); this.street.position.set(31.9, 5.2, -1); this.street.target.position.set(30.5, 0, 0.5); this.scene.add(this.street, this.street.target);
+    this.flash = new THREE.PointLight(0xffc27a, 0, 11, 1.6); this.scene.add(this.flash); this.street = new THREE.SpotLight(new THREE.Color(1, 0.72, 0.42), 130, 24, 1.0, 0.9, 1.7); this.scene.add(this.street, this.street.target);
     this.spots = []; this.setQuality('high'); this.tick = 0;
   }
   async load(progress = () => {}) {
@@ -50,14 +50,15 @@ export class View {
   start(match) {
     this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose();
     this.match = match; this.world = match.world; this.house = new House(this.scene, this.mats, this.models, this.world); this.house.sky.material.uniforms.moon.value.copy(MOON);
+    { const { x, z, arm } = match.world.map.street; this.street.position.set(x + arm[0], 5.2, z + arm[1]); this.street.target.position.set(x + arm[0] * 1.6, 0, z + arm[1] * 1.6 + 0.4); }
     this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player); this.effects = new Effects(this.scene, this.mats, this.house, this); for (const s of this.spots) { s.lamp = null; s.k = 0; }
   }
   lights(dt) {
     const c = this.camera.position, d = this.camera.getWorldDirection(new THREE.Vector3());
-    const score = (l) => { const x = l.x - c.x, z = l.z - c.z, far = Math.hypot(x, z); return far - (x * d.x + z * d.z) * 0.35; };
-    const best = [...LAMPS].sort((a, b) => score(a) - score(b)).slice(0, this.spots.length);
+    const score = (l) => { const x = l.x - c.x, z = l.z - c.z, far = Math.hypot(x, z, (l.y - 0.4 - c.y) * 3); return far - (x * d.x + z * d.z) * 0.35; }; // the lamps on your own floor first
+    const best = [...this.world.map.lamps].sort((a, b) => score(a) - score(b)).slice(0, this.spots.length);
     for (const s of this.spots) if (s.lamp && !best.includes(s.lamp)) { s.k = Math.max(0, s.k - dt * 2.5); if (!s.k) s.lamp = null; }
-    for (const l of best) if (!this.spots.some((s) => s.lamp === l)) { const s = this.spots.find((s) => !s.lamp); if (s) { s.lamp = l; s.k = 0.02; const p = s.light; p.position.set(l.x, l.kind === 'pendant' ? 2.13 : l.y, l.z); p.target.position.set(l.x, 0, l.z + 0.001); p.color.setRGB(...l.glow); p.angle = l.kind === 'pendant' ? 1.12 : 1.38; p.penumbra = l.kind === 'pendant' ? 0.3 : 0.6; s.fresh = true; } }
+    for (const l of best) if (!this.spots.some((s) => s.lamp === l)) { const s = this.spots.find((s) => !s.lamp); if (s) { s.lamp = l; s.k = 0.02; const p = s.light; p.position.set(l.x, l.kind === 'pendant' ? l.base + 2.13 : l.y, l.z); p.target.position.set(l.x, l.base, l.z + 0.001); p.color.setRGB(...l.glow); p.angle = l.kind === 'pendant' ? 1.12 : 1.38; p.penumbra = l.kind === 'pendant' ? 0.3 : 0.6; s.fresh = true; } }
     for (const s of this.spots) { if (s.lamp && best.includes(s.lamp)) s.k = Math.min(1, s.k + dt * 2.5); s.light.intensity = s.lamp ? s.lamp.power * 1.9 * s.k : 0; }
     this.moon.target.position.set(Math.round(c.x), 0, Math.round(c.z)); this.moon.position.copy(this.moon.target.position).addScaledVector(MOON, 45);
     // one lamp's shadows a frame are enough

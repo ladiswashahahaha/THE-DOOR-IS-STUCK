@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { View } from './view.js';
 import { Match, IDLE } from './match.js';
 import { OPS, RULES, TEAM_NAMES, opsOf } from './ops.js';
-import { roomAt, ROOMS } from './map.js';
+import { MAP, MAPS, roomAt } from './map.js';
 import { Hud } from './hud.js';
 import { Pad, PAD, PAUSE, buttonName, turnSpeed } from './pad.js';
 import { Assist } from './assist.js';
@@ -11,7 +11,7 @@ import { listen, play, setVolume, wake } from './sound.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('view'), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const saved = (() => { try { return JSON.parse(localStorage.getItem('stuck') ?? '{}'); } catch { return {}; } })();
-const opts = { quality: null, sens: 1, aimsens: 0.85, fov: 78, bright: 1.25, volume: 0.7, crouch: 'hold', side: 'attack', skill: 'normal', attack: 'hinges', defend: 'plasters', ...saved };
+const opts = { quality: null, sens: 1, aimsens: 0.85, fov: 78, bright: 1.25, volume: 0.7, crouch: 'hold', map: 'any', side: 'attack', skill: 'normal', attack: 'hinges', defend: 'plasters', ...saved };
 for (const s of ['attack', 'defend']) if (!OPS[opts[s]]) opts[s] = opsOf(s)[0].id;
 const save = () => { try { localStorage.setItem('stuck', JSON.stringify(opts)); } catch { /* private window: fine */ } };
 
@@ -28,7 +28,7 @@ const buttons = () => [...document.querySelectorAll(`#${screen} button, #${scree
 function marked() { for (const p of document.querySelectorAll('.pick')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
 const GO = {
   play: () => show('setup'), title: () => { match = null; playing = false; free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => show(back),
-  start: () => { match = new Match({ side: opts.side, skill: opts.skill, name: 'You' }); nextRound(); }, begin: () => begin(), resume: () => resume(), quit: () => GO.title(),
+  start: () => { match = new Match({ map: opts.map, side: opts.side, skill: opts.skill, name: 'You' }); nextRound(); }, begin: () => begin(), resume: () => resume(), quit: () => GO.title(),
 };
 addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; wake(); play('ui');
@@ -37,9 +37,9 @@ addEventListener('click', (e) => {
 for (const k of ['sens', 'aimsens', 'fov', 'bright', 'volume']) $(k).addEventListener('input', (e) => { opts[k] = +e.target.value; if (k === 'volume') setVolume(opts.volume); if (k === 'bright') view.post.exposure = opts.bright; save(); });
 
 function nextRound() {
-  const site = match.prepare(); playing = false; free(); const a = match.side === 'attack';
-  $('roundline').textContent = `Round ${match.round}, ${match.score[0]} to ${match.score[1]}`; $('job').textContent = a ? 'You are attacking' : 'You are defending';
-  $('jobtext').textContent = a ? `The thermostat is in the ${site.name}. Get in, hold F on it for ${RULES.dial} seconds, and don't get shot.` : `The thermostat is in the ${site.name}. Nobody touches it. You can bolt steel over ${RULES.plates} walls before they arrive.`;
+  match.prepare(); playing = false; free(); const a = match.side === 'attack', [A, B] = match.sites;
+  $('roundline').textContent = `${match.map.name}. Round ${match.round}, ${match.score[0]} to ${match.score[1]}`; $('job').textContent = a ? 'You are attacking' : 'You are defending';
+  $('jobtext').textContent = a ? `Leave a smoke alarm with a dying battery at A (${A.name}) or B (${B.name}), and keep them off it for ${RULES.fuse} seconds. Nobody can live with that chirp.` : `They want to leave a chirping smoke alarm at A (${A.name}) or B (${B.name}). Stop them, or take the battery out before anyone cracks. You can bolt steel over ${RULES.plates} walls first.`;
   cards(); show('pick');
 }
 function cards() {
@@ -48,10 +48,12 @@ function cards() {
 }
 function begin() {
   demo = null; match.begin(opts[match.side]); view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
-  hud.note(match.side === 'attack' ? `Thermostat: ${match.site.name}` : `Defend the ${match.site.name}`, 4);
+  hud.note(`A: ${match.sites[0].name}. B: ${match.sites[1].name}`, 4);
 }
+/** Which building to play in. */
+function mapButtons() { const box = $('maps'), about = () => { $('mapabout').textContent = MAPS.find((m) => m.id === opts.map)?.about ?? 'A different building every match.'; }; if (opts.map !== 'any' && !MAPS.some((m) => m.id === opts.map)) opts.map = 'any'; box.replaceChildren(...[{ id: 'any', name: 'Any' }, ...MAPS].map((m) => { const b = document.createElement('button'); b.dataset.v = m.id; b.textContent = m.name; b.addEventListener('click', () => setTimeout(() => { about(); if (demo) attract(); })); return b; })); about(); }
 /** Behind the menu the bots play on their own. */
-function attract() { demo = new Match({ player: false, skill: 'normal' }); demo.prepare(); demo.begin(); demo.shotTime = 0; view.start(demo); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); }
+function attract() { demo = new Match({ map: opts.map, player: false, skill: 'normal' }); demo.prepare(); demo.begin(); demo.shotTime = 0; view.start(demo); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); }
 
 // ---------- The mouse ----------
 function hold() { if (thumbs) return; try { const p = canvas.requestPointerLock?.({ unadjustedMovement: true }); p?.catch?.((e) => { if (e?.name === 'NotSupportedError') canvas.requestPointerLock()?.catch?.(() => {}); }); } catch { /* the click-to-play note covers it */ } canvas.focus(); }
@@ -100,21 +102,23 @@ function thumbsIn(dt) {
 const names = () => { const n = (w) => buttonName(w, pad.brand); return thumbs ? { use: n('use'), melee: n('melee'), vault: n('vault'), ready: n('ready'), fire: n('fire') } : { use: 'F', melee: 'V', vault: 'Space', ready: 'Enter', fire: 'Click' }; };
 
 // ---------- What happened ----------
-const floorSound = (f) => { const r = roomAt(f.x, f.z); return !r ? 'grass' : { wood: 'wood', tile: 'tile', concrete: 'tile', carpet: 'soft' }[r.floor]; }, at = (f, y = 1.2) => ({ x: f.x, y, z: f.z }), muzzle = new THREE.Vector3(); let lastHole = 0;
+const floorSound = (f) => { const r = roomAt(f.x, f.z, f.y); return !r ? 'grass' : { wood: 'wood', tile: 'tile', concrete: 'tile', carpet: 'soft' }[r.floor]; }, at = (f, y = 1.2) => ({ x: f.x, y: (f.wall ? f.wall.y : f.y ?? 0) + y, z: f.z }), muzzle = new THREE.Vector3(); let lastHole = 0;
 function happened(m, me) {
   const E = view.effects, seen = watched ?? me; for (const e of m.events) switch (e.type) {
     case 'shot': { const mine = e.f === me && !watched; if (mine) view.hands.muzzle(muzzle); else { const l = e.f.look(), q = e.from; muzzle.set(q.x + l.x * 0.75, q.y + l.y * 0.75 - 0.13, q.z + l.z * 0.75); } E.shot(e, muzzle, mine); view.people.kick(e.f); play(e.gun.sound, mine ? null : at(e.f, 1.4)); if (mine) { view.hands.fired(e.gun); pitch = clamp(pitch + e.gun.kick * (e.f.ads > 0.5 ? 0.8 : 1), -1.5, 1.5); yaw += (Math.random() - 0.5) * e.gun.kick * 0.9; pad.rumble(e.gun.pellets > 1 ? 0.9 : 0.35, 0.07); } break; }
     case 'impact': E.impact(e); if (performance.now() - lastHole > 25) { lastHole = performance.now(); play(e.hit.cell === 2 ? 'steel' : e.soft ? 'plaster' : 'hard', e.at, e.melee ? 1.6 : 1); } break;
-    case 'wall': E.wall(e); { const w = e.wall, c = e.at ?? null; if (e.big) { play('crash', c ?? at({ x: (w.x0 + w.x1) / 2, z: (w.z0 + w.z1) / 2 })); if (c) view.field.touch(c.x, c.z); } else if ((w.hits = (w.hits ?? 0) + 1) % 8 === 0) view.field.touch(w.axis === 'x' ? clamp(me?.x ?? 0, w.x0, w.x1) : w.at, w.axis === 'x' ? w.at : clamp(me?.z ?? 0, w.z0, w.z1)); } break;
+    case 'wall': E.wall(e); { const w = e.wall, c = e.at ?? null; if (e.big) { play('crash', c ?? at({ x: (w.x0 + w.x1) / 2, y: w.y, z: (w.z0 + w.z1) / 2 })); if (c) view.field.touch(c.x, c.z, w.y); } else if ((w.hits = (w.hits ?? 0) + 1) % 8 === 0) view.field.touch(w.axis === 'x' ? clamp(me?.x ?? 0, w.x0, w.x1) : w.at, w.axis === 'x' ? w.at : clamp(me?.z ?? 0, w.z0, w.z1), w.y); } break;
     case 'flesh': E.flesh(e); play('flesh', e.at); break;
     case 'hurt': if (e.f === seen) { play('ow'); hud.harm(e.f.hurtFrom, seen); view.look.hurt = Math.min(0.75, view.look.hurt + e.n / 90); if (e.f === me) pad.rumble(0.8, 0.12); } if (e.by === me && me && e.f !== me) { hud.hit(e.f.hp <= 0); play(e.head ? 'head' : 'hit'); } break;
     case 'down': hud.fell(e); play('fall', at(e.f)); if (e.f === me) { view.look.dead = 1; } break;
     case 'step': if (e.f !== me || e.loud) play(floorSound(e.f), e.f === me ? null : at(e.f, 0.1), e.f === me ? 0.45 * Math.min(1, e.loud / 6) : e.loud / 7); break;
     case 'swing': play('swing', e.f === me ? null : at(e.f)); break; case 'stuck': play('stuck', at(e.door.opening)); if (e.f === me) hud.note('THE DOOR IS STUCK', 0.9); break;
-    case 'door': E.door(e); play('door', at(e.door.opening)); view.field.touch(e.door.opening.x, e.door.opening.z); break; case 'glass': E.glass(e); play('glass', at(e.pane.opening, 1.5)); break;
-    case 'boom': E.boom(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.z - e.at.z); shake = Math.max(shake, clamp(1.4 - d / 9, 0, 1)); if (d < 8) pad.rumble(1, 0.4); } break;
+    case 'door': E.door(e); play('door', at(e.door.opening)); view.field.touch(e.door.opening.x, e.door.opening.z, e.door.y); break; case 'glass': E.glass(e); play('glass', at(e.pane.opening, 1.5)); break;
+    case 'boom': E.boom(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z, e.wall.y); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y - e.at.y, seen.z - e.at.z); shake = Math.max(shake, clamp(1.4 - d / 9, 0, 1)); if (d < 8) pad.rumble(1, 0.4); } break;
     case 'horn': E.horn(e); play('horn', e.at); break; case 'beep': play('beep', at(e.at)); break; case 'clink': play('clink', e.at); break; case 'planted': play('thunk', at(e.f)); if (e.f === me) hud.note('Stand back', 1.4); break;
-    case 'busy': if (e.kind === 'seal') play('drill', e.f === me ? null : at(e.f)); if (e.kind === 'tin') play('tin', e.f === me ? null : at(e.f)); if (e.kind === 'dial') play('tick', at(e.f)); break; case 'sealed': play('thunk', at(e.f)); break;
+    case 'busy': if (e.kind === 'seal') play('drill', e.f === me ? null : at(e.f)); if (e.kind === 'tin') play('tin', e.f === me ? null : at(e.f)); if (e.kind === 'plant' || e.kind === 'defuse') play('tick', at(e.f)); break;
+    case 'alarmSet': play('thunk', at(e.f, 0.2)); if (!demo) hud.note(m.side === 'attack' ? `It is chirping at ${e.site.id}. Keep them off it` : `Smoke alarm at ${e.site.id}. Take the battery out`, 3.5); break;
+    case 'chirp': play('chirp', { x: e.at.x, y: e.at.y + 0.1, z: e.at.z }); break; case 'alarmOff': play('swap', at(e.f, 0.2)); break; case 'sealed': play('thunk', at(e.f)); break;
     case 'gadget': if (e.f === me) view.hands.toolUsed(e.kind); if (e.kind === 'bricks') play('bricks', at(e.f, 0.1)); if (e.kind === 'gnome') play('gnome', at(e.f, 0.3)); if (e.kind === 'glass' && e.f === me) hud.note(m.pings.some((p) => p.team === me.team) ? 'You hear someone' : 'Nothing', 1.6); break;
     case 'ouch': play('bricks', at(e.f, 0.1)); play('ow', at(e.f)); if (e.f === me) hud.note('Toy bricks', 1.2); break; case 'gnomeSaw': if (m.side === e.p.team) play('gnome', null, 0.6); break; case 'gnomeDown': play('clink', at(e.p, 0.2)); break;
     case 'nope': if (e.f === me) hud.note(e.text, 1.4); break; case 'empty': case 'dry': if (e.f === me) play('dry'); break; case 'reload': play('reload', e.f === me ? null : at(e.f)); break; case 'swap': if (e.f === me) play('swap'); break;
@@ -132,13 +136,12 @@ function eye(f, dt, own) {
   c.position.set(e.x, e.y + Math.abs(Math.sin(bob)) * 0.022 * w, e.z); c.rotation.set((own ? pitch : f.pitch) + (Math.random() - 0.5) * s, (own ? yaw : f.yaw) + (Math.random() - 0.5) * s, -f.lean * 0.16 + Math.cos(bob) * 0.0035 * w + (Math.random() - 0.5) * s); if (Math.abs(c.fov - fov) > 0.02) { c.fov += (fov - c.fov) * (1 - Math.exp(-20 * dt)); c.updateProjectionMatrix(); }
 }
 function follow(f, dt) { // over the shoulder of whoever you watch
-  const c = view.camera, y = f.yaw, e = { x: f.x, y: 1.75 - f.low * 0.5, z: f.z }, d = { x: Math.sin(y) * 1.0 + Math.cos(y) * 0.32, y: 0.12, z: Math.cos(y) * 1.0 - Math.sin(y) * 0.32 }, l = Math.hypot(d.x, d.y, d.z), h = match.world.ray(e.x, e.y, e.z, d.x / l, d.y / l, d.z / l, 1.9), r = Math.max(0.15, (h ? h.t : 1.9) - 0.18);
+  const c = view.camera, y = f.yaw, e = { x: f.x, y: f.y + 1.75 - f.low * 0.5, z: f.z }, d = { x: Math.sin(y) * 1.0 + Math.cos(y) * 0.32, y: 0.12, z: Math.cos(y) * 1.0 - Math.sin(y) * 0.32 }, l = Math.hypot(d.x, d.y, d.z), h = match.world.ray(e.x, e.y, e.z, d.x / l, d.y / l, d.z / l, 1.9), r = Math.max(0.15, (h ? h.t : 1.9) - 0.18);
   chase.set(e.x + (d.x / l) * r, e.y + (d.y / l) * r, e.z + (d.z / l) * r); if (c.position.distanceTo(chase) > 5) c.position.copy(chase); c.position.lerp(chase, 1 - Math.exp(-12 * dt)); const a = Math.atan2(Math.sin(y - c.rotation.y), Math.cos(y - c.rotation.y)); c.rotation.set(c.rotation.x + (f.pitch * 0.6 - 0.1 - c.rotation.x) * (1 - Math.exp(-8 * dt)), c.rotation.y + a * (1 - Math.exp(-8 * dt)), 0); if (c.fov !== opts.fov) { c.fov = opts.fov; c.updateProjectionMatrix(); }
 }
-const VIEWS = [[8.75, 1.45, 5.3, -0.8, -0.08, -0.05], [23.3, 1.5, 0.7, 2.25, -0.07, 0.05], [0.8, 1.5, 5.1, -0.85, -0.08, -0.04], [30.6, 1.6, 4.6, 1.35, 0.03, 0.04], [17.3, 1.5, 15.3, 0.75, -0.08, 0.05]];
 function attractStep(dt) {
   demo.step(Math.min(dt, 0.04)); happened(demo, null); if (['done', 'over'].includes(demo.phase)) { attract(); return; }
-  dolly += dt; const n = Math.floor(dolly / 11) % VIEWS.length, t = (dolly % 11) / 11, [x, y, z, a, p, drift] = VIEWS[n], c = view.camera; c.position.set(x + Math.cos(a) * drift * t * 6, y, z - Math.sin(a) * drift * t * 6); c.rotation.set(p, a + drift * t, 0); if (c.fov !== 62) { c.fov = 62; c.updateProjectionMatrix(); }
+  dolly += dt; const n = Math.floor(dolly / 11) % MAP.views.length, t = (dolly % 11) / 11, [x, y, z, a, p, drift] = MAP.views[n], c = view.camera; c.position.set(x + Math.cos(a) * drift * t * 6, y, z - Math.sin(a) * drift * t * 6); c.rotation.set(p, a + drift * t, 0); if (c.fov !== 62) { c.fov = 62; c.updateProjectionMatrix(); }
 }
 function frame(time) {
   requestAnimationFrame(frame); const dt = Math.min(0.1, (time - last) / 1000 || 0.016); last = time; const left = thumbsIn(dt);
@@ -147,7 +150,7 @@ function frame(time) {
     for (let k = 0; k < n; k++) match.step(dt / n, i);
     if (!me.alive) { const mates = match.team(match.side, true); if (match.time - me.diedAt > 1.6 && mates.length && match.phase !== 'end') { if (!watched || !watched.alive || taps.has('fire')) { watched = mates[(mates.indexOf(watched) + 1) % mates.length]; view.look.dead = 0; } } else if (watched && !watched.alive) watched = mates[0] ?? watched; }
     taps.clear(); happened(match, me); view.people.hidden = watched ? null : me;
-    if (watched) follow(watched, dt); else if (me.alive) eye(me, dt, true); else { const c = view.camera, k = 1 - Math.exp(-5 * dt); c.position.y += (0.28 - c.position.y) * k; c.rotation.z += (0.9 - c.rotation.z) * k; }
+    if (watched) follow(watched, dt); else if (me.alive) eye(me, dt, true); else { const c = view.camera, k = 1 - Math.exp(-5 * dt); c.position.y += (me.y + 0.28 - c.position.y) * k; c.rotation.z += (0.9 - c.rotation.z) * k; }
     const f = watched ?? me, L = view.look; L.stun = clamp(f.stun / 2.2, 0, 1); L.hurt = Math.max(f.alive ? clamp((40 - f.hp) / 90, 0, 0.35) : 0.3, L.hurt - dt * 0.7);
     view.hands.draw(dt, { x: yaw - wasYaw, y: pitch - wasPitch }, !watched, match.time); wasYaw = yaw; wasPitch = pitch; const c = view.camera; listen(c.position.x, c.position.y, c.position.z, c.rotation.y, match.world, f.stun); hud.draw(dt, me, watched, names()); hud.board(down.has('score'));
     if (match.phase === 'done') { $('banner').hidden = true; nextRound(); } else if (match.phase === 'over') { playing = false; free(); const won = match.score[0] > match.score[1], t = match.tally.you ?? { kills: 0, deaths: 0 }; $('overtitle').textContent = won ? 'You win' : 'You lose'; $('overtext').textContent = `${match.score[0]} to ${match.score[1]}. You took out ${t.kills} and went down ${t.deaths} ${t.deaths === 1 ? 'time' : 'times'}.`; show('over'); }
@@ -160,8 +163,8 @@ function frame(time) {
 try {
   const test = document.createElement('canvas').getContext('webgl2'); if (!test) throw new Error('It needs WebGL 2. Try a recent Chrome, Edge, Firefox or Safari, and turn on hardware acceleration in its settings.'); test.getExtension('WEBGL_lose_context')?.loseContext();
   view = new View(canvas); if (opts.quality) view.setQuality(opts.quality); view.post.exposure = opts.bright; setVolume(opts.volume); hud = new Hud(view.camera);
-  const lines = ['Unlocking the house', 'Polishing the gnomes', 'Setting the thermostat', 'Checking the door. It is stuck']; await view.load((k) => { $('loading').querySelector('i').style.width = k * 100 + '%'; $('loadtext').textContent = lines[Math.min(3, Math.floor(k * 4))]; });
-  if (!opts.quality) opts.quality = null; attract(); show('title'); requestAnimationFrame(frame);
+  const lines = ['Unlocking the house', 'Polishing the gnomes', 'Flattening the batteries', 'Checking the door. It is stuck']; await view.load((k) => { $('loading').querySelector('i').style.width = k * 100 + '%'; $('loadtext').textContent = lines[Math.min(3, Math.floor(k * 4))]; });
+  if (!opts.quality) opts.quality = null; mapButtons(); attract(); show('title'); requestAnimationFrame(frame);
 } catch (e) { console.error(e); show('broken'); $('brokentext').textContent = /WebGL/.test(e.message) ? e.message : `Something went wrong while loading (${e.message}). Reload the page to try again.`; }
 if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game: { get match() { return match; }, get view() { return view; }, get screen() { return screen; }, get demo() { return demo; }, press, down, opts, turn: (a, b) => { yaw = a; pitch = b; }, GO, names } });
-void ROOMS; void TEAM_NAMES; void OPS;
+void TEAM_NAMES; void OPS;

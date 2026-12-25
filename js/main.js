@@ -11,7 +11,8 @@ import { Pad, PAD, PAUSE, buttonName, turnSpeed } from './pad.js';
 import { Assist } from './assist.js';
 import { Arms, Bodycam } from './bodycam.js';
 import { weak } from './acts.js';
-import { handle, hurting, listen, play, rest, setVolume, shot, snap, wake, whirr } from './sound.js';
+import { Ending } from './ending.js';
+import { handle, hurting, hush, listen, play, rest, setVolume, shot, snap, wake, whirr } from './sound.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('view'), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const saved = (() => { try { return JSON.parse(localStorage.getItem('stuck') ?? '{}'); } catch { return {}; } })();
@@ -19,7 +20,7 @@ const opts = { quality: null, sens: 1, aimsens: 0.85, fov: 84, bright: 1.25, ful
 const save = () => { try { localStorage.setItem('stuck', JSON.stringify(opts)); } catch { /* private window: fine */ } };
 
 const SHAKE = 1, cam = new Bodycam(), arms = new Arms(); let flying = null; // the drone you are driving, during the setup
-let view, hud, kits, match = null, screen = 'loading', back = 'title', playing = false, demo = null, watched = null, last = 0, yaw = 0, pitch = 0, slowFrames = 0, frames = 0, stairs = 0, locked = false;
+let view, hud, kits, ending, match = null, screen = 'loading', back = 'title', playing = false, demo = null, watched = null, last = 0, yaw = 0, pitch = 0, slowFrames = 0, frames = 0, stairs = 0, locked = false;
 const pad = new Pad(() => navigator.getGamepads?.() ?? []), assist = new Assist(); let thumbs = false;
 
 // ---------- Screens ----------
@@ -32,7 +33,7 @@ const buttons = () => [...document.querySelectorAll(`#${screen} button, #${scree
 function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
 const GO = {
   kit: () => { back = screen; show('kit'); kits.open(screenSide(), back === 'pick'); if (thumbs) $('kitlist').firstChild.focus(); },
-  play: () => show('setup'), title: () => { match = null; playing = false; flying = null; whirr(null); if (whole()) document.exitFullscreen().catch(() => {}); free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => { if (back === 'pick') cards(); show(back); },
+  play: () => show('setup'), title: () => { leave(); match = null; playing = false; flying = null; whirr(null); if (whole()) document.exitFullscreen().catch(() => {}); free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => { if (back === 'pick') cards(); show(back); },
   start: () => { match = new Match({ map: opts.map, side: opts.side, skill: opts.skill, name: 'You' }); nextRound(); }, begin: () => begin(), resume: () => resume(), quit: () => GO.title(),
 };
 addEventListener('click', (e) => {
@@ -56,8 +57,10 @@ function places(on) {
   $('plan').innerHTML = floorPlan(match, startAt); if (thumbs && on !== undefined) $('spots').children[on].focus();
 }
 function cards() { $('ops').replaceChildren(...kits.cards(match.side)); if (thumbs) $('ops').querySelector('.on')?.focus(); }
+/** Whatever was left of the last death: the black, the replay, the silence. */
+function leave() { ending.reset(); setVolume(opts.volume); view.look.dead = 0; }
 function begin() {
-  demo = null; match.begin(kits.chosen(match.side), startAt); view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
+  leave(); demo = null; match.begin(kits.chosen(match.side), startAt); view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
   flying = match.drones.find((d) => d.f === match.player) ?? null; if (flying) { yaw = flying.yaw; pitch = 0; } cam.reset(match.player); arms.reset(match.player.yaw, 0); view.drones.hidden = flying; low = flat = soft = false; tilt = 0;
 }
 /** Which building to play in. */
@@ -125,7 +128,7 @@ function thumbsIn(dt) {
   }
   for (const n of p.down) { if (n === PAUSE) { pause(); return null; } if (PAD[n] === 'run' && !down.has('aim')) stairs = 1; press(PAD[n]); } for (const n of p.up) down.delete(PAD[n]);
   if (down.has('crouch')) { const was = holdB; holdB += dt; if (was < 0.35 && holdB >= 0.35 && !flat) { flat = true; low = false; } } else holdB = 0; // hold the crouch button to lie down
-  if (Math.hypot(p.left.x, p.left.y) < 0.6 || p.left.y > 0) stairs = 0; const f = match.player; if (!f.alive) return p.left;
+  if (Math.hypot(p.left.x, p.left.y) < 0.6 || p.left.y > 0) stairs = 0; const f = match.player; if (!f.alive) { if (f.bleeding) { const t = turnSpeed(p.right); yaw -= t.yaw * opts.sens * dt; pitch = clamp(pitch - t.pitch * opts.sens * dt, -1.5, 1.5); } return p.left; }
   const t = turnSpeed(p.right), k = (flying ? 0.8 : slow(f)) * opts.sens, e = f.sight, help = assist.step(dt, { targets: match.team(match.other(match.side), true).map((o) => ({ key: o, at: o.chest, size: 0.32 })), eye: e, yaw, pitch, clear: (at) => match.sees(e, at), zoom: 1 + (f.stats.zoom - 1) * f.ads, strength: 0.7, active: !flying && Math.hypot(p.right.x, p.right.y) > 0 || Math.hypot(p.left.x, p.left.y) > 0 });
   yaw += -t.yaw * k * assist.slow * dt + help.yaw; pitch = clamp(pitch - t.pitch * k * assist.slow * dt + help.pitch, -1.5, 1.5); return p.left;
 }
@@ -142,7 +145,9 @@ function happened(m, me) {
     case 'wall': E.wall(e); { const w = e.wall, c = e.at ?? null; if (e.big) { play('crash', c ?? at({ x: (w.x0 + w.x1) / 2, y: w.y, z: (w.z0 + w.z1) / 2 })); if (c) view.field.touch(c.x, c.z, w.y); } else if ((w.hits = (w.hits ?? 0) + 1) % 8 === 0) view.field.touch(w.axis === 'x' ? clamp(me?.x ?? 0, w.x0, w.x1) : w.at, w.axis === 'x' ? w.at : clamp(me?.z ?? 0, w.z0, w.z1), w.y); } break;
     case 'flesh': E.flesh(e); play('flesh', e.at); view.people.hit(e.f, e.dir, 34, e.head); break;
     case 'hurt': if (e.f === seen) { play('hurt'); hud.harm(e.f.hurtFrom, seen); view.look.hurt = Math.min(0.6, view.look.hurt + e.n / 110); cam.jolt(1.1 + e.n / 40, (Math.random() - 0.5) * 5, 0.3); if (e.f === me) pad.rumble(0.8, 0.12); } break;
-    case 'down': hud.fell(e); if (me && e.by === me && e.f.team !== me.team) { hud.killed(e.spot ?? e.f.chest); play('kill'); } play('fall', at(e.f)); if (e.f === me) { view.look.dead = 1; } break;
+    case 'down': if (m === match) { hud.fell(e); if (me && e.by === me && e.f.team !== me.team) { hud.killed(e.spot ?? e.f.chest); play('kill'); } } play('fall', at(e.f)); break;
+    case 'up': if (e.f === me) { low = flat = soft = false; tilt = 0; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.look.dead = 0; } break;
+    case 'grab': play('rope', e.f === me ? null : at(e.f, 0.4)); break; case 'drag': play('rope', e.f === me ? null : at(e.f, 0.2), 0.8); break;
     case 'rope': if (e.f === me) { low = flat = false; } play('rope', e.f === me ? null : at(e.f)); break;
     case 'step': if (e.f !== me || e.loud) play(e.wall ? 'tile' : floorSound(e.f), e.f === me ? null : at(e.f, 0.1), e.f === me ? 0.45 * Math.min(1, e.loud / 6) : e.loud / 7); break;
     case 'windup': play('scuff', e.f === me ? null : at(e.f, 0.1)); break;
@@ -155,7 +160,7 @@ function happened(m, me) {
     case 'torch': play('torch', e.f === me ? null : at(e.f, 1.3)); break;
     case 'boom': E.boom(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z, e.wall.y); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y - e.at.y, seen.z - e.at.z); shake = Math.max(shake, clamp(1.4 - d / 9, 0, 1)); if (d < 8) { pad.rumble(1, 0.4); cam.jolt(2.6 * (1 - d / 8), (Math.random() - 0.5) * 6 * (1 - d / 8), 0.5); } } break;
     case 'flash': E.flash(e); play('flash', e.at); break; case 'cloud': E.cloud(e); play(e.c.white ? 'spray' : 'hiss', at(e.c, 0.5)); break; case 'burst': E.burst(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z, e.at.y); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y - e.at.y, seen.z - e.at.z); shake = Math.max(shake, clamp(1.2 - d / 9, 0, 1)); if (d < 8) { pad.rumble(1, 0.35); cam.jolt(2.2 * (1 - d / 8), (Math.random() - 0.5) * 5 * (1 - d / 8), 0.4); } } break; case 'beep': play('beep', at(e.at)); break; case 'clink': play('clink', e.at); break; case 'planted': play('thunk', at(e.f)); break;
-    case 'busy': if (e.kind === 'seal') play('drill', e.f === me ? null : at(e.f)); if (e.kind === 'firstaid') play('tape', e.f === me ? null : at(e.f)); if (e.kind === 'plant' || e.kind === 'defuse') play('tick', at(e.f)); break;
+    case 'busy': if (e.kind === 'seal') play('drill', e.f === me ? null : at(e.f)); if (e.kind === 'firstaid' || e.kind === 'revive') play('tape', e.f === me ? null : at(e.f)); if (e.kind === 'plant' || e.kind === 'defuse') play('tick', at(e.f)); break;
     case 'alarmSet': play('thunk', at(e.f, 0.2)); break;
     case 'chirp': play('chirp', { x: e.at.x, y: e.at.y + 0.1, z: e.at.z }); break; case 'alarmOff': play('swap', at(e.f, 0.2)); break; case 'sealed': play('thunk', at(e.f)); break;
     case 'gadget': if (['flash', 'smoke', 'frag'].includes(e.kind)) play('throw', e.f === seen ? null : at(e.f)); if (e.kind === 'spikes' || e.kind === 'tripwire') play('spikes', at(e.f, 0.1)); if (e.kind === 'camera') play('camera', at(e.f, 0.3)); if (e.kind === 'wedge' || e.kind === 'ram') play('thunk', at(e.f)); break;
@@ -177,8 +182,6 @@ function wear(f, dt, a, b, gun = { yaw: a, pitch: b }) {
 }
 /** From the drone, a hand's width above the floor. */
 function fly(d, dt) { const c = view.camera, e = d.eye, v = Math.min(1, (d.pace ?? 0) / 3.3) * d.alive, t = match.time, s = 1.1; c.position.set(e.x, e.y + Math.sin(t * 41) * 0.0012 * v * s, e.z); c.rotation.set(pitch + Math.sin(t * 33) * 0.0035 * v * s, yaw, Math.sin(t * 27) * 0.004 * v * s + clamp((d.vx * Math.cos(yaw) - d.vz * Math.sin(yaw)) * -0.012, -0.05, 0.05)); if (c.fov !== 88) { c.fov = 88; c.updateProjectionMatrix(); } }
-/** Going down: the camera goes with the body. */
-function drop(f, dt) { const b = view.people.chest(f); if (!b) return; const c = view.camera, k = 1 - Math.exp(-16 * dt); c.position.lerp(b.at, k); c.quaternion.slerp(b.turn, k); }
 /** How far the picture moved since the last frame, for the smear. */
 const spot = new THREE.Vector3(), swept = { yaw: 0, pitch: 0 };
 function smear(dt) { const c = view.camera, L = view.look, t = Math.tan((c.fov * Math.PI) / 360) * 2, dy = Math.atan2(Math.sin(c.rotation.y - swept.yaw), Math.cos(c.rotation.y - swept.yaw)), dp = c.rotation.x - swept.pitch, k = 0.5 * Math.min(1, 0.0167 / Math.max(dt, 0.004)) * (Math.abs(dy) > 0.6 ? 0 : 1); swept.yaw = c.rotation.y; swept.pitch = c.rotation.x; L.dragX = clamp((dy * k) / (t * c.aspect), -0.03, 0.03); L.dragY = clamp((-dp * k) / t, -0.03, 0.03); }
@@ -192,23 +195,25 @@ function frame(time) {
   if (screen === 'play' && playing) {
     const me = match.player; if (me.alive && !flying) { pitch = clamp(pitch + arms.step(me, yaw, pitch, dt, down.has('run')), -1.5 + 0.9 * me.flat, 1.5 - 0.7 * me.flat); yaw += arms.drift; } let i = input(left); const n = Math.max(1, Math.ceil(dt / (1 / 60)));
     for (let k = 0; k < n; k++) match.step(dt / n, i);
-    if (!me.alive) { const mates = match.team(match.side, true); if (match.time - me.diedAt > 1.6 && mates.length && match.phase !== 'end') { if (!watched || !watched.alive || taps.has('fire')) { watched = mates[(mates.indexOf(watched) + 1) % mates.length]; view.look.dead = 0; cam.reset(watched); } } else if (watched && !watched.alive) watched = mates[0] ?? watched; }
-    taps.clear(); happened(match, me); view.people.hidden = watched ?? (flying ? null : me); lensOf();
-    let off = null; const who = watched ?? me; if (flying) fly(flying, dt); else if (watched) { view.hold(watched); off = wear(watched, dt, watched.yaw, watched.pitch); } else if (me.alive) off = wear(me, dt, yaw, pitch, arms); else drop(me, dt); smear(dt);
-    const f = watched ?? me, L = view.look; L.stun = flying ? 0 : clamp(f.stun / 2.2, 0, 1); const sick = flying || !f.alive ? 0 : weak(f), beat = hurting(watched ? 0 : sick); pulse = beat; L.hurt = Math.max(f.alive ? sick * 0.46 + beat * 0.16 : 0.3, L.hurt - dt * 0.7);
-    const ty = watched ? watched.yaw : yaw, tp = watched ? watched.pitch : pitch; { const e = who.sight, d = who.look(), near = who.alive && match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 0.85); view.hands.close = near ? clamp((0.85 - near.t) / 0.45, 0, 1) : 0; } view.hands.draw(dt, { x: Math.atan2(Math.sin(ty - wasYaw), Math.cos(ty - wasYaw)), y: tp - wasPitch }, !flying && who.alive, match.time, off); if (who.alive && !flying) { const e = who.sight, d = who.look(), far = match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 60)?.t ?? 60; view.camera.updateMatrixWorld(); view.hands.mark(spot.set(e.x + d.x * far, e.y + d.y * far, e.z + d.z * far)); } wasYaw = ty; wasPitch = tp; L.feed = flying ? 1 : 0; L.lost = flying ? (flying.alive ? Math.max(0, (L.lost ?? 0) - dt * 4) : 1) : 0; whirr(flying ? (flying.alive ? flying.pace ?? 0 : 0) : null); const c = view.camera; listen(c.position.x, c.position.y, c.position.z, c.rotation.y, match.world, f.stun); hud.draw(dt, me, watched, names(), { drone: flying, breath: arms.holding }); hud.board(down.has('score'));
+    if (!me.alive) { const mates = match.team(match.side, true); if (ending.stage === 'done' && mates.length && match.phase !== 'end') { if (!watched || !watched.alive || taps.has('fire')) { watched = mates[(mates.indexOf(watched) + 1) % mates.length]; view.look.dead = 0; cam.reset(watched); } } else if (watched && !watched.alive) watched = mates[0] ?? watched; }
+    ending.step(dt, match, me, taps.has('fire') || taps.has('vault')); taps.clear(); const film = ending.film, shown = film?.killer ?? watched, M = film?.match ?? match; // who you see it through, and which match: this one, or a moment ago
+    if (film) { const then = ending.sift(match); hush(!match.events.some((e) => e.type === 'finish')); happened(match, me); hush(false); happened(then, film.killer); } else happened(match, me); setVolume(opts.volume * (1 - ending.black));
+    view.people.hidden = shown ?? (flying ? null : me); lensOf();
+    let off = null; const who = shown ?? me; if (flying) fly(flying, dt); else if (shown) { view.hold(shown); off = wear(shown, dt, shown.yaw, shown.pitch); } else if (me.alive) off = wear(me, dt, yaw, pitch, arms); else ending.floor(me, dt, yaw, pitch); smear(dt);
+    const f = shown ?? me, L = view.look; L.stun = flying ? 0 : clamp(f.stun / 2.2, 0, 1); const gone = shown ? 0 : ending.gone(me), sick = flying || !f.alive ? 0 : weak(f), beat = hurting(shown ? 0 : me.bleeding ? 1 - gone * 0.6 : sick); pulse = f.alive ? beat : 0; L.hurt = Math.max(f.alive ? sick * 0.46 + beat * 0.16 : 0.3, L.hurt - dt * 0.7); L.dead = gone * 0.85; if (me.bleeding) L.hurt = 0.5 + beat * 0.3;
+    const ty = shown ? shown.yaw : yaw, tp = shown ? shown.pitch : pitch; { const e = who.sight, d = who.look(), near = who.alive && match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 0.85); view.hands.close = near ? clamp((0.85 - near.t) / 0.45, 0, 1) : 0; } view.hands.draw(dt, { x: Math.atan2(Math.sin(ty - wasYaw), Math.cos(ty - wasYaw)), y: tp - wasPitch }, !flying && who.alive, M.time, off); if (who.alive && !flying) { const e = who.sight, d = who.look(), far = match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 60)?.t ?? 60; view.camera.updateMatrixWorld(); view.hands.mark(spot.set(e.x + d.x * far, e.y + d.y * far, e.z + d.z * far)); } wasYaw = ty; wasPitch = tp; L.feed = flying ? 1 : 0; L.lost = flying ? (flying.alive ? Math.max(0, (L.lost ?? 0) - dt * 4) : 1) : 0; whirr(flying ? (flying.alive ? flying.pace ?? 0 : 0) : null); const c = view.camera; listen(c.position.x, c.position.y, c.position.z, c.rotation.y, match.world, f.stun); hud.draw(dt, me, watched, names(), { drone: flying, breath: arms.holding }); ending.write(match, me, names()); hud.board(down.has('score'));
     if (match.phase === 'done') { $('banner').hidden = true; nextRound(); } else if (match.phase === 'over') { playing = false; free(); const won = match.score[0] > match.score[1], t = match.tally.you ?? { kills: 0, deaths: 0 }; $('overtitle').textContent = won ? 'You win' : 'You lose'; $('overtext').textContent = `${match.score[0]} to ${match.score[1]}. You took out ${t.kills} and went down ${t.deaths} ${t.deaths === 1 ? 'time' : 'times'}.`; show('over'); }
   } else if (demo) { attractStep(dt); lensOf(); smear(0.0167); view.look.dragX = view.look.dragY = view.look.feed = view.look.lost = 0; }
   if (!playing || screen !== 'play') { whirr(null); rest(); }
-  if (view.house) view.draw(playing || demo ? dt : 0);
+  if (view.house) { const right = ending.film?.thin(); view.draw(playing || demo ? dt : 0); right?.(); }
   // too slow for this computer? Step the picture down by itself, unless the player chose it.
   if (!opts.quality && document.visibilityState === 'visible' && !window.keepQuality) { frames++; if (dt > 0.03) slowFrames++; if (frames >= 90) { if (slowFrames > 55 && view.qid !== 'low') view.setQuality(view.qid === 'high' ? 'medium' : 'low'); frames = slowFrames = 0; } }
 }
 // ---------- Start ----------
 try {
   const test = document.createElement('canvas').getContext('webgl2'); if (!test) throw new Error('It needs WebGL 2. Try a recent Chrome, Edge, Firefox or Safari, and turn on hardware acceleration in its settings.'); test.getExtension('WEBGL_lose_context')?.loseContext();
-  view = new View(canvas); if (opts.quality) view.setQuality(opts.quality); view.post.exposure = opts.bright; setVolume(opts.volume); hud = new Hud(view.camera);
+  view = new View(canvas); if (opts.quality) view.setQuality(opts.quality); view.post.exposure = opts.bright; setVolume(opts.volume); hud = new Hud(view.camera); ending = new Ending(view);
   const lines = ['Unlocking the house', 'Polishing the gnomes', 'Flattening the batteries', 'Checking the door. It is stuck']; await view.load((k) => { $('loading').querySelector('i').style.width = k * 100 + '%'; $('loadtext').textContent = lines[Math.min(3, Math.floor(k * 4))]; });
   kits = new KitScreen(opts, save, view.studio); if (!opts.quality) opts.quality = null; mapButtons(); attract(); show('title'); requestAnimationFrame(frame);
 } catch (e) { console.error(e); show('broken'); $('brokentext').textContent = /WebGL/.test(e.message) ? e.message : `Something went wrong while loading (${e.message}). Reload the page to try again.`; }
-if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game: { kits, get match() { return match; }, get view() { return view; }, get screen() { return screen; }, get demo() { return demo; }, press, down, opts, turn: (a, b) => { yaw = a; pitch = b; }, GO, names } });
+if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game: { kits, get match() { return match; }, get view() { return view; }, get screen() { return screen; }, get ending() { return ending; }, get demo() { return demo; }, press, down, opts, turn: (a, b) => { yaw = a; pitch = b; }, GO, names } });

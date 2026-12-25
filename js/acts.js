@@ -101,6 +101,8 @@ export function work(b, out) {
     case 'extinguisher': { // up on the arm, squeeze, and sweep it across
       const up = 1 - smooth(k / 0.3), w = Math.sin(smooth((k - 0.35) / 0.5) * Math.PI * 2) * 0.09, down = smooth((k - 0.86) / 0.14); out.item = 'extinguisher'; out.tip = -0.35 * (1 - up); out.put = [w, -0.26 - (up + down) * 0.35, 0.1]; set([w - 0.03, -0.16 - (up + down) * 0.35, 0.02], [w + 0.02, 0.12 - (up + down) * 0.35, 0.12]); break; }
     case 'mic': { const up = 1 - smooth(k / 0.25), m = Math.sin(smooth((k - 0.4) / 0.3) * Math.PI) * 0.1; out.item = 'mic'; out.put = [m, -0.03 - up * 0.3, 0.09 + up * 0.2]; set([m - 0.05, -0.02 - up * 0.3, 0.13 + up * 0.2], [m + 0.09, -0.05 - up * 0.3, 0.12 + up * 0.2]); break; }
+    case 'revive': { const wrap = b.t * 5; set([-0.09 + Math.sin(wrap) * 0.02, 0.03, 0.02], [0.07 + Math.cos(wrap) * 0.07, 0.03 + Math.max(0, Math.sin(wrap)) * 0.09, 0.03]); } break;
+    case 'drag': set([-0.17, 0.02 + Math.sin(b.t * 6) * 0.01, 0.03], [0.17, 0.02 - Math.sin(b.t * 6) * 0.01, 0.03]); break;
     default: set([-0.06, 0.05, 0.04], [0.1, -0.05, 0.06]);
   }
   return out;

@@ -9,6 +9,7 @@ import { Post } from './post.js';
 import { People } from './people.js';
 import { Hands } from './hands.js';
 import { Effects } from './effects.js';
+import { Lasers, Studio } from './gear.js';
 
 const MOON = new THREE.Vector3(0.55, 0.62, -0.42).normalize();
 export const QUALITY = { low: { name: 'Fast', post: 0, scale: 0.8, spots: 1, shadow: 512, moon: 1024, max: 1 }, medium: { name: 'Balanced', post: 1, scale: 1, spots: 2, shadow: 512, moon: 2048, max: 1.25 }, high: { name: 'Beautiful', post: 2, scale: 1, spots: 3, shadow: 1024, moon: 2048, max: 2 } };
@@ -31,6 +32,10 @@ export class View {
       const name = c.name.replace(/_rig$/, ''); if (name !== c.name) { this.models[name] = c; continue; }
       const w = new THREE.Group(); w.name = name; w.add(c); this.models[name] = w;
     }
+    const own = await l.parseAsync(await (await fetch(new URL('../assets/gear.glb', import.meta.url).href)).arrayBuffer(), ''); own.scene.updateMatrixWorld(true); // guns and gear; they win over anything of the same name
+    own.scene.traverse((o) => { if (o.isMesh) { o.material = this.mats.get(o.material.name); o.castShadow = o.receiveShadow = true; } });
+    for (const c of [...own.scene.children]) { const w = new THREE.Group(); w.name = c.name; w.add(c); this.models[c.name] = w; }
+    this.studio = new Studio(this.renderer, this.mats, this.models); this.studio.env = this.scene.environment;
     for (const m of ['floor', 'wallpaper', 'tile', 'pines', 'brick', 'siding', 'grass', 'carpet', 'concrete', 'shingle', 'rug', 'paint', 'gyp', 'ceil', 'trim', 'pine', 'pineold', 'walnut', 'insul', 'dust', 'stencil', 'portrait', 'steel']) this.mats.get(m);
     progress(0.9); await this.mats.ready(); progress(1);
   }
@@ -48,9 +53,9 @@ export class View {
   resize() { const w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, this.q.max) * this.q.scale; this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.post.size(Math.max(2, Math.floor(w * k)), Math.max(2, Math.floor(h * k)), this.q.post); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   /** A new round: a house nobody has shot at yet. */
   start(match) {
-    this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose();
+    this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose(); this.lasers?.dispose();
     this.match = match; this.world = match.world; this.house = new House(this.scene, this.mats, this.models, this.world); this.house.sky.material.uniforms.moon.value.copy(MOON);
-    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player); this.effects = new Effects(this.scene, this.mats, this.house, this); for (const s of this.spots) { s.lamp = null; s.k = 0; }
+    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player); this.lasers = new Lasers(this.scene); this.effects = new Effects(this.scene, this.mats, this.house, this); for (const s of this.spots) { s.lamp = null; s.k = 0; }
   }
   lights(dt) {
     const c = this.camera.position, d = this.camera.getWorldDirection(new THREE.Vector3());
@@ -64,7 +69,7 @@ export class View {
     this.tick++; const turn = this.tick % (this.spots.length + 1); this.spots.forEach((s, k) => { s.light.shadow.autoUpdate = false; s.light.shadow.needsUpdate = s.fresh || (k === turn && s.k > 0); s.fresh = false; }); this.moon.shadow.autoUpdate = false; this.moon.shadow.needsUpdate = turn === this.spots.length || this.tick < 4; this.renderer.shadowMap.needsUpdate = true;
   }
   draw(dt) {
-    this.house.update(); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lights(dt); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
+    this.house.update(); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lasers.draw(this.match); this.lights(dt); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
     this.look.time = (this.look.time ?? 0) + dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
   }
 }

@@ -1,6 +1,6 @@
 // The writing on the screen during a match.
 import * as THREE from 'three';
-import { OPS, RULES, TEAM_NAMES } from './ops.js';
+import { ABILITIES, RULES, TEAM_NAMES } from './ops.js';
 import { placeName } from './map.js';
 
 const $ = (id) => document.getElementById(id), set = (e, t) => { if (e.textContent !== t) e.textContent = t; };
@@ -24,8 +24,8 @@ export class Hud {
     const m = this.match, f = watched ?? me, now = (this.now = (this.now ?? 0) + 1); if (!f) return;
     const c = Math.max(0, m.phase === 'end' ? 0 : m.clock); set($('time'), m.phase === 'action' && m.clock <= 0 ? '0:00' : `${Math.floor(Math.ceil(c) / 60)}:${String(Math.ceil(c) % 60).padStart(2, '0')}`); $('clock').className = m.phase === 'action' && c < 20 ? 'late' : ''; set($('phase'), m.phase === 'prep' ? 'Get ready' : m.phase === 'action' ? TEAM_NAMES[m.side] : '');
     const mine = m.team(m.side), theirs = m.team(m.other(m.side)), key = [...mine, ...theirs].map((o) => +o.alive).join('') + m.score; if (key !== this.pips) { this.pips = key; for (const [id, l, s] of [['mine', mine, m.score[0]], ['theirs', theirs, m.score[1]]]) { const n = document.createElement('strong'); n.textContent = s; const pips = l.map((o) => { const i = document.createElement('i'); if (!o.alive) i.className = 'out'; return i; }); $(id).replaceChildren(...(id === 'mine' ? [n, ...pips] : [...pips, n])); } }
-    set($('place'), placeName(f.x, f.z)); const h = $('health'); set(h.firstElementChild, String(Math.ceil(f.hp))); h.lastElementChild.firstElementChild.style.width = f.hp + '%'; h.className = f.hp <= 35 ? 'low' : '';
-    const g = f.guns[f.gun], s = f.stats; set($('ammo').firstElementChild, String(g.ammo)); set($('ammo').lastElementChild, String(g.spare)); $('ammo').className = g.ammo <= s.clip * 0.25 ? 'low' : ''; set($('gun'), f.reload > 0 ? 'Reloading' : s.name); set($('gadget'), `${OPS[f.op].gadgetName} × ${f.gadgets}`); $('gadget').className = f.gadgets ? '' : 'none';
+    set($('place'), placeName(f.x, f.z)); const h = $('health'); set(h.firstElementChild, String(Math.ceil(f.hp))); h.lastElementChild.firstElementChild.style.width = (f.hp / f.max) * 100 + '%'; h.className = f.hp <= f.max * 0.35 ? 'low' : '';
+    const g = f.guns[f.gun], s = f.stats; set($('ammo').firstElementChild, String(g.ammo)); set($('ammo').lastElementChild, String(g.spare)); $('ammo').className = g.ammo <= s.clip * 0.25 ? 'low' : ''; set($('gun'), f.reload > 0 ? 'Reloading' : s.name); set($('gadget'), `${ABILITIES[f.gadget].name} × ${f.gadgets}`); $('gadget').className = f.gadgets ? '' : 'none';
     // crosshair opens as your aim gets worse
     const cross = $('cross'), show = !watched && f.alive && f.ads < 0.5 && !f.running && m.phase !== 'end'; cross.style.opacity = show ? 0.9 : 0;
     if (show) { const w = (s.pellets > 1 ? s.spread : s.spread + (Math.hypot(f.vx, f.vz) / 4.5) * 0.03 + f.bloom * 0.012), px = (w / Math.tan((this.camera.fov * Math.PI) / 360)) * (innerHeight / 2) * 0.8, [a, b, l, r] = cross.children; a.style.top = -px - 9 + 'px'; b.style.top = px + 2 + 'px'; l.style.left = -px - 9 + 'px'; r.style.left = px + 2 + 'px'; }
@@ -36,7 +36,7 @@ export class Hud {
     const p = $('prompt'), offer = !watched && me?.alive && !me.busy && m.phase !== 'end' ? m.offer(me) : null; let text = offer?.text ?? '', k = keys.use; if (!text && !watched && me?.alive && m.phase === 'action') { const e = me.eye, d = me.look(), hit = m.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.4); if (hit?.wall?.kind === 'door') { text = `Kick it. ${hit.wall.kicks} to go`; k = keys.melee; } else if (m.world.vaultSpot(me.x, me.z, -Math.sin(me.yaw), -Math.cos(me.yaw))) { text = 'Climb over'; k = keys.vault; } }
     if (!text && m.phase === 'prep' && !watched) { text = me.team === 'attack' ? 'Skip the wait' : 'Skip to the fight'; k = keys.ready; }
     const pk = text ? k + text : ''; if (pk !== this.prompt) { this.prompt = pk; if (!text) p.replaceChildren(); else { const kb = document.createElement('kbd'); kb.textContent = k; p.replaceChildren(kb, text + (offer ? ' (hold)' : '')); } }
-    const b = f.busy, w = $('work'); w.hidden = !b || b.kind === 'dial'; if (b && b.kind !== 'dial') { set(w.firstElementChild, { seal: 'Bolting steel to the wall', charge: 'Placing the charge', glass: 'Listening', tin: 'Patching up' }[b.kind] ?? ''); w.lastElementChild.firstElementChild.style.width = Math.min(100, (b.t / b.time) * 100) + '%'; }
+    const b = f.busy, w = $('work'); w.hidden = !b || b.kind === 'dial'; if (b && b.kind !== 'dial') { set(w.firstElementChild, { seal: 'Bolting steel to the wall', charge: 'Placing the charge', mic: 'Listening', firstaid: 'Patching up', ram: 'Swinging', wedge: 'Wedging the door', extinguisher: 'Pulling the pin' }[b.kind] ?? ''); w.lastElementChild.firstElementChild.style.width = Math.min(100, (b.t / b.time) * 100) + '%'; }
     const dl = $('dial'); dl.hidden = m.dial <= 0; if (m.dial > 0) { set(dl.firstElementChild, m.dialBy ? (m.side === 'attack' ? 'Turning it down' : 'Someone is touching the thermostat') : 'Thermostat'); dl.lastElementChild.firstElementChild.style.width = m.dial * 100 + '%'; }
     if (!watched || m.phase !== 'over') { this.mark('goal', 'goal', `Thermostat ${Math.round(Math.hypot(m.site.x - f.x, m.site.z - f.z))} m`, m.site.x, 1.95, m.site.z, now); for (const o of mine) if (o !== f && o.alive) this.mark(o, 'mate', o.name, o.x, o.eye.y + 0.36, o.z, now); for (const q of m.pings) if (q.team === m.side) this.mark(q, 'ping', q.f.alive ? 'Heard here' : '', q.x, q.y, q.z, now); }
     for (const [key2, d] of this.labels) if (d.seen !== now) { d.remove(); this.labels.delete(key2); }
@@ -44,7 +44,7 @@ export class Hud {
   }
   board(show) {
     const b = $('board'); b.hidden = !show; if (!show || !this.match.fighters) return; const m = this.match;
-    b.replaceChildren(...[m.side, m.other(m.side)].map((t) => { const d = document.createElement('div'), h = document.createElement('h3'); h.textContent = TEAM_NAMES[t]; d.append(h, ...m.team(t).map((f) => { const p = document.createElement('p'), a = document.createElement('span'), c = document.createElement('span'); a.textContent = `${f.name}, ${OPS[f.op].name}`; c.textContent = f.kills; p.className = (f.alive ? '' : 'out ') + (f === m.player ? 'you' : ''); p.append(a, c); return p; })); return d; }));
+    b.replaceChildren(...[m.side, m.other(m.side)].map((t) => { const d = document.createElement('div'), h = document.createElement('h3'); h.textContent = TEAM_NAMES[t]; d.append(h, ...m.team(t).map((f) => { const p = document.createElement('p'), a = document.createElement('span'), c = document.createElement('span'); a.textContent = `${f.name}, ${ABILITIES[f.gadget].name}`; c.textContent = f.kills; p.className = (f.alive ? '' : 'out ') + (f === m.player ? 'you' : ''); p.append(a, c); return p; })); return d; }));
   }
 }
 export { RULES };

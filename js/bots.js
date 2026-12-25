@@ -49,7 +49,7 @@ export class Brain {
       const dx = o.x - e.x, dz = o.z - e.z, dist = Math.hypot(dx, dz), front = (dx * d.x + dz * d.z) / (dist || 1);
       if (front < (dist < 2.2 ? -0.2 : 0.35) && o !== this.foe) continue;
       if (dist > 34) continue;
-      if (!m.world.clear(e, o.chest) && !m.world.clear(e, o.eye)) continue;
+      if (!m.sees(e, o.chest) && !m.sees(e, o.eye)) continue;
       const score = dist * (o === this.foe ? 0.7 : 1); if (score < near) { near = score; best = o; }
     }
     this.sees = !!best;
@@ -69,6 +69,14 @@ export class Brain {
   // ---------- Jobs ----------
   settleIn(k) {
     const { f, m, seal } = this;
+    if (f.gadget === 'wedge' && f.gadgets > 0 && (this.wedgeTry = (this.wedgeTry ?? 0) + 1) < 700) { // shut doors near the site first
+      const o = m.world.doors.filter((d) => !d.open && !d.wedged && !this.done.has(d.id)).map((d) => d.opening).sort((a, b) => Math.hypot(a.x - m.site.x, a.z - m.site.z) - Math.hypot(b.x - m.site.x, b.z - m.site.z))[0];
+      if (o && Math.hypot(o.x - m.site.x, o.z - m.site.z) < 10) {
+        const x = o.axis === 'x', s = Math.sign(x ? m.site.stand[1] - o.at : m.site.stand[0] - o.at) || 1, p = this.free(x ? o.x : o.at + s * 0.85, x ? o.at + s * 0.85 : o.z);
+        if (Math.hypot(p.x - f.x, p.z - f.z) > 0.5) return p;
+        this.want = { x: o.x, z: o.z, y: 1.2, keen: true }; if (!f.busy && !f.was.gadget && Math.abs(gap(this.yaw, toYaw(o.x - f.x, o.z - f.z))) < 0.2) k.gadget = true; return null;
+      }
+    }
     if (seal && f.plates > 0) {
       const [axis, at, along] = seal, w = m.world.walls.find((w) => w.kind === 'wall' && w.soft && w.axis === axis && w.at === at && along + 1 > w.from && along + 1 <= w.to);
       if (!w || !m.world.canReinforce(w, along + 1 - w.from)) { this.seal = null; return this.post; }
@@ -170,13 +178,16 @@ export class Brain {
     if (f.gadgets <= 0 || f.was.gadget || f.busy) return;
     this.gearWait = (this.gearWait ?? 0) - 1 / 60; if (this.gearWait > 0) return;
     const use = () => { k.gadget = true; this.gearWait = 5; };
-    if (f.gadget === 'tin' && !this.sees && this.lost > 1.5 && m.team(f.team, true).some((o) => o.hp < 55 && Math.hypot(o.x - f.x, o.z - f.z) < 2.8)) use();
-    if ((f.gadget === 'bricks' || f.gadget === 'gnome') && !this.foe && !k.use) { // next to a way in
+    if (f.gadget === 'firstaid' && !this.sees && this.lost > 1.5 && m.team(f.team, true).some((o) => o.hp < o.max * 0.55 && Math.hypot(o.x - f.x, o.z - f.z) < 2.8)) use();
+    if (['spikes', 'camera', 'tripwire'].includes(f.gadget) && !this.foe && !k.use) { // next to a way in
       const o = m.world.openings.find((o) => o.type !== 'garage' && !this.done.has(o.id) && Math.hypot(o.x - f.x, o.z - f.z) < 2.1 && Math.hypot(o.x - f.x, o.z - f.z) > 0.7);
-      if (o || (m.phase === 'prep' && m.clock < 3)) { if (o) this.done.add(o.id); this.want = o ? { x: o.x, z: o.z, y: 0.6 } : this.want; use(); }
+      if (o || (m.phase === 'prep' && m.clock < 3)) { if (o) { this.done.add(o.id); if (f.gadget === 'tripwire' && Math.abs(gap(this.yaw, toYaw(o.x - f.x, o.z - f.z))) > 0.5) { this.done.delete(o.id); this.want = { x: o.x, z: o.z, y: 0.6, keen: true }; return; } } this.want = o ? { x: o.x, z: o.z, y: 0.6 } : this.want; use(); }
     }
-    if (f.gadget === 'glass' && m.phase === 'action' && this.phase === 'inside' && !this.foe && m.team('defend', true).some((o) => Math.hypot(o.x - f.x, o.z - f.z) < 9)) { use(); this.gearWait = 14; }
-    if (f.gadget === 'horn' && m.phase === 'action' && this.phase === 'inside' && this.last && m.time - this.last.at < 1.5 && !this.sees) { const d = Math.hypot(this.last.x - f.x, this.last.z - f.z); if (d > 3 && d < 11 && Math.abs(gap(this.yaw, toYaw(this.last.x - f.x, this.last.z - f.z))) < 0.3) { use(); this.gearWait = 9; } }
+    if (f.gadget === 'mic' && m.phase === 'action' && this.phase === 'inside' && !this.foe && m.team('defend', true).some((o) => Math.hypot(o.x - f.x, o.z - f.z) < 9)) { use(); this.gearWait = 14; }
+    const facingIt = (p) => Math.abs(gap(this.yaw, toYaw(p.x - f.x, p.z - f.z))) < 0.3;
+    if ((f.gadget === 'flash' || f.gadget === 'frag') && m.phase === 'action' && this.phase === 'inside' && this.last && m.time - this.last.at < 1.5 && !this.sees) { const d = Math.hypot(this.last.x - f.x, this.last.z - f.z); if (d > (f.gadget === 'frag' ? 4.5 : 3) && d < 11 && facingIt(this.last)) { use(); this.gearWait = 9; } }
+    if (f.gadget === 'smoke' && m.phase === 'action' && this.phase === 'inside') { const s = { x: m.site.stand[0], z: m.site.stand[1] }, d = Math.hypot(s.x - f.x, s.z - f.z); if ((d > 3 && d < 8 && facingIt(s)) || (this.foe && this.sees && f.hp < f.max * 0.6 && d > 4)) { use(); this.gearWait = 12; } }
+    if (f.gadget === 'extinguisher' && m.phase === 'action' && this.last && m.time - this.last.at < 2 && !this.sees && f.hp < f.max * 0.7) { use(); this.gearWait = 10; }
   }
 
   // ---------- Getting about ----------
@@ -203,7 +214,7 @@ export class Brain {
       this.want = { x: face.x, z: face.z, y: 1.3, keen: true };
       const straight = Math.abs(gap(this.yaw, toYaw(face.x - f.x, face.z - f.z))) < 0.2;
       if (p.kind === VAULT) { if (straight && !f.was.vault) k.vault = true; if (straight && f.was.vault) k.z = -0.4; }
-      else if (p.kind === DOOR && o.door && !o.door.open) { if (straight && f.melee <= 0 && !f.was.melee) k.melee = true; }
+      else if (p.kind === DOOR && o.door && !o.door.open) { if (straight && f.gadget === 'ram' && f.gadgets > 0 && !f.was.gadget && m.phase === 'action' && m.ramSpot(f)) k.gadget = true; else if (straight && f.melee <= 0 && !f.was.melee) k.melee = true; }
       else this.push(k, dx, dz, d);
       return;
     }

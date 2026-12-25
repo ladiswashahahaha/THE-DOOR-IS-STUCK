@@ -1,13 +1,11 @@
 // Draws the ten people: one skinned body each, legs that step where the ground is, and a gun held to the shoulder.
 import * as THREE from 'three';
 import { cloneRig } from 'three';
+import { assemble } from './gear.js';
 
 const HIP = 0.9, L1 = Math.hypot(0.38, 0.03), L2 = Math.hypot(0.45, 0.06), REST1 = Math.atan2(0.03, 0.38), REST2 = -Math.atan2(0.06, 0.45), ANKLE = 0.07;
 const mix = (a, b, t) => a + (b - a) * t, gap = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
-export function gunModel(models, id, mag = true) {
-  const g = new THREE.Group(); for (const n of ['gun_' + id, ...(mag ? ['mag_' + id] : [])]) { const m = models[n].clone(true); m.name = n; g.add(m); } return g;
-}
 export class People {
   constructor(scene, models, match) {
     Object.assign(this, { scene, models, match, group: new THREE.Group(), list: new Map() }); scene.add(this.group);
@@ -15,7 +13,7 @@ export class People {
       const rig = cloneRig(models[f.team === 'attack' ? 'attacker' : 'defender']), bones = {}, root = new THREE.Group(); root.add(rig); this.group.add(root);
       rig.traverse((o) => { if (o.isBone) { bones[o.name.replace(/_\d+$/, '')] = o; o.userData.rest = o.position.clone(); } if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; } });
       const hold = new THREE.Group(); bones.spine.add(hold); hold.position.set(-0.085, 1.4 - 1.05, 0.03); hold.rotation.set(0, Math.PI - 0.05, 0); // the armature looks towards +z, the guns towards -z
-      const guns = f.guns.map((g) => { const m = gunModel(models, g.id); m.traverse((o) => { if (o.isMesh) o.castShadow = true; }); hold.add(m); return m; });
+      const guns = f.guns.map((g) => { const m = assemble(models, g); m.traverse((o) => { if (o.isMesh) o.castShadow = true; }); hold.add(m); return m; });
       this.list.set(f, { f, root, bones, guns, walk: Math.random() * 6, turn: f.yaw, fall: 0, side: Math.random() < 0.5 ? 1 : -1, kick: 0, low: 0, x: f.x, z: f.z, vx: 0, vz: 0 });
     }
   }

@@ -37,7 +37,7 @@
   <section id="title" hidden>
     <h1>THE DOOR<br>IS STUCK</h1>
     <p class="lead">Five people want to turn down the thermostat. Five people would rather they didn't.</p>
-    <nav><button data-go="play" class="big">Play 5v5 with bots</button><button data-go="settings">Settings</button><button data-go="help">How to play</button></nav>
+    <nav><button data-go="play" class="big">Play 5v5 with bots</button><button data-go="kit">Loadouts</button><button data-go="settings">Settings</button><button data-go="help">How to play</button></nav>
   </section>
   <section id="setup" hidden>
     <h2>New match</h2>
@@ -49,7 +49,19 @@
   <section id="pick" hidden>
     <p class="over" id="roundline"></p><h2 id="job"></h2><p class="lead" id="jobtext"></p>
     <div id="ops"></div>
-    <nav class="flat"><button data-go="begin" class="big">Go in</button></nav>
+    <nav class="flat"><button data-go="begin" class="big">Go in</button><button data-go="kit">Change loadout</button></nav>
+  </section>
+  <section id="kit" hidden>
+    <header><h2>Loadout</h2><div id="kitside" class="tabs"></div><div id="kitslots" class="tabs"></div><button data-go="back" class="big">Done</button></header>
+    <div class="cols">
+      <div id="kitlist"></div>
+      <div id="kitmain"><div id="kitshot"></div><div class="two"><div id="kitsay"></div><div id="kitbars"></div></div><div id="kitopts"></div></div>
+      <div id="kitside2">
+        <label><small>Name</small><input id="kitname" type="text" maxlength="18" autocomplete="off" spellcheck="false"></label>
+        <p id="kitleft"></p><div id="kitstats"></div><button data-k="even" data-x="" id="kiteven">Two in each</button>
+        <small>Replace it with a ready-made one</small><div id="kitready"></div>
+      </div>
+    </div>
   </section>
   <section id="settings" hidden>
     <h2>Settings</h2>

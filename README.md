@@ -8,7 +8,7 @@ A first-person tactical shooter for the browser. Five attackers want to turn dow
 
 - First to three rounds. The sides swap every round. Attackers win by holding **F** on the thermostat for six seconds or by taking out every defender. Defenders win when time runs out or no attackers are left.
 - Shut doors are stuck: kick them (**V**) until they give. Thin walls can be shot through, kicked in and blown open. Defenders can bolt steel over two of them; only a breaching charge gets through that.
-- Six operators: HINGES, FOGHORN and EAVESDROP attack; LANDLORD, PLASTERS and CURTAINS defend.
+- Loadouts: three for each side, made of a main gun with a sight, muzzle and grip, a sidearm, one of six abilities, and twelve points spread over six stats. Ten ready-made ones to start from; bots use those.
 - WASD to move, Shift to sprint, C to crouch, Q/E to lean, Space to climb through windows, right mouse to aim, G for your gadget. The full list, with controller buttons, is under *How to play* in the game.
 
 ## For whoever works on it
@@ -18,10 +18,11 @@ No build step: it is plain files, and `npm start` serves them at http://localhos
 | File | What it is |
 | --- | --- |
 | `js/map.js`, `js/world.js` | The house: rooms, walls as 10 cm squares that break, doors, routes. No graphics. |
-| `js/ops.js`, `js/match.js`, `js/bots.js` | Guns, operators and every number to tune; the rules; what bots do. No graphics. |
+| `js/ops.js`, `js/loadout.js`, `js/match.js`, `js/bots.js` | Guns, parts, abilities, stats and every number to tune; what a loadout does; the rules; what bots do. No graphics. |
 | `js/view.js` and `house`, `people`, `hands`, `effects`, `light`, `materials`, `post` | Everything you see. |
+| `js/kitscreen.js`, `js/gear.js` | The loadout screen; putting guns together from their parts and taking their pictures. |
 | `js/hud.js`, `js/main.js`, `js/pad.js`, `js/assist.js`, `js/sound.js` | On-screen info, menus and controls, controller, sound (made in code, no recordings). |
-| `tools/` | The Blender and Python scripts that made the models and textures. Not needed to play. |
+| `tools/` | `gear.py` makes `assets/gear.glb` (guns, parts and gear), `models.py` the rest. The Blender and Python scripts that made the models and textures. Not needed to play. |
 
 `index.html?test` exposes the running match as `window.game`.
 

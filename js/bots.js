@@ -59,7 +59,7 @@ export class Brain {
     this.think -= dt; this.wayWait -= dt; this.pause -= dt; this.alarm = Math.max(0, (this.alarm ?? 0) - dt);
     if (this.think <= 0) { this.think = 0.1 + m.random() * 0.05; if (m.phase !== 'prep') { this.sense(); this.listen(); this.track(); } }
     if (this.foe && this.sees) { this.seen += dt * (this.clearly ?? 1); this.lost = 0; this.last = { x: this.foe.x, y: this.foe.y, z: this.foe.z, at: m.time }; } else { this.seen = Math.max(0, this.seen - dt * 0.7); this.lost += dt; if (this.lost > this.skill.keep) this.foe = null; }
-    let goal = null; this.want = null; // want: where to look
+    let goal = null; this.want = null; this.moving = false; // go() says whether it is walking. want: where to look
     if (m.phase === 'prep') goal = f.team === 'defend' ? this.swat(k, dt) ? null : this.settleIn(k) : null;
     else { const help = rescue(this, k); goal = help !== undefined ? help : f.team === 'attack' ? this.attack(k) : this.defend(k); }
     if (this.foe && (this.sees || this.lost < 0.6)) this.fight(k, dt, goal); else { this.burst = 0; if (goal) this.go(goal, k, dt); this.idle(k); }
@@ -303,15 +303,18 @@ export class Brain {
   go(goal, k, dt) {
     const { f, m } = this; this.moving = false;
     if (f.vault || (f.busy && f.busy.kind !== 'drag')) return;
+    if (!this.way && this.noWay > m.time) return; // there was none a moment ago
     if (!this.way || this.wayWait <= 0 || !this.wayTo || far(goal, this.wayTo) > 0.6) {
       if (this.act && this.way && this.way[0]?.via && this.wayWait > -4) { /* halfway through a door or window: finish that first */ }
-      else if (m.planned === m.time) { if (!this.way) return; } // somebody else is already working out a route this instant: one at a time keeps it smooth
       else {
-        m.planned = m.time; this.wayWait = 1.6 + m.random() * 1.2; this.wayTo = { x: goal.x, y: goal.y, z: goal.z };
         const e = this.phase === 'enter' && this.staged ? this.entry : null; // its own way in is cheap, the others cost extra
-        this.way = m.world.path(f.x, f.z, goal.x, goal.z, e && f.team === 'attack' ? (x, z, y, i) => (this.edge(x, z, y, i) && Math.hypot(x - e.x, z - e.z, y - e.y) > 1.6 ? 14 : 0) : m.phase === 'prep' ? (x, z, y) => (roomAt(x, z, y) ? 0 : 60) : null, f.y, goal.y ?? 0);
+        const what = m.job?.who === this ? m.job.what : [f.x, f.z, goal.x, goal.z, e && f.team === 'attack' ? (x, z, y, i) => (this.edge(x, z, y, i) && Math.hypot(x - e.x, z - e.z, y - e.y) > 1.6 ? 14 : 0) : m.phase === 'prep' ? (x, z, y) => (roomAt(x, z, y) ? 0 : 60) : null, f.y, goal.y ?? 0], way = m.route(this, what);
+        if (way === undefined) { if (!this.way) return; } // still being worked out, or somebody else's is: carry on for now
+        else {
+        this.wayWait = 1.6 + m.random() * 1.2; this.wayTo = { x: what[2], y: what[6], z: what[3] }; this.way = way; if (!way) this.noWay = m.time + 0.7;
         if (this.way?.length > 1 && Math.hypot(this.way[0].x - f.x, this.way[0].z - f.z) < 0.3) this.way.shift();
         this.act = false;
+        }
       }
     }
     const p = this.way?.[0]; if (!p) return;

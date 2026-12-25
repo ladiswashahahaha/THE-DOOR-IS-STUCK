@@ -37,7 +37,7 @@ export class Heap {
     for (const [m, g] of Object.entries(this.of)) {
       if (!g.i.length) continue;
       const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2)); b.setIndex(g.i);
-      const mesh = new THREE.Mesh(b, mats.get(m)); mesh.castShadow = more.cast ?? true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; parent.add(mesh);
+      const mesh = new THREE.Mesh(b, mats.get(m)); mesh.userData.part = m; mesh.castShadow = more.cast ?? true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; parent.add(mesh);
     }
     return parent;
   }
@@ -72,22 +72,26 @@ export class House {
   // ---------- Walls ----------
   mergeWalls() {
     for (const c of [...this.walls.children]) { c.geometry.dispose(); this.walls.remove(c); }
-    const all = new Heap(); for (const w of this.world.walls) if (!w.open && !this.loose.has(w)) all.add(this.cached(w));
+    const all = new Heap(); this.places = new Map(); // where in the big meshes each wall is
+    for (const w of this.world.walls) if (!w.open && !this.loose.has(w)) { const h = this.cached(w); this.places.set(w, Object.entries(h.of).map(([m, g]) => [m, all.part(m).i.length, g.i.length])); all.add(h); }
     all.meshes(this.mats, this.walls);
+  }
+  /** Takes one wall out of the big meshes, because it is drawn by itself from now on. Making them again would stop the picture for a moment. */
+  unmerge(w) {
+    for (const [m, from, n] of this.places.get(w) ?? []) { const i = n && this.walls.children.find((c) => c.userData.part === m)?.geometry.index; if (!i) continue; i.array.fill(0, from, from + n); i.addUpdateRange(from, n); i.needsUpdate = true; }
+    this.places.delete(w);
   }
   cached(w) { return (w.heap ??= this.build(w)); }
   /** Call every frame: redraws the walls that changed. */
   update() {
-    let merge = false;
     for (const w of this.world.walls) {
       if (this.seen.get(w) === w.version) continue;
       this.seen.set(w, w.version);
       const old = this.loose.get(w); if (w.kind === 'boards') { if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } const g = new THREE.Group(); if (!w.open) this.planks(w).meshes(this.mats, g); g.position.y = w.y ?? 0; this.group.add(g); this.loose.set(w, g); continue; }
-      if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } else merge = true;
+      if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } else this.unmerge(w);
       const g = new THREE.Group(); if (!w.open) this.build(w).meshes(this.mats, g); this.group.add(g); this.loose.set(w, g);
       for (const p of w.plates ?? []) if (!p.drawn) { p.drawn = true; this.panel(w, p); }
     }
-    if (merge) this.mergeWalls();
   }
   panel(w, [a, b]) {
     const mid = w.from + ((a + b) / 2) * CELL;
@@ -109,7 +113,7 @@ export class House {
   build(w) { return this.shape(w).lift(w.y); }
   /** One wall, as if its foot were at 0. */
   shape(w) {
-    const h = new Heap(), { nu, nv } = w, alongX = w.axis === 'x', half = w.t / 2, broken = (u, v) => u >= 0 && v >= 0 && u < nu && v < nv && w.whole[v * nu + u] && !w.cells[v * nu + u];
+    const all = new Heap(), { nu, nv } = w, alongX = w.axis === 'x', half = w.t / 2; let h = all; const broken = (u, v) => u >= 0 && v >= 0 && u < nu && v < nv && w.whole[v * nu + u] && !w.cells[v * nu + u];
     const at = (u, y, n) => (alongX ? [w.from + u, y, w.at + n] : [w.at + n, y, w.from + u]);
     // a corner of a cell; next to a hole it moves a little, so edges look torn
     const corner = (u, v) => {
@@ -124,7 +128,7 @@ export class House {
     };
     const hurt = (c) => { for (let u = c * 10 - 1; u <= Math.min(nu, c * 10 + 10); u++) for (let v = 0; v < nv; v++) if (broken(u, v)) return true; return false; };
     const FA = FINISH[w.a], FB = FINISH[w.b], sides = [[-1, FA], [1, FB]], skin = 0.014;
-    for (let c = 0; c < Math.ceil(nu / 10); c++) {
+    const metre = (c) => {
       const u0 = c * 10, u1 = Math.min(nu, u0 + 10);
       if (!hurt(c)) { // untouched: a few big pieces
         const done = new Set();
@@ -135,7 +139,7 @@ export class House {
           for (let k = v; k < b; k++) for (let q = u; q < a; q++) done.add(k * nu + q);
           const p = [[u * CELL, v * CELL], [a * CELL, v * CELL], [a * CELL, b * CELL], [u * CELL, b * CELL]]; for (const [s, F] of sides) face(F.mat, F.per, p, s);
         }
-        continue;
+        return;
       }
       for (let v = 0; v < nv; v++) for (let u = u0; u < u1; u++) {
         if (!w.cells[v * nu + u]) continue;
@@ -153,6 +157,13 @@ export class House {
         }
       }
     }
+    // a metre at a time, and only those where something changed since the last time: a bullet hole shouldn't cost a whole wall
+    w.metres ??= [];
+    for (let c = 0; c < Math.ceil(nu / 10); c++) {
+      let now = ''; for (let u = Math.max(0, c * 10 - 2); u < Math.min(nu, c * 10 + 12); u++) for (let v = 0; v < nv; v++) now += w.cells[v * nu + u];
+      if (w.metres[c]?.now !== now) { h = new Heap(); metre(c); w.metres[c] = { now, h }; } all.add(w.metres[c].h);
+    }
+    h = all;
     // the ends of openings that were always there are covered by frames; the steel plates are models
     if (w.kind === 'door') { this.doorTrim(w, h, at); return h; }
     if (w.soft) this.insides(w, h, broken);
@@ -335,7 +346,7 @@ export class House {
 
   /** A door comes down: a leaf that falls flat, and stays. */
   dropDoor(d, dir) {
-    const w = d.to - d.from, g = new THREE.Group(), h = new Heap(), fake = { ...d, axis: 'x', at: 0, y: 0, from: -w / 2 }; Object.setPrototypeOf(fake, Object.getPrototypeOf(d)); fake.id = d.id;
+    const w = d.to - d.from, g = new THREE.Group(), h = new Heap(), fake = { ...d, axis: 'x', at: 0, y: 0, from: -w / 2, metres: null }; Object.setPrototypeOf(fake, Object.getPrototypeOf(d)); fake.id = d.id;
     const old = this.build(fake); h.add(old); h.meshes(this.mats, g);
     const x = d.axis === 'x', s = Math.sign(x ? dir.z : dir.x) || 1; g.position.set(x ? (d.from + d.to) / 2 : d.at + s * 0.02, d.y + 0.005, x ? d.at + s * 0.02 : (d.from + d.to) / 2); g.rotation.order = 'YXZ'; g.rotation.y = x ? (s > 0 ? 0 : Math.PI) : s > 0 ? Math.PI / 2 : -Math.PI / 2; g.userData = { t: 0 };
     for (const c of g.children) c.matrixAutoUpdate = true;

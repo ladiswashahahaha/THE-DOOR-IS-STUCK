@@ -1,7 +1,7 @@
 // Muzzle flashes, holes, dust, flying plaster, splinters of glass, and the things people leave lying around.
 import * as THREE from 'three';
 import { HOUSE, MAP, roomAt } from './map.js';
-import { Heap } from './house.js';
+import { Heap, free } from './house.js';
 import { paint } from './paint.js';
 
 const V = (o) => new THREE.Vector3(o.x, o.y, o.z), rnd = (a = 1) => (Math.random() - 0.5) * 2 * a, UP = new THREE.Vector3(0, 0, 1);
@@ -150,6 +150,6 @@ export class Effects {
       if (d.down) { d.t += dt; const side = new THREE.Vector3(1, 0, 0).applyQuaternion(d.g.quaternion), up = new THREE.Vector3(0, side.y < 0 ? -1 : 1, 0), k = 1 - Math.exp(-14 * dt); d.g.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(side, up).multiply(d.g.quaternion), k); d.g.position.y = Math.max(d.floor, d.g.position.y); if (d.t > 0.4) { d.g.position.y += (d.floor - d.g.position.y) * k; d.v.multiplyScalar(1 - k); d.v.y = 0; } }
     }
   }
-  dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.isInstancedMesh) { o.dispose(); } }); }
+  dispose() { this.scene.remove(this.group); this.rod.dispose(); free(this.group, this.view.models); }
 }
 void Heap;

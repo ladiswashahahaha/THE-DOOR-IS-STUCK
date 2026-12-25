@@ -43,6 +43,16 @@ export class Heap {
   }
 }
 
+/** Gives back the graphics memory of everything under `group` that was made for one round. Shapes that belong to the models stay, and so does all under the things in `keep`. */
+export function free(group, models, keep = new Set()) {
+  const shared = new Set(); for (const m of Object.values(models)) m.traverse((o) => { if (o.geometry) shared.add(o.geometry); });
+  const visit = (o) => {
+    if (keep.has(o)) return; for (const c of o.children) visit(c); if (o.isInstancedMesh) o.dispose(); if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose();
+    for (const m of [].concat(o.material ?? [])) if (m.map?.isCanvasTexture) m.map.dispose(); // painted signs, pictures and letters
+  };
+  visit(group);
+}
+
 export class House {
   constructor(scene, mats, models, world) {
     Object.assign(this, { scene, mats, models, world, group: new THREE.Group(), loose: new Map(), seen: new Map() });
@@ -381,5 +391,5 @@ export class House {
       const turn = x ? -a : a, c = Math.cos(turn), n = Math.sin(turn), px = x ? w.from : w.at, pz = x ? w.at : w.from; g.rotation.y = turn; g.position.set(px - (px * c + pz * n), swing * 0.004, pz - (-px * n + pz * c)); // about its hinges
     }
   }
-  dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); for (const g of [this.walls, ...this.loose.values()]) for (const c of g.children) c.geometry?.dispose(); }
+  dispose() { this.scene.remove(this.group); free(this.group, this.models, new Set([this.props])); }
 }

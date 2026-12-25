@@ -107,5 +107,5 @@ export class Hands {
   }
   /** Where the barrel ends, in the world. */
   muzzle(out) { return this.group.localToWorld(tipOf(this.guns[this.f.gun].g, out)); }
-  dispose() { this.camera.remove(this.group); if (this.kit) this.camera.remove(this.kit); if (this.arms) this.camera.remove(this.arms.group); for (const t of Object.values(this.tools ?? {})) this.camera.remove(t); }
+  dispose() { this.camera.remove(this.group); if (this.kit) this.camera.remove(this.kit); if (this.arms) { this.camera.remove(this.arms.group); this.arms.group.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); } for (const t of Object.values(this.tools ?? {})) this.camera.remove(t); }
 }

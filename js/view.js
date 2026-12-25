@@ -28,7 +28,7 @@ export class View {
     lightUp(this.mats); this.torches = new Torches(this.scene); this.spots = []; this.setQuality('high'); this.tick = 0;
   }
   async load(progress = () => {}) {
-    const l = new GLTFLoader(), files = ['models', 'people', 'gear', 'men'], got = files.map(() => 0); l.setMeshoptDecoder(MeshoptDecoder); this.models = {};
+    const l = new GLTFLoader(), files = ['models', 'people', 'gear', 'men', 'furniture'], got = files.map(() => 0); l.setMeshoptDecoder(MeshoptDecoder); this.models = {};
     const all = await Promise.all(files.map((n, i) => this.fetchAll(new URL(`../assets/${n}.glb`, import.meta.url).href, (k) => { got[i] = k; progress(got.reduce((a, b) => a + b) / files.length); }).then((b) => l.parseAsync(b, ''))));
     for (const g of all) this.unpack(g); // the later file wins where both have a model
     for (const m of ['floor', 'wallpaper', 'tile', 'pines', 'brick', 'siding', 'grass', 'carpet', 'concrete', 'shingle', 'rug', 'paint', 'gyp', 'ceil', 'trim', 'pine', 'pineold', 'walnut', 'insul', 'dust', 'stencil', 'portrait', 'steel']) this.mats.get(m);

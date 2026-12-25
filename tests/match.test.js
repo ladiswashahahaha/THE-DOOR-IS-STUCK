@@ -219,6 +219,7 @@ test('every sound the game asks for has a recording', async () => {
   const have = new Set(Object.values(TAKES).flatMap(Object.keys)), table = sound.slice(sound.indexOf('const S = {'), sound.indexOf('const ready')), named = [...table.matchAll(/\['([a-z_]+)', [\d.]+/g)].map((m) => m[1]);
   assert.ok(named.length > 50); for (const n of named) assert.ok(have.has(n), `no recording: ${n}`);
   for (const id of ['rifle', 'smg', 'shotgun', 'marksman', 'lmg', 'pistol', 'revolver', 'autopistol']) for (const n of [id, `${id}_far`]) assert.ok(have.has(n), `no recording: ${n}`);
+  for (const n of ['cloth', 'pump', 'magazine', 'revolver_open', 'revolver_eject', 'shotgun_in', ...['rifle', 'smg', 'marksman', 'lmg', 'pistol', 'autopistol'].flatMap((id) => ['out', 'in', 'bolt'].map((s) => `${id}_${s}`))]) assert.ok(have.has(n), `no recording: ${n}`);
   const names = new Set([...table.matchAll(/(\w+): \[/g)].map((m) => m[1])); for (const [, n] of main.matchAll(/\bplay\('(\w+)'/g)) assert.ok(names.has(n), `unknown sound: ${n}`);
 });
 test('no surface asks for more pictures at once than a common graphics card allows', () => {

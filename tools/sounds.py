@@ -116,6 +116,7 @@ guns |= {
     'autopistol_out': [part(PPQ + 'X_5')], 'autopistol_in': [part(PPQ + 'X_4')], 'autopistol_bolt': [part(PPQ + 'X_17')],
     'marksman_out': [part(AK + 'C_11', dur=0.45, rate=0.9)], 'marksman_in': [part(AK + 'C_10', dur=0.45, rate=0.9)], 'marksman_bolt': [part(MOSIN + 'M_6', dur=0.4)],
     'revolver_out': [mix(part(SW + 'V_11', gain=-3), part(SW + 'V_3', dur=0.5, delay=0.3))], 'revolver_in': [part(SW + 'V_2', n=i, dur=0.3) for i in (0, 1, 2)], 'revolver_bolt': [part(SW + 'V_12')],
+    'revolver_open': [part(SW + 'V_11')], 'revolver_eject': [part(SW + 'V_3', dur=0.6), part(SW + 'V_3', dur=0.6, rate=1.05)],
     'shotgun_in': [take(NOVA + 'O_3', at=t, dur=0.55, squash=1.4) for t in (1.34, 6.86, 11.65)], 'pump': [take(NOVA + 'O_6', at=1.0, dur=0.55, squash=1.4)],
     'dry': [part(AR + 'D_16', dur=0.2), part(C45 + 'A_19', dur=0.2)], 'safety': [part(AR + 'D_20', dur=0.15), part(AK + 'C_4', n=1, dur=0.15)],
 }
@@ -155,6 +156,9 @@ hits = {
     # ---------- Gear ----------
     'hiss': [mix(take(HUNDRED2 + 'sfx100v2_air_03', at=0, dur=0.28), take('oga-3/compressed-gas-leak-sfx/compressed_gas_leak_0', at=0, dur=2.0, gain=-5, hi=8000, fade=0.7))], 'spray': [take(HUNDRED2 + 'sfx100v2_air_01', at=0, dur=2.4, lo=200, fade=0.4)],
     'clink': [take(SHOP + 'workshop - ' + f, dur=0.5, hi=9000) for f in ('clink thud', 'clink1', 'clink')], 'thunk': [mix(take(METAL + 'metal_slam_01', dur=0.55), take(SHOP + 'workshop - clink thud', dur=0.5, gain=-10))],
+    'magazine': [mix(take(SHOP + f'workshop - metal drop{n}', dur=0.55, lo=250, hi=6500, rate=r), take(SHOP + 'workshop - thuds', n=i, dur=0.3, gain=-4, hi=1500)) for i, (n, r) in enumerate(((' 2', 0.85), (' 3', 0.85), ('', 0.9)))],
+    'pin': [mix(take(RPG + 'metalClick', dur=0.12, lo=500), take(METAL + k, dur=0.4, lo=1500, gain=-6, delay=0.09)) for k in ('keys_02', 'keys_04')],
+    'wrap': [mix(take(HUNDRED + 'paper_04', dur=0.6, lo=300), take(RPG + 'cloth3', dur=0.45, gain=-3, delay=0.1)), mix(take(HUNDRED + 'paper_02', dur=0.5, lo=300), take(RPG + 'cloth1', dur=0.45, gain=-3, delay=0.15))],
     'drill': [take(SHOP + 'workshop - drill5', at=0.05, dur=2.5, lo=90, squash=1.3, fade=0.1)], 'aid': [mix(take(RPG + 'cloth1', dur=0.6), take(HUNDRED + 'paper_01', dur=0.6, gain=-4, delay=0.5), take(HUNDRED + 'paper_03', dur=0.6, gain=-4, delay=1.1))],
     'nails': [take(SHOP + 'workshop - rummaging through nails', n=i, dur=0.7) for i in (1, 6, 12)], 'click': [take(HUNDRED2 + 'sfx100v2_switch_01', dur=0.2), take(HUNDRED2 + 'sfx100v2_switch_02', dur=0.2)], 'latch': [take(RPG + 'metalLatch', dur=0.25), take(RPG + 'metalClick', dur=0.4)],
     'shutter': [take('oga-10/camera/photo', at=0.08, dur=0.7)], 'radio': [take('oga-8/radio-noise-1/radio_noise_loop', at=t, dur=0.32, lo=350, hi=3400, fade=0.06) for t in (6.0, 21.0, 34.0)],

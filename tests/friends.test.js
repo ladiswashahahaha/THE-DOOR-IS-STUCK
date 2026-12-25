@@ -36,6 +36,10 @@ test('somebody who leaves while everybody else is ready lets the round start', (
 test('rubbish from a stranger does no harm', () => {
   const { host, join, step } = house(), a = join('Ann'); host.start(); for (const m of [{ k: 'ready', kit: 'x', spot: 99, set: true }, { k: 'ready', kit: { gun: '__proto__', stats: 5 }, spot: 0.5, set: true }, { k: 'team', team: 'x' }, { k: 'do', r: 1, n: 'x', c: 5 }, { k: 'do', r: 1, n: 1, c: [[], [null], 'x'] }, { k: 7 }]) host.asked(a.me, m); ready(host); assert.equal(host.phase, 'play'); for (const m of [{ k: 'do', r: 1, n: 1, c: [[9, 'a', null, 1e99, NaN, {}, -5]] }, { k: 'do' }]) host.asked(a.me, m); step(0.5, [a]); assert.ok(host.match.fighters.every((f) => Number.isFinite(f.x + f.z + f.yaw)));
 });
+test('everybody in the room is out in the same weather', () => {
+  for (const sky of ['fog', 'any']) { const { host, join } = house({ size: [1, 1], sky }), a = join('Ann'); assert.equal(a.set.sky, sky); host.start(); ready(host, a); assert.equal(a.match.sky, host.match.sky); if (sky !== 'any') assert.equal(a.match.sky.id, sky); }
+  const { host, join } = house(), a = join('Ann'); a.change('sky', 'snow'); assert.equal(host.set.sky, 'any', 'only the host changes that'); host.change('sky', 'snow'); assert.equal(a.set.sky, 'snow'); host.change('sky', 'frogs'); assert.equal(host.set.sky, 'snow');
+});
 test('everybody sees each other\'s finishes and ranks', () => {
   const { host, join } = house({ size: [2, 2], map: 'house' }), a = join('Ann'), b = join('Bob'); a.level = () => 9; a.risen(); assert.equal(host.people.find((p) => p.name === 'Ann').level, 9); assert.equal(b.people.find((p) => p.name === 'Ann').level, 9); host.asked(b.me, { k: 'level', level: 'x' }); assert.equal(b.you.level, 1); host.start();
   a.bring({ gun: 'smg', arm: 'pistol', skin: 'gold', armskin: 'nope' }, 0, true); ready(host, b); for (const f of [host, a, b]) { const g = f.match.fighters.find((q) => q.name === 'Ann').guns; assert.equal(g[0].skin, 'gold'); assert.equal(g[1].skin, 'factory'); }

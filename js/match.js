@@ -1,5 +1,6 @@
 // A match: two teams of one to five, rounds, guns, gadgets and the smoke alarm nobody wants in their house. Knows nothing about graphics or keys: main.js
 // hands it what the player presses, bots.js what the bots would press, and what happened comes out as events.
+import { chooseSky, flashAt } from './weather.js';
 import { HIGH, PLANS, SITES, SPAWNS, roomAt, siteAt, useMap } from './map.js';
 import { briefing } from './brief.js';
 import { World, RADIUS, TALL, LOW, FLAT, ROUTE } from './world.js';
@@ -43,8 +44,8 @@ export class Fighter {
 export class Match {
   /** map: which building, or nothing for a random one. side: where the player starts. player: false makes everyone a bot. size: how many on your team and on the other one.
    *  people: everyone who isn't a bot, as { id, name, mine } (mine: on your team); me: which of them sits at this computer. Bots take the other places. */
-  constructor({ map = null, mode = 'alarm', skill = 'normal', side = 'attack', name = 'You', player = true, size = [RULES.size, RULES.size], people = player ? [{ id: 'me', name, mine: true }] : [], me = 'me', seed = Math.random } = {}) {
-    Object.assign(this, { size: size.map((n) => clamp(Math.round(n) || 1, 1, RULES.size)), people, me, skill: SKILLS[skill] ?? SKILLS.normal, side, mode: Object.hasOwn(MODES, mode) ? mode : 'alarm', goal: null, random: seed, score: [0, 0], round: 0, events: [], time: 0, phase: 'wait', tally: {} });
+  constructor({ map = null, mode = 'alarm', skill = 'normal', side = 'attack', name = 'You', player = true, size = [RULES.size, RULES.size], people = player ? [{ id: 'me', name, mine: true }] : [], me = 'me', seed = Math.random, sky = 'clear' } = {}) {
+    Object.assign(this, { sky: chooseSky(sky, seed), size: size.map((n) => clamp(Math.round(n) || 1, 1, RULES.size)), people, me, skill: SKILLS[skill] ?? SKILLS.normal, side, mode: Object.hasOwn(MODES, mode) ? mode : 'alarm', goal: null, random: seed, score: [0, 0], round: 0, events: [], time: 0, phase: 'wait', tally: {} });
     this.map = useMap(PLANS.some((p) => p.id === map) ? map : PLANS[Math.floor(seed() * PLANS.length)].id); // score: yours, theirs
   }
   emit(type, data) { this.events.push(this.acting ? { type, ...data, acting: this.acting } : { type, ...data }); } // acting: whose doing it is, if they play on another computer
@@ -271,7 +272,7 @@ export class Match {
       this.world.settle(a, a.y, a.tall); this.world.settle(b, b.y, b.tall); if (a.flat > 0.3) this.legs(a); if (b.flat > 0.3) this.legs(b);
     }
   }
-  noise(f, r) { if (f.team !== 'civil') this.noises.push({ x: f.x, z: f.z, y: f.y, r, team: f.team, by: f, at: this.time }); }
+  noise(f, r) { if (f.team !== 'civil') this.noises.push({ x: f.x, z: f.z, y: f.y, r: r < 12 && this.sky.hush < 1 && !roomAt(f.x, f.z, f.y) ? r * this.sky.hush : r, team: f.team, by: f, at: this.time }); }
 
   // ---------- Hands ----------
   act(f, dt) {
@@ -534,7 +535,7 @@ export class Match {
   }
   /** Light from the lamps that still work, or the moon outside. 0: black, 1: well lit. */
   lampLight(p) {
-    let sum = roomAt(p.x, p.z, p.y - 1) ? 0 : 0.35;
+    let sum = roomAt(p.x, p.z, p.y - 1) ? 0 : this.sky.glow + (this.sky.id === 'storm' ? flashAt(this.time) : 0);
     for (const l of this.world.map.lamps) { if (!l.on) continue; const x = l.x - p.x, y = l.y - 0.15 - p.y, z = l.z - p.z, d2 = x * x + y * y + z * z; if (d2 > 64 || Math.abs(y) > 2.6) continue; if (this.world.clear(p, { x: l.x, y: l.y - 0.15, z: l.z })) sum += l.power / (d2 + 1.5) * 0.8; }
     return Math.min(1, sum);
   }
@@ -546,8 +547,10 @@ export class Match {
     }
     return 0;
   }
-  /** From how far away you can make somebody out: how much light they stand in, whether they carry some, whether they just fired. */
-  seenFrom(o, at) {
+  /** From how far away you can make somebody out: how much light they stand in, whether they carry some, whether they just fired, and the weather if either of you is out in it. */
+  seenFrom(o, at) { return this.sky.far > 34 || (roomAt(o.x, o.z, o.y) && roomAt(at.x, at.z, at.y - 1)) ? this.lit(o, at) : Math.min(this.lit(o, at), this.sky.far); }
+  /** The same, without the weather. */
+  lit(o, at) {
     if (this.time - o.shotAt < 0.35) return 34; let far = 0;
     if (o.light) { const e = o.eye, l = o.look(), x = at.x - e.x, z = at.z - e.z, d = Math.hypot(x, z) || 1; far = (x * l.x + z * l.z) / d > 0.5 ? 34 : 13; if (far === 34) return far; }
     return Math.max(far, DARK + 30 * Math.min(1, o.glow * 1.5), DARK + 30 * this.beamOn(o.chest, o)) * (o.pace > 1.2 ? 1.2 : 1);

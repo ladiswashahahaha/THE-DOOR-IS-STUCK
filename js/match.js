@@ -3,7 +3,7 @@
 import { chooseSky, flashAt } from './weather.js';
 import { HIGH, MAPS, PLANS, SITES, SPAWNS, roomAt, siteAt, useMap } from './map.js';
 import { briefing } from './brief.js';
-import { World, RADIUS, TALL, LOW, FLAT } from './world.js';
+import { World, RADIUS, TALL, LOW, FLAT, ROUTE } from './world.js';
 import { ABILITIES, NAMES, OPS, PACE, RULES, SKILLS, opsOf } from './ops.js';
 import { body, clean, tune } from './loadout.js';
 import { Brain, joinIn, planRound } from './bots.js';
@@ -67,7 +67,7 @@ export class Match {
   /** pick: the player's loadout, or the name of a ready-made one. spot: which of starts() they begin at, or null for any. picks: the same for the others, by id: { kit, spot }. */
   begin(pick, spot = null, picks = {}) {
     useMap(this.map.id); this.world = new World(); this.brief = briefing(this.world);
-    Object.assign(this, { phase: 'prep', clock: RULES.prep, over: null, device: null, falling: [], fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], known: { attack: new Map(), defend: new Map() }, roundTime: 0 });
+    Object.assign(this, { job: null, phase: 'prep', clock: RULES.prep, over: null, device: null, falling: [], fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], known: { attack: new Map(), defend: new Map() }, roundTime: 0 });
     const taken = this.people.map((p) => p.name), names = NAMES.filter((n) => !taken.includes(n)).sort(() => this.random() - 0.5), want = { ...picks, [this.me]: { kit: pick, spot } }; let id = 0;
     for (const team of ['attack', 'defend']) {
       const mine = team === this.side, n = this.size[mine ? 0 : 1], here = this.people.filter((p) => p.mine === mine).slice(0, n), pool = opsOf(team).map((o) => o.id).sort(() => this.random() - 0.5), has = new Set(here.map((p) => (OPS[want[p.id]?.kit ?? opsOf(team)[0].id] ?? want[p.id].kit).ability)), bots = []; // the bots bring what you don't, and no two of them the same
@@ -99,7 +99,7 @@ export class Match {
   step(dt, input = null) {
     if (!['prep', 'action', 'end'].includes(this.phase)) return;
     this.time += dt; this.roundTime += dt; this.clock -= dt;
-    this.world.refresh(); this.shine();
+    this.world.refresh(); this.shine(); if (this.job) { if (this.job.asked < this.time - dt * 1.5) this.job = null; else { this.planned = this.time; this.job.search.go(ROUTE); } } // nobody asks for it any more
     const mine = this.player ? this.flown(this.player) : null; // attackers spend the setup behind a drone
     if (this.player && input) this.player.input = mine ? { ...IDLE, yaw: this.player.yaw } : input;
     if (this.phase === 'prep') for (const d of this.drones) if (!d.f.remote) d.step(dt, d === mine ? input ?? IDLE : null);
@@ -113,6 +113,12 @@ export class Match {
     if (this.phase === 'prep' && this.clock <= 0) { this.phase = 'action'; this.clock = RULES.action; this.emit('go', {}); }
     if (this.goal && this.phase !== 'end') stepGoal(this, dt); if (this.phase === 'action') this.judge(dt);
     if (this.phase === 'end' && this.clock <= 0) this.phase = Math.max(...this.score) >= RULES.wins ? 'over' : 'done';
+  }
+  /** A way for a bot or a drone (who), without holding up the picture: one search at a time, a few thousand squares a step. Returns the way, null if there is none, or undefined while it isn't known yet. Keep asking. what: what World.search() wants. */
+  route(who, what) {
+    let j = this.job; if (j && j.who !== who) return undefined;
+    if (!j) { if (this.planned === this.time) return undefined; this.planned = this.time; j = this.job = { who, search: this.world.search(...what), what }; j.search.go(ROUTE); }
+    j.asked = this.time; if (!j.search.done) return undefined; this.job = null; return j.search.way;
   }
   /** The drone somebody is driving, during the setup. */
   flown(f) { return this.phase === 'prep' ? this.drones.find((d) => d.f === f) : null; }
@@ -371,7 +377,7 @@ export class Match {
     if (f.hp > 0) return;
     const t = (p) => (this.tally[p.id] ??= { kills: 0, deaths: 0 });
     if (f === this.player) t({ id: 'you' }).deaths++;
-    if (by && by !== f) { by.kills++; if (by === this.player) t({ id: 'you' }).kills++; }
+    if (by && by.team !== f.team) { by.kills++; if (by === this.player) t({ id: 'you' }).kills++; }
     goDown(this, f, by, more);
   }
   /** V: a boot for doors, boards and thin walls, the stock of the gun for people and glass. It lands a moment later, in land(). */

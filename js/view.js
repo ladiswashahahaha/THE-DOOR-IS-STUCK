@@ -61,7 +61,7 @@ export class View {
     const q = this.q = QUALITY[id]; this.qid = id; this.ease = 1; this.slow = { n: 0, late: 0, at: 0 }; this.mats.setUltra(id === 'ultra', this.renderer);
     for (const s of this.spots) { this.scene.remove(s.light, s.light.target); s.light.dispose(); }
     this.spots = Array.from({ length: q.spots }, () => { const l = new THREE.SpotLight(0xffffff, 0, 9, 1.16, 0.35, 1.9); l.castShadow = true; l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.camera.near = 0.12; l.shadow.bias = -0.002; l.shadow.normalBias = 0.02; l.shadow.radius = 2.5; this.scene.add(l, l.target); return { light: l, lamp: null, k: 0 }; });
-    this.torches.setQuality(q); this.sky.setQuality(id); this.moon.shadow.mapSize.set(q.moon, q.moon); this.moon.shadow.map?.dispose(); this.moon.shadow.map = null; this.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); this.resize();
+    this.torches.setQuality(q); this.sky.setQuality(id); this.moon.shadow.mapSize.set(q.moon, q.moon); this.moon.shadow.map?.dispose(); this.moon.shadow.map = null; this.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); this.resize(); this.ready();
   }
   resize() { const w = innerWidth, h = innerHeight, k = Math.min(Math.min(devicePixelRatio || 1, this.q.max) * this.q.scale, Math.sqrt((this.q.most ?? 1e9) / (w * h))) * this.ease; this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.post.size(Math.max(2, Math.floor(w * k)), Math.max(2, Math.floor(h * k)), this.q.post); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   /** A new round: a house nobody has shot at yet. */
@@ -70,7 +70,18 @@ export class View {
     this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose(); this.lasers?.dispose();
     this.match = match; this.world = match.world; this.house = new House(this.scene, this.mats, this.models, this.world); this.sky.start(match); this.field.outside(match.sky?.id ?? 'clear', this.sky.look);
     { const { x, z, arm } = match.world.map.street; this.street.position.set(x + arm[0], 5.2, z + arm[1]); this.street.target.position.set(x + arm[0] * 1.6, 0, z + arm[1] * 1.6 + 0.4); }
-    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player, this.people.list.get(match.player)?.look); this.lasers = new Lasers(this.scene); this.effects = new Effects(this.scene, this.mats, this.house, this); this.ropes?.dispose(); this.ropes = new Ropes(this.scene, match); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.targets?.dispose(); this.targets = match.targets ? new Targets(this.scene, this.mats, match) : null; this.torches.start(match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; }
+    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player, this.people.list.get(match.player)?.look); this.lasers = new Lasers(this.scene); this.effects = new Effects(this.scene, this.mats, this.house, this); this.ropes?.dispose(); this.ropes = new Ropes(this.scene, match); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.targets?.dispose(); this.targets = match.targets ? new Targets(this.scene, this.mats, match) : null; this.torches.start(match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; } this.ready();
+  }
+  /** Has the graphics card prepare everything that can turn up in a round before it starts, or the picture stops at the first shot. One of each effect is kept for good:
+   *  a shader is thrown away with the last thing that uses it, so without them every burst of fire after a quiet moment would have to wait again. */
+  ready() {
+    if (!this.house) return; const r = this.renderer;
+    if (!this.spare) {
+      const g = (this.spare = new THREE.Group()), add = (mat) => g.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat)), sprite = (more) => g.add(new THREE.Sprite(new THREE.SpriteMaterial({ map: this.effects.puffMap, transparent: true, depthWrite: false, ...more })));
+      sprite({}); sprite({ blending: THREE.AdditiveBlending }); add(this.effects.line.clone()); add(this.lasers.mat.clone()); add(this.ropes.cord.clone()); add(this.ropes.steel.clone()); g.add(alarm(this.mats));
+      for (const m of Object.values(this.mats.list)) add(m);
+    }
+    const was = r.getRenderTarget(); this.scene.add(this.spare); r.setRenderTarget(this.post.main); try { r.compile(this.scene, this.camera); } finally { r.setRenderTarget(was); this.scene.remove(this.spare); }
   }
   /** Whose arms and gun are in the picture: yours, or those of whoever you are watching. */
   hold(f) { if (this.hands.f === f) return; this.hands.dispose(); this.hands = new Hands(this.camera, this.models, f, this.people.list.get(f)?.look); }

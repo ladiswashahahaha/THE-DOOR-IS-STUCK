@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World, DUCK } from '../js/world.js';
@@ -205,4 +206,10 @@ for (const { id } of MAPS) test(`${id}: a rope goes up to the windows upstairs, 
 });
 test('only attackers get a rope, and only once the round has started', () => {
   for (const side of ['attack', 'defend']) { const m = new Match({ map: 'hotel', side, seed: dice(5) }); m.prepare(); m.begin(); still(m); const o = m.world.openings[m.brief.ropes[0].id], x = o.axis === 'x', put = () => place(m.player, x ? o.x : o.at + o.out * 0.6, x ? o.at + o.out * 0.6 : o.z), yaw = x ? (o.out > 0 ? 0 : Math.PI) : (o.out * Math.PI) / 2; put(); m.player.yaw = yaw; assert.notEqual(m.offer(m.player)?.kind, 'rope'); m.skipPrep(); put(); m.player.yaw = yaw; assert.equal(m.offer(m.player)?.kind === 'rope', side === 'attack'); }
+});
+test('no surface asks for more pictures at once than a common graphics card allows', () => {
+  const code = readFileSync(new URL('../js/view.js', import.meta.url), 'utf8'), all = [...code.matchAll(/spots: (\d), torches: (\d)/g)]; assert.ok(all.length >= 3);
+  // light field 2, mirror 2, moon 1, and at most 4 of its own (colour, bumps, shine, and one of dirt, metal or bones), then one shadow for each lamp and flashlight
+  for (const [, spots, torches] of all) assert.ok(2 + 2 + 1 + 4 + +spots + +torches <= 16);
+  assert.ok(!/\.map = /.test(readFileSync(new URL('../js/torches.js', import.meta.url), 'utf8')), 'a picture on a light costs a slot in every material');
 });

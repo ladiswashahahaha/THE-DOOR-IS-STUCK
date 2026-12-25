@@ -40,7 +40,7 @@ export class Mirror extends Match {
     this.roundTime += dt; this.clock -= dt;
     const due = this.offset === null ? this.view + dt : this.seconds() + this.offset - LATE; this.view = due > this.view + 1 ? due : Math.max(this.view + dt * 0.5, Math.min(this.view + dt * 2, due)); // more than a second behind: this tab was asleep
     this.time = this.view; this.shine();
-    if (me && input) { const c = { n: ++this.number, dt, input: { ...input }, seen: this.view }; this.pending.push(c); if (this.pending.length > 240) this.pending.shift(); const b = this.body(); this.lean(b, -1); this.command(me, c); if (this.slip) { const k = Math.exp(-12 * dt); for (const q of ['x', 'y', 'z']) this.slip[q] *= k; } this.lean(b, 1); this.unsent += dt; }
+    if (me && input) { const c = { n: ++this.number, dt: Math.round(dt * 1e5) / 1e5, input: { ...input }, seen: this.view }; this.pending.push(c); if (this.pending.length > 240) this.pending.shift(); const b = this.body(); this.lean(b, -1); this.command(me, c); if (this.slip) { const k = Math.exp(-12 * dt); for (const q of ['x', 'y', 'z']) this.slip[q] *= k; } this.lean(b, 1); this.unsent += dt; }
     this.place(); for (const f of this.fighters) this.go(f, dt);
     for (const c of this.clouds) c.age += dt; this.clouds = this.clouds.filter((c) => c.age < c.life); for (const c of this.charges) c.t -= dt; if (this.device) this.device.next -= dt;
     for (const g of this.thrown) if (g.to) for (const [k, q] of ['x', 'y', 'z'].entries()) g[q] += (g.to[k] - g[q]) * (1 - Math.exp(-22 * dt)); this.pings = this.pings.filter((p) => this.time - p.at < p.stays);
@@ -90,6 +90,7 @@ export class Mirror extends Match {
   /** Something about somebody is different. */
   change(f, d) {
     if (!f) return; const own = f === this.player && f.alive && d.alive !== false;
+    if (f === this.player && d.alive === false) { for (const k of ACTIONS) f[k] = null; f.reload = 0; } // whatever they had just begun didn't happen
     for (const [k, v] of Object.entries(d)) {
       if (k === 'guns') { if (!own) v.forEach(([ammo, spare], n) => Object.assign(f.guns[n], { ammo, spare })); continue; }
       if (own && (ACTIONS.includes(k) || OWN.includes(k))) continue; // that comes with every message, together with what it belongs to

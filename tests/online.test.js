@@ -63,3 +63,8 @@ test('going down, being patched up, and dying', () => {
 test('whoever leaves is replaced by a bot, and silence is not a crash', () => {
   const p = party({ size: [2, 2] }); p.run(1); const A = p.host.fighters.find((f) => f.person === 'a'); p.relay.leave('a'); assert.ok(A.bot && A.brain && !A.remote); p.run(3); assert.equal(p.others.b.fighters[A.id].bot, true); p.relay.hear('b', { k: 'do', n: 'x', c: 7 }); p.relay.hear('b', { k: 'do', n: 5e5, v: NaN, c: [[9, 'x', null, Infinity, 1e9], 3] }); p.run(1); assert.ok(Number.isFinite(p.host.fighters.find((f) => f.person === 'b').x));
 });
+test('whoever dies in the middle of something has exactly what the host says they have', () => {
+  const { p, A, B } = duel({ map: 'house', late: 0.15, lost: 0.1, picks: { a: { kit: 'foghorn', spot: 0 }, b: { kit: 'curtains', spot: 0 } } }), m = p.others.a, f = m.player;
+  p.run(0.5, { a: () => ({ fire: true, pitch: 0.6 }) }); p.host.hurt(A, 500, B, { head: true, how: 'Test' }); p.run(1, { a: () => ({ fire: true, melee: true, gadget: true, swap: true, pitch: 0.6 }) });
+  assert.equal(f.alive, false); for (const k of ['gun', 'gadgets', 'plates']) assert.equal(f[k], A[k], k); assert.deepEqual(f.guns.map((g) => [g.ammo, g.spare]), A.guns.map((g) => [g.ammo, g.spare])); for (const k of ['busy', 'kick', 'toss', 'load', 'change']) assert.equal(f[k] ?? null, null, k);
+});

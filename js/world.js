@@ -4,6 +4,7 @@ import { CELL, HIGH, MAP, STEPS, STOREY, boxOf, levelAt, rampAt, roomAt } from '
 
 export const RADIUS = 0.27, TALL = 1.76, LOW = 1.16, FLAT = 0.56, STEP = 0.3, CLIMB = 0.5, RISE = 0.3; // CLIMB: how much higher the floor may be a step further on; RISE: the same, for planning a route
 const GRID = 0.25, BIN = 2; let looks = 0; // looks: numbers every search through the bins, for all worlds together
+export const ROUTE = 2500; // squares a search for a way may look at in one step of the match
 export const OK = 1, DOOR = 2, VAULT = 3, DUCK = 4, SLOT = 5; // what it takes to cross a square of the nav grid
 
 export class Wall {
@@ -54,7 +55,7 @@ export class World {
     this.sort();
     this.w = Math.round((y.x1 - y.x0) / GRID); this.d = Math.round((y.z1 - y.z0) / GRID); this.levels = map.levels.length; this.floor = this.w * this.d; const n = this.floor * this.levels;
     this.nav = new Uint8Array(n); this.high = new Float32Array(n).fill(NaN); this.tight = new Uint8Array(n); this.via = new Int16Array(n).fill(-1); // high: how high the floor is there
-    this.steps = new Uint8Array(n); this.dirty = null; this.cost = new Float32Array(n); this.from = new Int32Array(n); this.stamp = new Int32Array(n); this.shut = new Int32Array(n); this.run = 0;
+    this.steps = new Uint8Array(n); this.dirty = null; this.looked = 0; const sheet = () => ({ cost: new Float32Array(n), from: new Int32Array(n), stamp: new Int32Array(n), shut: new Int32Array(n), run: 0 }); this.sheets = [sheet(), sheet()]; // two, so a search that takes a few steps isn't disturbed by others. looked: squares looked at so far
     for (let l = 0; l < this.levels; l++) for (let i = 0; i < this.floor; i++) { const s = this.spot(i); this.high[l * this.floor + i] = this.surface(l, s.x, s.z); }
     this.survey(y.x0, y.z0, y.x1, y.z1);
   }
@@ -366,18 +367,21 @@ export class World {
   }
   /** Can this square be crossed? Something small goes through slots, but can't kick doors or climb. */
   opens(i, small) { const k = this.nav[i]; return small ? k === OK || k === DUCK || k === SLOT : k && k !== SLOT; }
-  /** A way from one place to another: [{ x, z, y, kind, via }], or null. danger(x, z, y, square): extra cost, so a squad spreads out. y and ty: the heights it starts and ends at. small: for a drone. */
-  path(x, z, tx, tz, danger = null, y = 0, ty = 0, small = false) {
-    this.refresh();
-    const start = this.stand(x, z, y), goal = this.stand(tx, tz, ty); if (start < 0 || goal < 0) return null;
-    const { w, floor, nav, high, cost, from, stamp, shut, tight } = this, run = ++this.run, heap = [], keys = [], hints = this.hints(goal);
+  /** A way from one place to another: [{ x, z, y, kind, via }], or null. danger(x, z, y, square): extra cost, so a squad spreads out. y and ty: the heights it starts and ends at. small: for a drone. most: give up when it would cost more than this. */
+  path(x, z, tx, tz, danger = null, y = 0, ty = 0, small = false, most = Infinity) { const s = this.search(x, z, tx, tz, danger, y, ty, small, most, this.sheets[0]); s.go(Infinity); return s.way; }
+  /** The same, a bit at a time: go(squares) returns true once it is done, and then the way is in .way. Only one of these at a time. */
+  search(x, z, tx, tz, danger = null, y = 0, ty = 0, small = false, most = Infinity, sheet = this.sheets[1]) {
+    this.refresh(); const found = { way: null, done: false, go: () => true };
+    const start = this.stand(x, z, y), goal = this.stand(tx, tz, ty); if (start < 0 || goal < 0) { found.done = true; return found; }
+    const { w, floor, nav, high, tight } = this, { cost, from, stamp, shut } = sheet, run = ++sheet.run, heap = [], keys = [], hints = this.hints(goal);
     const push = (i, k) => { let n = heap.length; heap.push(i); keys.push(k); while (n) { const p = (n - 1) >> 1; if (keys[p] <= k) break; heap[n] = heap[p]; keys[n] = keys[p]; n = p; } heap[n] = i; keys[n] = k; };
     const pop = () => { const top = heap[0], i = heap.pop(), k = keys.pop(), size = heap.length; if (size) { let n = 0; for (;;) { let c = 2 * n + 1; if (c >= size) break; if (c + 1 < size && keys[c + 1] < keys[c]) c++; if (keys[c] >= k) break; heap[n] = heap[c]; keys[n] = keys[c]; n = c; } heap[n] = i; keys[n] = k; } return top; };
     const guess = (i) => { const l = Math.floor(i / floor), k = i - l * floor, a = k % w, b = (k - a) / w; let best = Infinity; for (const n of hints[l]) { const dx = Math.abs(a - n.gx), dz = Math.abs(b - n.gz), g = n.left + Math.max(dx, dz) + 0.414 * Math.min(dx, dz); if (g < best) best = g; } return best === Infinity ? 0 : Math.max(0, best); };
     const STEPS8 = [[1, 1], [-1, 1], [w, 1], [-w, 1], [w + 1, 1.414], [w - 1, 1.414], [-w + 1, 1.414], [-w - 1, 1.414]], EXTRA = [0, 0, 1.6, 2.4, small ? 0 : 1.2, 0];
     cost[start] = 0; stamp[start] = run; from[start] = -1; push(start, guess(start));
-    while (heap.length) {
-      const i = pop(); if (shut[i] === run) continue; shut[i] = run;
+    const end = (way) => { found.way = way; return (found.done = true); };
+    found.go = (squares) => { if (found.done) return true; let left = squares; while (heap.length) {
+      if (left-- <= 0) return false; if (keys[0] > most) return end(null); const i = pop(); if (shut[i] === run) continue; shut[i] = run; this.looked++;
       if (i === goal) break;
       const h = high[i], k = i % floor, cx = k % w;
       for (const [s, len] of STEPS8) {
@@ -392,10 +396,16 @@ export class World {
         stamp[j] = run; cost[j] = c; from[j] = i; push(j, c + guess(j));
       }
     }
-    if (stamp[goal] !== run || shut[goal] !== run) return null;
+    if (stamp[goal] !== run || shut[goal] !== run) return end(null);
     const cells = []; for (let i = goal; i >= 0; i = from[i]) cells.push(i);
     cells.reverse();
-    return this.tidy(cells);
+    return end(this.tidy(cells)); }; return found;
+  }
+  /** Every square that can be reached from a spot: answers "is there a way?" for many places at once. */
+  reach(x, z, y = 0) {
+    this.refresh(); const { w, floor, nav, high } = this, seen = new Uint8Array(nav.length), first = this.stand(x, z, y), todo = first < 0 ? [] : [first]; if (first >= 0) seen[first] = 1;
+    while (todo.length) { const i = todo.pop(), k = i % floor, cx = k % w; for (const s of [1, -1, w, -w]) { const flat = k + s; if (flat < 0 || flat >= floor || Math.abs((flat % w) - cx) > 1) continue; for (const j of [i + s, i + s + floor, i + s - floor]) if (j >= 0 && j < nav.length && !seen[j] && this.opens(j, false) && Math.abs(high[j] - high[i]) <= RISE) { seen[j] = 1; todo.push(j); } } }
+    return (px, pz, py = 0) => { const i = this.stand(px, pz, py); return i >= 0 && !!seen[i]; };
   }
   /** Straightens a way, and turns windows and doors into single steps. */
   tidy(cells) {

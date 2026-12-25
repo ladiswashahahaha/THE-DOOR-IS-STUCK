@@ -35,7 +35,7 @@ export default {
       ],
       open: [['slot', 'z', 20, 9.8], ['slot', 'x', 8, 21.3], ['slot', 'x', 5, 21], ['slot', 'x', 5, 16.6], ['slot', 'z', 10, 11], ['slot', 'x', 8, 29.1],
         ['window', 'z', 0, 1.4, { wide: 1.4 }], ['stuck', 'z', 0, 3.8], ['window', 'x', 0, 10], ['window', 'x', 0, 17], ['window', 'x', 0, 24.6], ['window', 'z', 0, 12], ['window', 'x', 16, 4.4], ['window', 'x', 16, 15], ['window', 'x', 16, 24], ['window', 'z', 32, 13.6], ['stuck', 'z', 32, 8.9, { wide: 0.9 }],
-        ['door', 'x', 5, 1.2], ['door', 'x', 5, 8.6], ['stuck', 'x', 5, 15.2], ['door', 'x', 5, 22], ['door', 'z', 7, 4.2, { wide: 0.9 }], ['stuck', 'z', 20, 4.2, { wide: 0.9 }], ['door', 'z', 27, 6.6], ['door', 'x', 8, 5], ['arch', 'x', 8, 12], ['stuck', 'x', 8, 25.6], ['door', 'z', 10, 10], ['stuck', 'z', 20, 11.8]],
+        ['door', 'x', 5, 1.2], ['door', 'x', 5, 8.6], ['stuck', 'x', 5, 15.2], ['door', 'x', 5, 22], ['door', 'z', 7, 4.2, { wide: 0.9 }], ['stuck', 'z', 20, 4.2, { wide: 0.9 }], ['door', 'z', 27, 6.6], ['door', 'x', 8, 5], ['arch', 'x', 8, 12], ['stuck', 'x', 8, 25.6], ['door', 'z', 10, 10], ['door', 'z', 20, 11.8]],
       voids: [{ x0: 12, x1: 18, z0: 11, z1: 14.5 }],
       stairs: [{ x0: 2, x1: 6.5, z0: 5, z1: 6.4, up: 'e' }, { x0: 27, x1: 28.5, z0: 1.2, z1: 5.7, up: 's' }, { x0: -3, x1: -1.5, z0: -1.5, z1: 3, up: 'n', outside: true, thin: true }],
       decks: [{ name: 'Fire Escape', x0: -3, x1: 0, z0: 3, z1: 5 }, { name: 'Fire Escape', x0: 32, x1: 33.5, z0: 8, z1: 15 }],

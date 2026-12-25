@@ -78,7 +78,7 @@ const toYaw = (dx, dz) => Math.atan2(-dx, -dz), off = (a, b) => Math.abs(Math.at
 function shelter(m, brain, mate) {
   const from = mate.shotFrom, at = lies(mate); if (!from || !mate.diedBy?.alive || !m.world.clear(from, { x: at.x, y: at.y + 0.5, z: at.z })) return null; const list = [];
   for (let k = 0; k < 12; k++) for (const r of [2, 3.2, 4.6]) { const a = (k / 12) * 6.283, p = brain.free(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r, at.y); if (Math.abs(p.y - at.y) < 0.4 && !m.world.clear(from, { x: p.x, y: p.y + 0.6, z: p.z })) list.push({ p, far: apart(p, at) }); }
-  for (const { p } of list.sort((a, b) => a.far - b.far).slice(0, 3)) { const way = m.world.path(brain.f.x, brain.f.z, p.x, p.z, null, at.y, p.y); if (way?.length && way.length < 40 && !way.some((q) => q.via)) return p; }
+  for (const { p } of list.sort((a, b) => a.far - b.far).slice(0, 3)) { const way = m.world.path(brain.f.x, brain.f.z, p.x, p.z, null, at.y, p.y, false, 60); if (way?.length && way.length < 40 && !way.some((q) => q.via)) return p; }
   return null;
 }
 /** Helps a teammate on the floor. Returns undefined when there is nobody to help, otherwise where to go (null: stay put). */

@@ -23,7 +23,7 @@ export default {
     },
     { // the ground floor
       rooms: [
-        { id: 'kitchen', name: 'Kitchen', style: 'kitchen', x0: 0, x1: 8, z0: 0, z1: 7, put: [['n', 'counter', 1.6], ['n', 'counter_sink', 3.45, { size: [1.3, 0.92, 0.62] }], ['n', 'counter_hob', 5.4], ['n', 'fridge', 7.4], [3.9, 3.6, 'island'], [3.3, 4.6, 'stool'], [4.5, 4.6, 'stool'], ['s', 'bin', 0.5], ['s', 'shelf', 2.6]] },
+        { id: 'kitchen', name: 'Kitchen', style: 'kitchen', x0: 0, x1: 8, z0: 0, z1: 7, put: [['n', 'counter', 1.6], ['n', 'counter_sink', 3.45, { size: [1.3, 0.92, 0.62] }], ['n', 'counter_hob', 5.3], ['n', 'fridge', 7.4], [3.9, 3.6, 'island'], [3.3, 4.6, 'stool'], [4.5, 4.6, 'stool'], ['s', 'bin', 0.5], ['s', 'shelf', 2.6]] },
         { id: 'dining', name: 'Dining Room', style: 'dining', x0: 8, x1: 14, z0: 0, z1: 7, rugs: [[3, 3.2, 3.4, 2.4]], pictures: [['w', 6.2, 1.62, 1]], put: [[3, 3.2, 'table'], [2.3, 2.3, 'chair'], [3.7, 2.3, 'chair'], [2.4, 4.15, 'chair', 2], [3.9, 4.3, 'chair', 2], ['w', 'dresser', 5], ['s', 'console', 5.2]] },
         { id: 'living', name: 'Living Room', style: 'living', x0: 14, x1: 23, z0: 0, z1: 7, rugs: [[4.8, 3.2, 3.6, 2.4]], pictures: [['e', 1.2, 1.6]], put: [[4.8, 4.5, 'sofa', 2], [1.7, 1.6, 'armchair', 1], [4.8, 3.0, 'coffee'], ['n', 'tv', 5], ['e', 'shelf', 5.9], ['w', 'shelf', 1.3], ['n', 'lamp', 8.3], ['s', 'plant', 0.5], ['n', 'piano', 1.4]] },
         { id: 'sunroom', name: 'Sun Room', style: 'dining', finish: 'sand', x0: 23, x1: 28, z0: 0, z1: 7, put: [[2.6, 2.6, 'coffee'], [1.3, 2.6, 'armchair', 1], [2.6, 4.1, 'sofa', 2, { size: [1.9, 0.86, 0.95] }], ['n', 'plant', 0.5], ['e', 'plant', 0.7], ['s', 'plant', 4.5]] },

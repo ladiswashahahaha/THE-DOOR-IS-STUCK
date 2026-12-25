@@ -36,7 +36,7 @@ No build step: it is plain files, and `npm start` serves them at http://localhos
 | `js/kitscreen.js`, `js/plan.js`, `js/gear.js` | The loadout screen; the small plan where you pick your start; putting guns together from their parts and taking their pictures. |
 | `js/flair.js` | Menus with some life in them: the front door that gets kicked in (`#door`), the score between rounds, the results, small sounds. Pictures in `assets/ui/`; the door is made by `tools/door.py`, the buildings are screenshots. Everything respects the "reduce motion" setting. |
 | `js/hud.js`, `js/main.js`, `js/pad.js`, `js/assist.js`, `js/sound.js` | On-screen info, menus and controls, controller, sound (real recordings, muffled by walls and led round through doorways). `js/takes.js` is the list of recordings, written by `tools/sounds.py`. |
-| `tools/` | The Blender and Python scripts that made the models and textures. `gear.py` makes `assets/gear.glb` (guns, parts and gear), `people.py` makes `assets/people.glb` (packed with `pack2.mjs`). `soldiers.py` makes the people. `furniture.py` makes `assets/furniture.glb` (furniture, hedges, trees and plants) from downloaded scans. Not needed to play. |
+| `tools/` | The Blender and Python scripts that made the models and textures. `gear.py` makes `assets/gear.glb` (guns, parts and gear), `people.py` makes `assets/people.glb` (packed with `pack2.mjs`). `soldiers.py` makes the people. `fitted.py` models and wears the kitchens, bathrooms, fridges, lockers, bins and crates; `furniture.py` puts those and downloaded scans (furniture, hedges, trees, plants) into `assets/furniture.glb`, with one shared picture `assets/tex/scan_*.webp`. Not needed to play. |
 
 `index.html?test` exposes the running match as `window.game`.
 

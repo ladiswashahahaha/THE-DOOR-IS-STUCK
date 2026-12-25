@@ -8,7 +8,8 @@ A first-person tactical shooter for the browser. Five attackers want to turn dow
 
 - First to three rounds. The sides swap every round. Attackers win by holding **F** on the thermostat for six seconds or by taking out every defender. Defenders win when time runs out or no attackers are left.
 - Every round starts with 30 seconds of setup that nobody can skip. Attackers drive a drone through the house (doors have a flap at the bottom) and click to mark defenders. Defenders get ready and shoot drones.
-- You see everything through a camera on your chest. *Settings* has a plain view and a slider for the shake.
+- You see everything through a camera on your chest. There is no crosshair: the gun has weight, lags behind your hands and shoots where the barrel points (`Arms` in `js/bodycam.js`).
+- Z lies down, X walks quietly, holding F at an open doorway or window as a defender boards it up. Boards take three kicks, or bullets.
 - Shut doors are stuck: kick them (**V**) until they give. Thin walls can be shot through, kicked in and blown open. Defenders can bolt steel over two of them; only a breaching charge gets through that.
 - Loadouts: three for each side, made of a main gun with a sight, muzzle and grip, a sidearm, one of six abilities, and twelve points spread over six stats. Ten ready-made ones to start from; bots use those.
 - WASD to move, Shift to sprint, C to crouch (Ctrl works too, but only in full screen in Chrome and Edge: anywhere else Ctrl+W would close the tab), Q/E to lean, Space to climb through windows, right mouse to aim, G for your gadget. The full list, with controller buttons, is under *How to play* in the game.

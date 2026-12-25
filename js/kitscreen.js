@@ -12,11 +12,11 @@ const PAGES = {
 };
 const between = (v, a, b) => Math.max(0.03, Math.min(1, (v - a) / (b - a)));
 const BARS = { // each from 0 to 1, more is better
-  Damage: (g) => between(g.damage * g.pellets, 0, 155), 'Fire rate': (g) => between(1 / g.delay, 0, 18.5), Range: (g) => between(g.far, 0, 42), 'From the hip': (g) => between(-g.spread, -0.075, -0.01), 'Recoil control': (g) => between(-Math.sqrt(g.kick * (0.6 + 0.4 * g.climb)), -0.24, -0.05), 'Raise speed': (g) => between(-g.raise, -0.42, -0.06), 'Reload speed': (g) => between(-g.reload, -5.6, -1), Quietness: (g) => between(-g.loud, -42, -4),
+  Damage: (g) => between(g.damage * g.pellets, 0, 155), 'Fire rate': (g) => between(1 / g.delay, 0, 18.5), Range: (g) => between(g.far, 0, 42), Lightness: (g) => between(-g.weight, -2.1, -0.4), 'Recoil control': (g) => between(-Math.sqrt(g.kick * (0.6 + 0.4 * g.climb)), -0.24, -0.05), 'Raise speed': (g) => between(-g.raise, -0.8, -0.1), 'Reload speed': (g) => between(-g.reload, -5.6, -1), Quietness: (g) => between(-g.loud, -42, -4),
 };
 const signed = (n) => (n > 0 ? '+' : n < 0 ? '\u2212' : '') + Math.abs(Math.round(n));
 const EFFECT = { // in plain numbers, what the points do
-  tough: (s) => `${body(s).max} health`, speed: (s) => `${signed((body(s).pace - 1) * 100)}% speed`, aim: (s) => `${signed(-8 * (s.aim - 2))}% recoil`, hands: (s) => `${signed(-7 * (s.hands - 2))}% reload time`, quiet: (s) => `Heard from ${Math.round(5 * body(s).tread * 10) / 10} m`, tools: (s) => `${signed((body(s).work - 1) * 100)}% tool speed`,
+  tough: (s) => `${body(s).max} health`, speed: (s) => `${signed((body(s).pace - 1) * 100)}% speed`, aim: (s) => `${signed(-8 * (s.aim - 2))}% recoil and sway`, hands: (s) => `${signed(-7 * (s.hands - 2))}% reload time`, quiet: (s) => `Heard from ${Math.round(5 * body(s).tread * 10) / 10} m`, tools: (s) => `${signed((body(s).work - 1) * 100)}% tool speed`,
 };
 
 export class KitScreen {

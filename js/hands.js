@@ -17,7 +17,7 @@ export class Hands {
   constructor(camera, models, f) {
     Object.assign(this, { camera, group: new THREE.Group(), s: { x: new Spring(11, 0.55), y: new Spring(11, 0.55), roll: new Spring(8, 0.5), back: new Spring(24, 0.6), up: new Spring(19, 0.55), side: new Spring(15, 0.45), stepX: new Spring(9, 0.5), stepZ: new Spring(9, 0.5) }, bob: 0, show: 0, last: null, lower: 0, tilt: 0 }); camera.add(this.group); this.group.visible = false; if (!f) return;
     this.f = f; const side = f.team === 'attack' ? 'attack' : 'defend';
-    this.guns = f.guns.map((g) => { const m = assemble(models, g), see = reticle(g); this.group.add(m, see); return { id: g.id, g, m, see, mag: m.children[1], fit: FIT[g.id], line: lineOf(g), side: GUNS[g.id].slot === 'side' }; });
+    this.guns = f.guns.map((g) => { const m = assemble(models, g), see = reticle(g); this.group.add(m, see); return { id: g.id, g, m, see, home: see.position.clone(), mag: m.children[1], fit: FIT[g.id], line: lineOf(g), side: GUNS[g.id].slot === 'side' }; });
     this.left = models['handL_' + side].clone(true); this.right = models['handR_' + side].clone(true); this.group.add(this.left, this.right);
     this.tools = {}; for (const [n, name] of [[f.gadget, f.gadget === 'camera' ? 'gnomecam' : f.gadget]]) { const t = models[name].clone(true); t.visible = false; this.group.add(t); this.tools[n] = t; } this.tools[f.gadget].scale.setScalar({ camera: 0.45, spikes: 0.18, charge: 0.6, tripwire: 0.3, extinguisher: 0.8 }[f.gadget] ?? 1);
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; if (!o.material.isMeshBasicMaterial) o.material = near(o.material); } });
@@ -31,9 +31,9 @@ export class Hands {
     this.guns.forEach((q, n) => { q.m.visible = n === f.gun; });
     const q = this.s, back = q.back.step(dt), up2 = q.up.step(dt), side = q.side.step(dt); this.bob += dt * pace * (f.running ? 2.15 : 2.75); this.lower = mix(this.lower, f.running || f.vault ? 1 : 0, 1 - Math.exp(-9 * dt)); this.tilt = mix(this.tilt, f.lean, k);
     const per = 0.016 / Math.max(dt, 0.004), lim = (v) => Math.max(-0.07, Math.min(0.07, v)), sx = q.x.step(dt, lim(turn.x * per * 0.8)), sy = q.y.step(dt, lim(turn.y * per * 0.8)), cy = Math.cos(f.yaw), siny = Math.sin(f.yaw), mx = q.stepX.step(dt, (f.vx * cy - f.vz * siny) * 0.0045), mz = q.stepZ.step(dt, -(f.vx * siny + f.vz * cy) * 0.0035), roll = q.roll.step(dt, lim(turn.x * per * 0.7) + mx * 2.2);
-    const w = Math.min(1, pace / 3) * (1 - ads * 0.85), big = 1 + this.lower * 1.6, bx = Math.cos(this.bob) * 0.0085 * w * big, by = Math.cos(this.bob * 2 + 0.5) * 0.0065 * w * big, br = Math.sin(time * 1.5) * 0.0018 * (1 - ads * 0.7), l = this.lower * (1 - ads), up = 1 - smooth(this.show);
-    let x = mix(h[0], 0, ads), y = mix(h[1], -gun.line, ads), z = mix(h[2], gun.fit.near + (gun.g.parts?.sight === 'scope' ? 0.12 : 0), ads); const loose = 1 - ads * 0.82; x += bx - sx * 0.3 * loose - mx * loose + side * 0.003; y += by + br - up * 0.24 - l * 0.035 + sy * 0.26 * loose + back * 0.002 * (1 - ads); z += back * (0.026 - 0.011 * ads) + mz * loose;
-    let rx = up2 * (0.05 - 0.036 * ads) - up * 0.7 - l * (0.1 + Math.sin(this.bob * 2) * 0.05) - sy * 0.55 * (1 - ads) + Math.sin(time * 1.5 + 1) * 0.0022 * loose, ry = 0.035 * (1 - ads) + sx * 0.7 * (1 - ads) + l * (0.72 + Math.cos(this.bob) * 0.06) + side * 0.004 * loose + Math.sin(time * 0.83) * 0.004 * loose, rz = -0.03 * (1 - ads) + roll * (1 - ads * 0.6) - this.tilt * 0.12 + l * 0.22;
+    const tuck = (this.tuck = mix(this.tuck ?? 0, this.close ?? 0, 1 - Math.exp(-10 * dt))), w = Math.min(1, pace / 3) * (1 - ads * 0.85), big = 1 + this.lower * 1.6, bx = Math.cos(this.bob) * 0.0085 * w * big, by = Math.cos(this.bob * 2 + 0.5) * 0.0065 * w * big, br = Math.sin(time * 1.5) * 0.0018 * (1 - ads * 0.7), l = this.lower * (1 - ads), up = 1 - smooth(this.show);
+    let x = mix(h[0], 0, ads), y = mix(h[1], -gun.line, ads), z = mix(h[2], gun.fit.near + (gun.g.parts?.sight === 'scope' ? 0.12 : 0), ads); const loose = 1 - ads * 0.82; x += bx - sx * 0.12 * loose - mx * loose + side * 0.003; y += by + br - up * 0.24 - l * 0.035 + sy * 0.1 * loose - tuck * 0.05 + back * 0.002 * (1 - ads); z += tuck * 0.17 - ads * 0.05 + back * (0.026 - 0.011 * ads) + mz * loose;
+    let rx = up2 * (0.05 - 0.036 * ads) - up * 0.7 - l * (0.1 + Math.sin(this.bob * 2) * 0.05) - sy * 0.12 * (1 - ads) + 0.024 * (1 - ads) + tuck * 0.5 + Math.sin(time * 1.5 + 1) * 0.0022 * loose, ry = 0.022 * (1 - ads) + sx * 0.15 * (1 - ads) + l * (0.72 + Math.cos(this.bob) * 0.06) + side * 0.004 * loose + Math.sin(time * 0.83) * 0.004 * loose, rz = -0.03 * (1 - ads) - 0.05 * ads + roll * (1 - ads * 0.6) - this.tilt * 0.12 + l * 0.22;
     // the off hand, and the magazine in it
     let [lx, ly, lz] = gun.fit.off, lr = 0, mag = 0; const s = f.stats;
     if (f.reload > 0) {
@@ -51,7 +51,12 @@ export class Hands {
     g.rotation.set(rx, ry, rz); g.position.set(x, y, z); if (off) { const turned = this.off ??= new THREE.Quaternion(), e = this.e ??= new THREE.Euler(0, 0, 0, 'YXZ'); turned.setFromEuler(e.set(off.pitch, off.yaw, 0)); g.position.applyQuaternion(turned); g.quaternion.premultiply(turned); }
     for (const t of Object.values(this.tools)) if (t.visible) { const e = this.camera; void e; t.position.sub(g.position); }
     this.left.position.set(lx, ly - (this.free ? -0.06 : 0), lz); this.left.rotation.set(0, 0, lr); this.right.position.set(0, 0, 0); this.left.visible = !(small && f.running);
-    this.guns.forEach((q, n) => { q.see.visible = n === f.gun && ads > 0.5; if (q.g.parts) q.m.children[2].visible = !(q.g.parts.sight === 'scope' && ads > 0.5); });
+    this.guns.forEach((q, n) => { q.see.visible = n === f.gun && ads > 0.5; q.see.position.copy(q.home); if (q.g.parts) q.m.children[2].visible = !(q.g.parts.sight === 'scope' && ads > 0.5); });
+  }
+  /** The red dot shows where a bullet would go, wherever the eye behind it is, and is gone when that is outside the glass. */
+  mark(point) {
+    const gun = this.guns?.[this.f.gun]; if (!gun?.g.parts || !gun.see.visible) return; const g = this.group, dot = gun.see, sight = dot.position.clone(), c = sight.clone().applyMatrix4(g.updateMatrix() ?? g.matrix), p = this.camera.worldToLocal(point.clone()); if (p.z > -0.1) return;
+    p.multiplyScalar(c.z / p.z).applyMatrix4(g.matrix.clone().invert()); dot.visible = Math.hypot(p.x - sight.x, p.y - sight.y) < 0.019; dot.position.copy(p);
   }
   /** Where the barrel ends, in the world. */
   muzzle(out) { return this.group.localToWorld(tipOf(this.guns[this.f.gun].g, out)); }

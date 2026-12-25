@@ -1,34 +1,34 @@
 // What people carry, what they are good at, and the numbers behind it all.
 
 // damage: to the body, up close. far: metres after which it drops, down to 60%. spread: radians, standing still from the hip. kick: how much it climbs.
-// hole: how big a hole one bullet leaves in a soft wall. raise: seconds to bring the sight up. loud: metres a shot can be heard.
+// hole: how big a hole one bullet leaves in a soft wall. weight: how slowly it follows your hands. raise: seconds to get it up to your eye. loud: metres a shot can be heard.
 export const GUNS = {
-  rifle: { slot: 'main', type: 'Assault rifle', name: 'Kessler K5', damage: 34, delay: 0.088, clip: 30, spare: 120, reload: 2.4, spread: 0.035, kick: 0.0105, auto: true, pellets: 1, far: 24, hole: 0.07, zoom: 1.7, move: 0.95, raise: 0.16, loud: 30, sound: 'rifle', tip: 'Good at everything, best at nothing.' },
-  smg: { slot: 'main', type: 'Submachine gun', name: 'Varga 9', damage: 25, delay: 0.068, clip: 32, spare: 128, reload: 2.0, spread: 0.03, kick: 0.007, auto: true, pellets: 1, far: 14, hole: 0.06, zoom: 1.45, move: 1.03, raise: 0.13, loud: 26, sound: 'smg', tip: 'Fast and easy to hold. Weak across a big room.' },
-  shotgun: { slot: 'main', type: 'Shotgun', name: 'Dunmore 12', damage: 17, delay: 0.62, clip: 6, spare: 30, reload: 2.9, spread: 0.062, kick: 0.045, auto: false, pellets: 9, far: 7, hole: 0.15, zoom: 1.2, move: 1.0, raise: 0.16, loud: 32, sound: 'shotgun', tip: 'One shot in a doorway. Also opens thin walls.' },
-  marksman: { slot: 'main', type: 'Marksman rifle', name: 'Halden 308', damage: 62, delay: 0.24, clip: 10, spare: 50, reload: 2.7, spread: 0.055, kick: 0.027, auto: false, pellets: 1, far: 40, hole: 0.1, zoom: 1.9, move: 0.91, raise: 0.22, loud: 34, sound: 'heavy', tip: 'One shot per pull and two hits to finish. Hopeless from the hip.' },
-  lmg: { slot: 'main', type: 'Machine gun', name: 'Kessler K5-L', damage: 31, delay: 0.082, clip: 80, spare: 160, reload: 4.6, spread: 0.052, kick: 0.0125, auto: true, pellets: 1, far: 26, hole: 0.08, zoom: 1.6, move: 0.85, raise: 0.27, loud: 34, sound: 'rifle', tip: 'Eighty rounds for shooting through walls. Slow to carry, raise and reload.' },
-  pistol: { slot: 'side', type: 'Pistol', name: 'Varga P45', damage: 38, delay: 0.17, clip: 11, spare: 44, reload: 1.5, spread: 0.022, kick: 0.018, auto: false, pellets: 1, far: 14, hole: 0.06, zoom: 1.3, move: 1.08, raise: 0.11, loud: 26, sound: 'pistol', tip: 'Steady and quick to reload.' },
-  revolver: { slot: 'side', type: 'Revolver', name: 'Dunmore .357', damage: 68, delay: 0.42, clip: 6, spare: 24, reload: 2.8, spread: 0.028, kick: 0.05, auto: false, pellets: 1, far: 18, hole: 0.09, zoom: 1.35, move: 1.05, raise: 0.14, loud: 32, sound: 'heavy', tip: 'Six heavy rounds. Two hits finish almost anyone.' },
-  autopistol: { slot: 'side', type: 'Machine pistol', name: 'Varga 9S', damage: 20, delay: 0.055, clip: 20, spare: 80, reload: 1.8, spread: 0.042, kick: 0.013, auto: true, pellets: 1, far: 9, hole: 0.05, zoom: 1.25, move: 1.07, raise: 0.11, loud: 24, sound: 'smg', tip: 'Empties itself in a second. Stay close.' },
+  rifle: { slot: 'main', type: 'Assault rifle', name: 'Kessler K5', damage: 34, delay: 0.088, clip: 30, spare: 120, reload: 2.4, spread: 0.035, kick: 0.0105, auto: true, pellets: 1, far: 24, hole: 0.07, zoom: 1.7, move: 0.95, weight: 1, raise: 0.3, loud: 30, sound: 'rifle', tip: 'Good at everything, best at nothing.' },
+  smg: { slot: 'main', type: 'Submachine gun', name: 'Varga 9', damage: 25, delay: 0.068, clip: 32, spare: 128, reload: 2.0, spread: 0.03, kick: 0.007, auto: true, pellets: 1, far: 14, hole: 0.06, zoom: 1.45, move: 1.03, weight: 0.75, raise: 0.24, loud: 26, sound: 'smg', tip: 'Fast and easy to hold. Weak across a big room.' },
+  shotgun: { slot: 'main', type: 'Shotgun', name: 'Dunmore 12', damage: 17, delay: 0.62, clip: 6, spare: 30, reload: 2.9, spread: 0.062, kick: 0.045, auto: false, pellets: 9, far: 7, hole: 0.15, zoom: 1.2, move: 1.0, weight: 1.15, raise: 0.32, loud: 32, sound: 'shotgun', tip: 'One shot in a doorway. Also opens thin walls.' },
+  marksman: { slot: 'main', type: 'Marksman rifle', name: 'Halden 308', damage: 62, delay: 0.24, clip: 10, spare: 50, reload: 2.7, spread: 0.055, kick: 0.027, auto: false, pellets: 1, far: 40, hole: 0.1, zoom: 1.9, move: 0.91, weight: 1.3, raise: 0.4, loud: 34, sound: 'heavy', tip: 'One shot per pull and two hits to finish. Heavy, so it turns slowly.' },
+  lmg: { slot: 'main', type: 'Machine gun', name: 'Kessler K5-L', damage: 31, delay: 0.082, clip: 80, spare: 160, reload: 4.6, spread: 0.052, kick: 0.0125, auto: true, pellets: 1, far: 26, hole: 0.08, zoom: 1.6, move: 0.85, weight: 1.6, raise: 0.48, loud: 34, sound: 'rifle', tip: 'Eighty rounds for shooting through walls. Slow to carry, raise and reload.' },
+  pistol: { slot: 'side', type: 'Pistol', name: 'Varga P45', damage: 38, delay: 0.17, clip: 11, spare: 44, reload: 1.5, spread: 0.022, kick: 0.018, auto: false, pellets: 1, far: 14, hole: 0.06, zoom: 1.3, move: 1.08, weight: 0.5, raise: 0.19, loud: 26, sound: 'pistol', tip: 'Steady and quick to reload.' },
+  revolver: { slot: 'side', type: 'Revolver', name: 'Dunmore .357', damage: 68, delay: 0.42, clip: 6, spare: 24, reload: 2.8, spread: 0.028, kick: 0.05, auto: false, pellets: 1, far: 18, hole: 0.09, zoom: 1.35, move: 1.05, weight: 0.65, raise: 0.25, loud: 32, sound: 'heavy', tip: 'Six heavy rounds. Two hits finish almost anyone.' },
+  autopistol: { slot: 'side', type: 'Machine pistol', name: 'Varga 9S', damage: 20, delay: 0.055, clip: 20, spare: 80, reload: 1.8, spread: 0.042, kick: 0.013, auto: true, pellets: 1, far: 9, hole: 0.05, zoom: 1.25, move: 1.07, weight: 0.55, raise: 0.2, loud: 24, sound: 'smg', tip: 'Empties itself in a second. Stay close.' },
 };
 /** What goes on the main gun. Each one multiplies some of the gun's numbers; zoom sets it. */
 export const PARTS = {
   sight: {
     dot: { name: 'Red dot', tip: 'Clear and simple.', by: {} },
-    holo: { name: 'Holographic', tip: 'Up faster and a wider view, but less zoom.', by: { raise: 0.78, zoom: 0.88 } },
-    scope: { name: '2.5x scope', tip: 'For long rooms. Slower to raise.', by: { raise: 1.4 }, zoom: 2.5 },
+    holo: { name: 'Holographic', tip: 'Up faster and a wider view, but less zoom.', by: { raise: 0.78, zoom: 0.88, weight: 1.04 } },
+    scope: { name: '2.5x scope', tip: 'For long rooms. Heavier, and slower to raise.', by: { raise: 1.4, weight: 1.15 }, zoom: 2.5 },
   },
   muzzle: {
     none: { name: 'Bare barrel', tip: 'Nothing gained, nothing lost.', by: {} },
-    suppressor: { name: 'Suppressor', tip: 'Heard only from close by, and hardly any flash. Hits a little softer.', by: { loud: 0.32, damage: 0.88, far: 0.85 }, quiet: true },
+    suppressor: { name: 'Suppressor', tip: 'Heard only from close by, and hardly any flash. Hits softer, and adds weight.', by: { loud: 0.32, weight: 1.1, damage: 0.88, far: 0.85 }, quiet: true },
     brake: { name: 'Muzzle brake', tip: 'Climbs much less. Even louder.', by: { kick: 0.72, loud: 1.2 } },
   },
   grip: {
     none: { name: 'No grip', tip: 'Lightest.', by: {} },
-    vertical: { name: 'Vertical grip', tip: 'Steadier when you keep firing.', by: { kick: 0.85, climb: 0.7, move: 0.985 } },
+    vertical: { name: 'Vertical grip', tip: 'Steadier when you keep firing.', by: { kick: 0.85, climb: 0.7, move: 0.985, weight: 1.05 } },
     stop: { name: 'Hand stop', tip: 'Gun comes up faster.', by: { raise: 0.8 } },
-    laser: { name: 'Laser', tip: 'Much tighter from the hip. The dot shows on the wall for everyone.', by: { spread: 0.6 }, laser: true },
+    laser: { name: 'Laser', tip: 'A dot where the barrel points, so you can shoot from the hip. Everyone sees it.', by: { spread: 0.6 }, laser: true },
   },
 };
 /** One per person. count: how many you carry. */
@@ -50,7 +50,7 @@ export const ABILITIES = {
 export const STATS = {
   tough: { name: 'Toughness', tip: 'More health' },
   speed: { name: 'Speed', tip: 'Move faster' },
-  aim: { name: 'Steady aim', tip: 'Less recoil and spread' },
+  aim: { name: 'Steady aim', tip: 'Less recoil and sway' },
   hands: { name: 'Quick hands', tip: 'Reload, swap and raise faster' },
   quiet: { name: 'Light feet', tip: 'Footsteps carry less' },
   tools: { name: 'Tools', tip: 'Gear, steel and objectives go faster' },
@@ -75,8 +75,8 @@ export const opsOf = (side) => Object.entries(OPS).filter(([, o]) => o.side === 
 export const TEAM_NAMES = { attack: 'Attackers', defend: 'Defenders' };
 export const NAMES = ['Gary', 'Denise', 'Colin', 'Maureen', 'Keith', 'Barb', 'Nigel', 'Linda', 'Trevor', 'Pam', 'Clive', 'Sandra'];
 
-export const RULES = { size: 5, wins: 3, prep: 30, action: 150, end: 5.5, dial: 6, plates: 2, seal: 2.6, health: 100 };
-export const PACE = { run: 4.5, walk: 2.85, creep: 1.45, aim: 1.75 };
+export const RULES = { size: 5, wins: 3, prep: 30, action: 150, end: 5.5, dial: 6, plates: 2, seal: 2.6, board: 1.7, unboard: 1.1, health: 100 };
+export const PACE = { run: 4.5, walk: 2.85, creep: 1.45, crawl: 0.8, quiet: 1.7, aim: 1.75 };
 
 // react: seconds before they shoot at someone they just saw. miss: how far off they aim, in radians. turn: radians per second.
 export const SKILLS = {

@@ -48,7 +48,7 @@ export class Lasers {
     for (const f of match.fighters) {
       const on = f.alive && f.stats.laser && !f.running && !f.busy && f.reload <= 0; let d = this.dots.get(f); if (!on) { if (d) d.visible = false; continue; }
       if (!d) { d = new THREE.Mesh(this.geo ??= new THREE.CircleGeometry(0.009, 12), this.mat); this.dots.set(f, d); this.group.add(d); }
-      const e = f.eye, l = f.look(), hit = match.world.ray(e.x, e.y, e.z, l.x, l.y, l.z, 30); d.visible = !!hit; if (!hit) continue;
+      const e = f.sight, l = f.look(), hit = match.world.ray(e.x, e.y, e.z, l.x, l.y, l.z, 30); d.visible = !!hit; if (!hit) continue;
       const n = new THREE.Vector3(hit.nx, hit.ny, hit.nz); d.position.set(e.x + l.x * hit.t, e.y + l.y * hit.t, e.z + l.z * hit.t).addScaledVector(n, 0.004); d.lookAt(d.position.clone().add(n)); d.scale.setScalar(0.7 + hit.t * 0.12);
     }
   }

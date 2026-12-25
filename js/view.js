@@ -16,9 +16,10 @@ import { Drones } from './drones.js';
 import { Torches } from './torches.js';
 
 const MOON = new THREE.Vector3(0.55, 0.62, -0.42).normalize();
-export const QUALITY = { low: { name: 'Fast', post: 0, scale: 0.8, spots: 1, torches: 2, shadow: 512, moon: 1024, max: 1 }, medium: { name: 'Balanced', post: 1, scale: 1, spots: 1, torches: 3, shadow: 512, moon: 2048, max: 1.25 }, high: { name: 'Beautiful', post: 2, scale: 1, spots: 2, torches: 4, shadow: 1024, moon: 2048, max: 2 } };
+export const QUALITY = { low: { name: 'Fast', post: 0, scale: 0.8, spots: 1, torches: 2, shadow: 512, moon: 1024, max: 1 }, medium: { name: 'Balanced', post: 1, scale: 1, spots: 1, torches: 3, shadow: 512, moon: 2048, max: 1.25 }, high: { name: 'Beautiful', post: 2, scale: 1, spots: 2, torches: 4, shadow: 1024, moon: 2048, max: 2 },
+  ultra: { name: 'Ultra', post: 3, scale: 1.5, spots: 2, torches: 4, shadow: 2048, moon: 4096, max: 2, most: 6.5e6 } }; // most: never more pixels than this
 
-const LOWER = { high: 'medium', medium: 'low', low: 'bare' }; // 'bare' is only for cards that can't even do Fast
+const LOWER = { ultra: 'high', high: 'medium', medium: 'low', low: 'bare' }; // 'bare' is only for cards that can't even do Fast
 QUALITY.bare = { ...QUALITY.low, name: 'Bare', spots: 0, torches: 1 };
 
 export class View {
@@ -56,12 +57,12 @@ export class View {
   }
   setQuality(id) {
     if (!QUALITY[id]) id = 'high'; while (this.refused.has(id) && LOWER[id]) id = LOWER[id];
-    const q = this.q = QUALITY[id]; this.qid = id;
+    const q = this.q = QUALITY[id]; this.qid = id; this.ease = 1; this.slow = { n: 0, late: 0, at: 0 }; this.mats.setUltra(id === 'ultra', this.renderer);
     for (const s of this.spots) { this.scene.remove(s.light, s.light.target); s.light.dispose(); }
     this.spots = Array.from({ length: q.spots }, () => { const l = new THREE.SpotLight(0xffffff, 0, 9, 1.16, 0.35, 1.9); l.castShadow = true; l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.camera.near = 0.12; l.shadow.bias = -0.002; l.shadow.normalBias = 0.02; l.shadow.radius = 2.5; this.scene.add(l, l.target); return { light: l, lamp: null, k: 0 }; });
     this.torches.setQuality(q); this.moon.shadow.mapSize.set(q.moon, q.moon); this.moon.shadow.map?.dispose(); this.moon.shadow.map = null; this.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); this.resize();
   }
-  resize() { const w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, this.q.max) * this.q.scale; this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.post.size(Math.max(2, Math.floor(w * k)), Math.max(2, Math.floor(h * k)), this.q.post); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  resize() { const w = innerWidth, h = innerHeight, k = Math.min(Math.min(devicePixelRatio || 1, this.q.max) * this.q.scale, Math.sqrt((this.q.most ?? 1e9) / (w * h))) * this.ease; this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.post.size(Math.max(2, Math.floor(w * k)), Math.max(2, Math.floor(h * k)), this.q.post); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   /** A new round: a house nobody has shot at yet. */
   start(match) {
     this.live(); this.blood?.dispose(); this.blood = new Blood(this.scene, this.mats);
@@ -93,7 +94,13 @@ export class View {
     // one lamp's shadows a frame are enough
     this.tick++; const turn = this.tick % (this.spots.length + 1); this.spots.forEach((s, k) => { s.light.shadow.autoUpdate = false; s.light.shadow.needsUpdate = s.fresh || (k === turn && s.k > 0); s.fresh = false; }); this.moon.shadow.autoUpdate = false; this.moon.shadow.needsUpdate = turn === this.spots.length || this.tick < 4; this.renderer.shadowMap.needsUpdate = true;
   }
+  /** Ultra draws more pixels than the screen has. If that turns out to be too slow, a few less. */
+  pace() {
+    const s = this.slow, now = performance.now(), took = now - s.at; s.at = now; if (!this.q.most || this.ease < 0.6 || window.keepQuality || took > 250) return;
+    s.n++; if (took > 21) s.late++; if (s.n >= 120) { if (s.late > 60) { this.ease *= 0.85; this.resize(); } s.n = s.late = 0; }
+  }
   draw(dt) {
+    this.pace();
     this.house.update(); this.house.works(this.match, () => alarm(this.mats)); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.blood.draw(this.match, this.people, this.world); this.lasers.draw(this.match); this.lights(dt); this.torches.draw(dt, this.camera, this.people.hidden, this.people, this.hands); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
     this.drones.draw(dt); this.ropes.draw(); this.look.time = (this.look.time ?? 0) + dt; this.look.dt = dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
     for (let k = 0; this.broken && LOWER[this.qid] && k < 3; k++) { this.broken = false; this.refused.add(this.qid); this.setQuality(LOWER[this.qid]); this.renderer.shadowMap.needsUpdate = true; this.post.render(this.scene, this.camera, this.look); } // the same frame again, so nobody sees the holes

@@ -6,6 +6,9 @@ import { BEAM } from './torches.js';
 // Photo-scanned pictures cover more wall than the drawn ones that the models and walls were measured for: how many times more.
 const SCAN = { brick: 1.55, tile: 1.6, ceil: 1.6, paint: 1.8, siding: 1.45, shingle: 1.4, concrete: 1.15, grass: 1.15 };
 const LAMPS = THREE.ShaderChunk.lights_pars_begin.replace('void getSpotLightInfo(', BEAM.code + '\nvoid getSpotLightInfo(').replace('light.color = spotLight.color * spotAttenuation;', '$&\n' + BEAM.use);
+// Ultra: shadow edges from three times as many samples.
+const TAPS = 14, EDGES = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample\( 0, 5[\s\S]*?\) \* 0\.2;/, `shadow = 0.0; for ( int i = 0; i < ${TAPS}; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, ${TAPS}, phi ) * radius * 1.5, shadowCoord.z ) ); shadow /= ${TAPS}.0;`);
+const FINE = ['brick', 'floor', 'paint', 'ceil', 'tile', 'grass', 'concrete', 'shingle', 'siding', 'carpet', 'walnut', 'pine']; // surfaces that also come twice as sharp
 const base = new URL('../assets/tex/', import.meta.url).href;
 // Surfaces that stay where they are get worn: patches, dirt along the floor, streaks below the roof, and shine that isn't even.
 const WORN = { floor: [1, 1, 0], wallpaper: [0.7, 0.8, 0], paint: [0.7, 1, 0], trim: [0.7, 1.3, 0], ceil: [0.8, 0, 0], gyp: [0.8, 0.8, 0], kwall: [0.7, 1, 0], tile: [0.9, 0.9, 0], pines: [0.7, 0.8, 0], brick: [1.1, 1, 1], siding: [1, 1, 1], grass: [1.5, 0, 0], carpet: [1.1, 0, 0], rug: [0.9, 0, 0], concrete: [1.2, 1, 0.5], shingle: [1.1, 0, 0.4], enamel: [0.5, 0.6, 0] };
@@ -29,7 +32,7 @@ function clouds(n = 256) {
 export class Materials {
   constructor(field, renderer) {
     this.field = field; this.list = {}; this.textures = {}; this.waiting = []; this.sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    this.loader = new THREE.TextureLoader(); this.clouds = { value: clouds() };
+    this.loader = new THREE.TextureLoader(); this.clouds = { value: clouds() }; this.ultra = false;
   }
   texture(file, colour) {
     return (this.textures[file] ??= (() => {
@@ -74,7 +77,7 @@ export class Materials {
   lit(m, worn = null) {
     const u = this.field.uniforms;
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, u); if (worn) { s.uniforms.uClouds = this.clouds; s.uniforms.uWorn = { value: new THREE.Vector3(...worn) }; }
+      Object.assign(s.uniforms, u); const ultra = this.ultra; if (worn) { s.uniforms.uClouds = this.clouds; s.uniforms.uWorn = { value: new THREE.Vector3(...worn) }; }
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <project_vertex>', `#include <project_vertex>
         vec4 fieldAt = vec4( transformed, 1.0 );
         #ifdef USE_INSTANCING
@@ -105,9 +108,19 @@ export class Materials {
           RE_Direct( soft, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
         }
         #include <lights_fragment_end>`);
+      // Ultra keeps how shiny each spot is in the picture's alpha, which nothing else uses: under a half for ordinary things, over it for metal. See post.js.
+      if (ultra) s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', EDGES).replace('#include <opaque_fragment>', `#include <opaque_fragment>
+        #ifdef OPAQUE
+          gl_FragColor.a = 0.02 + 0.46 * clamp( roughnessFactor, 0.0, 1.0 ) + step( 0.5, metalnessFactor ) * 0.5;
+        #endif`);
     };
-    m.customProgramCacheKey = () => (worn ? 'worn' : 'field');
+    m.customProgramCacheKey = () => (worn ? 'worn' : 'field') + (this.ultra ? '+' : '');
     return m;
+  }
+  /** Ultra on or off. The sharper pictures are only fetched the first time somebody asks for them, and take over one by one. */
+  setUltra(on, renderer) {
+    this.ultra = on; for (const m of Object.values(this.list)) m.needsUpdate = true; if (!on || this.fine) return; this.fine = true; const sharp = renderer.capabilities.getMaxAnisotropy();
+    const jobs = FINE.flatMap((n) => [n + '_c', n + '_n']), next = () => { const n = jobs.shift(); if (!n) return; const t = this.textures[n]; if (!t) return next(); new THREE.ImageLoader().load(base + 'fine/' + n + '.webp', (img) => { t.dispose(); t.image = img; t.anisotropy = sharp; t.needsUpdate = true; setTimeout(next, 60); }, undefined, next); }; next(); next();
   }
   ready() { return Promise.all(this.waiting); }
 }

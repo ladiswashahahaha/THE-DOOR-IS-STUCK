@@ -31,5 +31,5 @@ test('with people on both teams, Yeezy bots go for the nearest person against th
   assert.equal(bot.brain.prey, b); b.alive = false; assert.equal(bot.brain.prey, a); assert.equal(m.team('defend')[2].brain.prey, c); a.alive = false; assert.equal(bot.brain.prey, null);
 });
 test('bots finish Yeezy rounds too, with nobody at the controls', () => {
-  for (const [seed, map] of ['house', 'hotel', 'gnomes', 'library'].entries()) { const m = new Match({ map, skill: 'yeezy', side: seed % 2 ? 'attack' : 'defend', seed: dice(seed + 1) }); m.prepare(); m.begin(); let n = 0; while (!['done', 'over'].includes(m.phase) && n++ < 30 * 300) { m.step(1 / 30, { ...IDLE, yaw: m.player.yaw }); m.events.length = 0; } assert.ok(m.over, map); }
+  for (const [seed, map] of ['house', 'hotel', 'gnomes', 'library', 'baths'].entries()) { const m = new Match({ map, skill: 'yeezy', side: seed % 2 ? 'attack' : 'defend', seed: dice(seed + 1) }); m.prepare(); m.begin(); let n = 0; while (!['done', 'over'].includes(m.phase) && n++ < 30 * 300) { m.step(1 / 30, { ...IDLE, yaw: m.player.yaw }); m.events.length = 0; } assert.ok(m.over, map); }
 });

@@ -148,6 +148,7 @@ export class House {
     const bit = (a, b, y0, y1, d, mat = 'walnut') => { if (!whole(a, b, y0, y1)) return; for (const s of [-1, 1]) this.slab(w, h, mat, a, b, y0, y1, s * w.t / 2, s * (w.t / 2 + d), 0.7); };
     for (const [y0, y1] of [[0.02, 0.24], [0.82, 0.98], [1.42, 1.54], [1.94, 2.08]]) bit(0.02, L - 0.02, y0, y1, 0.012);
     for (const [a, b] of [[0.02, 0.13], [L / 2 - 0.05, L / 2 + 0.05], [L - 0.13, L - 0.02]]) for (const [y0, y1] of [[0.24, 0.82], [0.98, 1.42], [1.54, 1.94]]) bit(a, b, y0, y1, 0.012);
+    bit(L / 2 - 0.17, L / 2 + 0.17, 0.01, 0.31, 0.02, 'polymer'); bit(L / 2 - 0.135, L / 2 + 0.135, 0.02, 0.28, 0.026, 'rubber'); // the pet flap
     bit(L - 0.11, L - 0.05, 0.9, 1.1, 0.018, 'brass'); bit(L - 0.19, L - 0.07, 1.0, 1.02, 0.05, 'brass');
   }
   slab(w, h, mat, a, b, y0, y1, n0, n1, per = 0.8) {

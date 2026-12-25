@@ -7,6 +7,13 @@ const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), vs = 'varying vec2
 const pass = (fragmentShader, uniforms, more = {}) => new THREE.ShaderMaterial({ vertexShader: vs, fragmentShader: 'varying vec2 uv_;\n' + fragmentShader, uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, v]) => [k, { value: v }])), depthTest: false, depthWrite: false, toneMapped: false, ...more });
 const half = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
 
+/** Tangent of the angle from the middle of the picture to its corners. */
+const lens = (camera) => Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(camera.aspect, 1);
+/** Where a spot on the flat picture (-1 to 1) ends up once the lens has bent it. */
+export function bent(v, camera, fish = 1) { const w = lens(camera), h = Math.hypot(camera.aspect, 1), r = Math.hypot(v.x * camera.aspect, v.y) / h; if (r < 1e-4 || !fish) return v; const k = Math.atan(r * w) / Math.atan(w) / r; v.x *= 1 + (k - 1) * fish; v.y *= 1 + (k - 1) * fish; return v; }
+/** Pixels from the middle for a small angle. */
+export const spread = (angle, camera, height, fish = 1) => { const w = lens(camera), h = (Math.hypot(camera.aspect, 1) * height) / 2; return angle * h * (fish ? 1 / Math.atan(w) : 1 / w); };
+
 export class Post {
   constructor(renderer) {
     this.r = renderer; this.quality = 2; this.exposure = 1; this.mips = [];
@@ -20,15 +27,26 @@ export class Post {
     this.smooth = pass(`uniform sampler2D map; uniform vec2 px; void main(){ vec4 c=texture2D(map,uv_); float s=0.,w=0.; for(int x=-2;x<=1;x++) for(int y=-2;y<=1;y++){ vec4 q=texture2D(map,uv_+(vec2(x,y)+.5)*px); float k=max(0.,1.-abs(q.a-c.a)*6./(1.+c.a*.3)); s+=q.r*k; w+=k; } gl_FragColor=vec4(vec3(w>0.?s/w:c.r),c.a); }`, { map: null, px: new THREE.Vector2() });
     this.down = pass(`uniform sampler2D map; uniform vec2 px; uniform float cut; void main(){ vec3 c=vec3(0.); for(int x=0;x<2;x++) for(int y=0;y<2;y++){ vec3 q=min(texture2D(map,uv_+(vec2(x,y)-.5)*px*1.4).rgb,vec3(24.)); c+=q/(1.+dot(q,vec3(.3))*.25); } c*=.25; float l=max(c.r,max(c.g,c.b)); c*=max(0.,l-cut)/max(l,1e-4); gl_FragColor=vec4(c,1.); }`, { map: null, px: new THREE.Vector2(), cut: 0 });
     this.up = pass(`uniform sampler2D map; uniform vec2 px; uniform float k; void main(){ vec3 c=vec3(0.); for(int x=-1;x<=1;x++) for(int y=-1;y<=1;y++) c+=texture2D(map,uv_+vec2(x,y)*px).rgb*float((2-abs(x))*(2-abs(y))); gl_FragColor=vec4(c/16.*k,1.); }`, { map: null, px: new THREE.Vector2(), k: 1 }, { blending: THREE.AdditiveBlending, transparent: true });
-    this.last = pass(`uniform sampler2D map, ao, glow; uniform float exposure, time, stun, hurt, dead, shade; uniform vec2 px;
+    // how bright the picture is on average, remembered from one frame to the next, so the camera takes a moment to adjust
+    this.meter = pass(`uniform sampler2D map, was; uniform float k; void main(){ float s=0.,w=0.; for(int x=0;x<6;x++) for(int y=0;y<5;y++){ vec2 u=(vec2(x,y)+.5)/vec2(6.,5.); float q=1.-dot(u-.5,u-.5); s+=log(.004+dot(min(texture2D(map,u).rgb,vec3(4.)),vec3(.3,.6,.1)))*q; w+=q; } gl_FragColor=vec4(mix(texture2D(was,vec2(.5)).r,s/w,k)); }`, { map: null, was: null, k: 1 }); this.eyes = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { ...half, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }));
+    // The camera on your chest: a wide lens, grain, smear when it swings, and colours a little off towards the edges.
+    this.last = pass(`uniform sampler2D map, ao, glow, meter, depth; uniform float exposure, time, stun, hurt, dead, shade, fish, wide, aspect, grain, adapt, feed, lost; uniform vec2 px, drag;
       vec3 film(vec3 x){ x*=.6; return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
-      void main(){ vec2 u=uv_, c=u-.5; float d=dot(c,c); float ab=.0022*d+stun*.006; vec3 col;
-        if(stun>.01){ vec2 o=vec2(sin(time*3.1),cos(time*2.3))*.012*stun; col=(texture2D(map,u+o).rgb+texture2D(map,u-o).rgb+texture2D(map,u+o.yx).rgb+texture2D(map,u-o.yx).rgb)*.25; }
-        else col=vec3(texture2D(map,u+c*ab).r,texture2D(map,u).g,texture2D(map,u-c*ab).b);
-        col*=mix(1.,texture2D(ao,u).r,shade); col+=texture2D(glow,u).rgb*.55; col*=exposure*(1.-d*.85);
-        col=film(col); float l=dot(col,vec3(.3,.6,.1)); col=mix(vec3(l),col,1.06); col=mix(col,col*vec3(.94,.99,1.07),smoothstep(.35,.0,l)*.7);
+      float hash(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+      void main(){ vec2 c=uv_-.5; float r=length(c*vec2(aspect,1.))*2./sqrt(aspect*aspect+1.), a=atan(wide); float bend=r>.001?tan(r*a)/(wide*r):a/wide; vec2 u=.5+c*mix(1.,bend,fish); c=u-.5; float d=dot(c,c); vec3 col;
+        float ab=.0022*d+fish*.011*r*r+stun*.006; vec2 e=c*ab, g=vec2(0.);
+        if(texture2D(depth,u).r>.968) g=drag; if(stun>.01) g+=vec2(sin(time*3.1),cos(time*2.3))*.02*stun;
+        if(dot(g,g)>1e-7){ col=vec3(0.); float j=hash(gl_FragCoord.xy+time*60.)-.5; for(int i=0;i<7;i++){ vec2 o=g*((float(i)+j)/6.-.5); col+=vec3(texture2D(map,u+o+e).r,texture2D(map,u+o).g,texture2D(map,u+o-e).b); } col/=7.; }
+        else col=vec3(texture2D(map,u+e).r,texture2D(map,u).g,texture2D(map,u-e).b);
+        col*=mix(1.,texture2D(ao,u).r,shade); col+=texture2D(glow,u).rgb*(.55+.2*fish); float gain=mix(1.,clamp(exp((-3.15-texture2D(meter,vec2(.5)).r)*.34),.72,1.7),adapt);
+        col*=exposure*gain*(1.-d*.85)*mix(1.,smoothstep(1.1,.72,r)*.75+.25,fish);
+        col=film(col); float l=dot(col,vec3(.3,.6,.1)); col=mix(vec3(l),col,mix(1.06,.95,fish)); col=mix(col,col*vec3(.94,.99,1.07),smoothstep(.35,.0,l)*.7);
         col=mix(col,vec3(l*1.05)*vec3(1.,.97,.93),dead*.85); col=mix(col,vec3(1.,.98,.94),clamp(stun*1.5-.4,0.,1.)); col=mix(col,vec3(.32,.015,.01),hurt*smoothstep(.08,.5,d));
-        col=pow(col,vec3(1./2.2)); float g=fract(sin(dot(gl_FragCoord.xy+fract(time)*91.,vec2(12.9898,78.233)))*43758.5453); col+=(g-.5)*.028*(1.-l*.6); gl_FragColor=vec4(col,1.); }`, { map: null, ao: null, glow: null, exposure: 1, time: 0, stun: 0, hurt: 0, dead: 0, shade: 1, px: new THREE.Vector2() });
+        col=pow(col,vec3(1./2.2));
+        if(feed>0.){ l=dot(col,vec3(.3,.6,.1)); col=mix(col,vec3(l)*vec3(.86,1.02,.96),feed*.6); col*=1.-feed*.07*step(.5,fract(gl_FragCoord.y/4.)); }
+        float t=floor(time*24.), n=hash(gl_FragCoord.xy+t*vec2(17.,31.)), m=hash(floor(gl_FragCoord.xy/2.)+t*vec2(29.,13.)); col+=((n-.5)*.6+(m-.5)*.75)*grain*(1.-l*.7)*(.7+.3*gain)*vec3(1.,.93,1.08);
+        if(lost>0.){ float row=hash(vec2(floor(uv_.y*90.),t)), s=hash(floor(gl_FragCoord.xy/vec2(5.,2.))+t); col=mix(col,vec3(s*.4+.05*row),lost); }
+        gl_FragColor=vec4(col,1.); }`, { map: null, ao: null, glow: null, meter: null, depth: null, exposure: 1, time: 0, stun: 0, hurt: 0, dead: 0, shade: 1, fish: 1, wide: 1, aspect: 1, grain: 0.05, adapt: 1, feed: 0, lost: 0, px: new THREE.Vector2(), drag: new THREE.Vector2() });
     this.white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.white.needsUpdate = true; this.black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); this.black.needsUpdate = true;
   }
   size(w, h, quality) {
@@ -46,6 +64,8 @@ export class Post {
     }
     let from = this.main; for (const [k, m] of this.mips.entries()) { this.down.uniforms.map.value = from.texture; this.down.uniforms.px.value.set(1 / from.width, 1 / from.height); this.down.uniforms.cut.value = k ? 0 : 0.75; this.draw(this.down, m); from = m; }
     for (let k = this.mips.length - 1; k > 0; k--) { this.up.uniforms.map.value = this.mips[k].texture; this.up.uniforms.px.value.set(1 / this.mips[k].width, 1 / this.mips[k].height); this.up.uniforms.k.value = 0.8; this.draw(this.up, this.mips[k - 1], false); }
-    const u = this.last.uniforms; u.map.value = this.main.texture; u.ao.value = this.quality >= 1 ? this.a2.texture : this.white; u.glow.value = this.mips[0].texture; u.exposure.value = this.exposure; u.px.value.set(1 / this.w, 1 / this.h); for (const k of ['time', 'stun', 'hurt', 'dead']) u[k].value = look[k] ?? 0; this.draw(this.last, null);
+    const u = this.last.uniforms; u.map.value = this.main.texture; u.ao.value = this.quality >= 1 ? this.a2.texture : this.white; u.glow.value = this.mips[0].texture; u.exposure.value = this.exposure; u.px.value.set(1 / this.w, 1 / this.h); for (const k of ['time', 'stun', 'hurt', 'dead', 'feed', 'lost']) u[k].value = look[k] ?? 0;
+    const m = this.meter.uniforms, [was, now] = this.eyes; m.map.value = this.mips[2].texture; m.map.value = this.main.texture; m.was.value = was.texture; m.k.value = this.fresh === false ? Math.min(1, (look.dt ?? 0.016) * 2.2) : 1; this.fresh = false; this.draw(this.meter, now); this.eyes.reverse(); u.meter.value = now.texture;
+    u.depth.value = this.main.depthTexture; u.aspect.value = camera.aspect; u.wide.value = lens(camera); u.fish.value = look.fish ?? 1; u.grain.value = look.grain ?? 0.09; u.adapt.value = look.adapt ?? 1; u.drag.value.set(look.dragX ?? 0, look.dragY ?? 0); this.draw(this.last, null);
   }
 }

@@ -29,10 +29,10 @@ export class Brain {
   step(dt) {
     const { f, m } = this, k = { ...still };
     this.think -= dt; this.wayWait -= dt; this.pause -= dt; this.alarm = Math.max(0, (this.alarm ?? 0) - dt);
-    if (this.think <= 0) { this.think = 0.1 + m.random() * 0.05; this.sense(); this.listen(); }
+    if (this.think <= 0) { this.think = 0.1 + m.random() * 0.05; if (m.phase !== 'prep') { this.sense(); this.listen(); } }
     if (this.foe && this.sees) { this.seen += dt; this.lost = 0; this.last = { x: this.foe.x, z: this.foe.z, at: m.time }; } else { this.seen = Math.max(0, this.seen - dt * 0.7); this.lost += dt; if (this.lost > 1.2) this.foe = null; }
     let goal = null; this.want = null; // want: where to look
-    if (m.phase === 'prep') goal = f.team === 'defend' ? this.settleIn(k) : null;
+    if (m.phase === 'prep') goal = f.team === 'defend' ? this.swat(k, dt) ? null : this.settleIn(k) : null;
     else goal = f.team === 'attack' ? this.attack(k) : this.defend(k);
     if (this.foe && (this.sees || this.lost < 0.6)) this.fight(k, dt, goal); else { this.burst = 0; if (goal) this.go(goal, k, dt); this.idle(k); }
     this.gear(k);
@@ -64,6 +64,13 @@ export class Brain {
       if (!this.foe && (!this.last || m.time - this.last.at > 0.8)) { const off = d * 0.12; this.last = { x: n.x + (m.random() - 0.5) * off, z: n.z + (m.random() - 0.5) * off, at: m.time - 0.5, heard: true }; if (d < 9) this.alarm = Math.max(this.alarm, 1.8); }
     }
     if (!this.foe) for (const [o, s] of m.known[f.team]) if (o.alive && m.time - s.at < 1.5 && Math.hypot(s.x - f.x, s.z - f.z) < 11 && (!this.last || s.at > this.last.at + 0.3)) this.last = { ...s };
+  }
+
+  /** A drone on the floor during the setup gets shot, once somebody notices it. */
+  swat(k, dt) {
+    const { f, m } = this, d = m.drones.find((o) => o.alive && Math.hypot(o.x - f.x, o.z - f.z) < 5.5 && m.world.clear(f.eye, { x: o.x, y: o.y + 0.1, z: o.z })); if (!d || f.busy) { this.noticed = Math.max(0, (this.noticed ?? 0) - dt); return false; }
+    if ((this.noticed = (this.noticed ?? 0) + dt) < 1.8 + this.skill.react * 4) return false;
+    const off = 0.35 * Math.max(0, 1 - (d.pace < 0.5 ? 0.6 : 0)), at = { x: d.x + (this.err[0] * 6) * off * 3, z: d.z + (this.err[1] * 6) * off * 3, y: d.y + 0.08 }; this.want = { ...at, keen: true }; k.aim = true; if (Math.abs(gap(this.yaw, toYaw(at.x - f.x, at.z - f.z))) < 0.05 && Math.floor(m.time * 2) !== Math.floor((m.time - dt) * 2)) k.fire = m.random() < 0.6; return true;
   }
 
   // ---------- Jobs ----------

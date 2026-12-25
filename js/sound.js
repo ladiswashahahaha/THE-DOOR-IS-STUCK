@@ -28,6 +28,7 @@ function tone(to, t, type, from, end, loud, len, attack = 0.001) { const o = ctx
 const vary = (v, k = 0.08) => v * (1 + (Math.random() - 0.5) * 2 * k);
 const click = (g, t, f, l = 0.5) => { hiss(g, t, 'bandpass', vary(f), f, 3, l, 0.018); tone(g, t, 'square', vary(f * 0.45), f * 0.3, l * 0.12, 0.02); };
 const S = {
+  shutter: [0.4, 5, (g, t) => { click(g, t, 3200, 0.5); tone(g, t + 0.05, 'sine', 1250, 1250, 0.2, 0.09, 0.005); tone(g, t + 0.13, 'sine', 1680, 1680, 0.2, 0.12, 0.005); }], static: [0.4, 6, (g, t) => { hiss(g, t, 'highpass', 1500, 2600, 0.5, 0.6, 0.6, 0.004); click(g, t, 900, 0.6); }],
   rifle: [1.0, 26, (g, t) => { hiss(g, t, 'highpass', 1600, 900, 0.5, 1.1, 0.035); hiss(g, t, 'bandpass', vary(900), 260, 0.6, 1.8, 0.13); tone(g, t, 'sine', vary(165), 42, 1.4, 0.11); hiss(g, t + 0.03, 'lowpass', 1400, 200, 0.5, 0.5, 0.35, 0.01); }],
   smg: [0.72, 18, (g, t) => { hiss(g, t, 'highpass', 2200, 1400, 0.5, 0.7, 0.025); hiss(g, t, 'bandpass', vary(1200), 420, 0.8, 1.3, 0.08); tone(g, t, 'sine', vary(190), 60, 0.8, 0.07); }],
   shotgun: [1.2, 28, (g, t) => { hiss(g, t, 'highpass', 1100, 600, 0.5, 1.2, 0.05); hiss(g, t, 'lowpass', 2600, 180, 0.6, 2.2, 0.28); tone(g, t, 'sine', vary(120), 32, 1.9, 0.2); click(g, t + 0.27, 1500, 0.5); click(g, t + 0.4, 1900, 0.5); }],
@@ -46,3 +47,11 @@ const S = {
 };
 let busy = 0;
 export function play(name, at = null, loud = 1) { if (!ctx || ctx.state !== 'running' || document.hidden) return; const s = S[name]; if (!s) return; const now = ctx.currentTime; if (busy > 34) return; const g = place(at, s[0] * loud, s[1]); if (!g || g.gain.value < 0.004) return; busy++; setTimeout(() => { busy--; }, 350); s[2](g, now + 0.002); }
+
+/** The little motor of the drone you drive, louder as it goes faster. null switches it off. */
+let motor = null;
+export function whirr(speed) {
+  if (!ctx) return; if (speed === null) { if (motor) { motor.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); const m = motor; motor = null; setTimeout(() => m.o.forEach((o) => o.stop()), 400); } return; }
+  if (!motor) { const g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500; g.gain.value = 0; const o = [1, 2.02].map((k) => { const q = ctx.createOscillator(); q.type = 'sawtooth'; q.frequency.value = 90 * k; q.connect(f); q.start(); return q; }); f.connect(g).connect(out); motor = { g, o, k: 1 }; }
+  motor.o.forEach((o, i) => o.frequency.setTargetAtTime((70 + speed * 62) * (i ? 2.02 : 1), ctx.currentTime, 0.06)); motor.g.gain.setTargetAtTime(speed > 0.15 ? 0.02 + speed * 0.012 : 0.004, ctx.currentTime, 0.08);
+}

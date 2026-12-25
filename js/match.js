@@ -4,8 +4,9 @@ import { HIGH, HOUSE, SITES, SPAWNS, roomAt } from './map.js';
 import { World, RADIUS, TALL, LOW } from './world.js';
 import { GUNS, NAMES, OPS, PACE, RULES, SKILLS, opsOf } from './ops.js';
 import { Brain, planRound } from './bots.js';
+import { Drone } from './drone.js';
 
-const EYE = 1.62, EYE_LOW = 1.0;
+const EYE = 1.62, EYE_LOW = 1.0, CAM = 1.46, CAM_LOW = 0.94; // a player looks through the camera on their chest
 export const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0, run: false, crouch: false, lean: 0, fire: false, aim: false, reload: false, use: false, melee: false, gadget: false, swap: false, vault: false };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const facing = (yaw, pitch = 0) => ({ x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) });
@@ -20,6 +21,8 @@ export class Fighter {
   get stats() { return GUNS[this.guns[this.gun].id]; }
   get tall() { return TALL + (LOW - TALL) * this.low; }
   get eye() { const h = EYE + (EYE_LOW - EYE) * this.low, k = this.lean; return { x: this.x + Math.cos(this.yaw) * k * 0.36, y: this.y + h - Math.abs(k) * 0.07, z: this.z - Math.sin(this.yaw) * k * 0.36 }; }
+  /** Where they look and shoot from. */
+  get sight() { const e = this.eye; if (!this.bot) e.y += CAM - EYE + (CAM_LOW - EYE_LOW - CAM + EYE) * this.low; return e; }
   get chest() { const h = 1.25 - 0.5 * this.low, k = this.lean; return { x: this.x + Math.cos(this.yaw) * k * 0.2, y: this.y + h, z: this.z - Math.sin(this.yaw) * k * 0.2 }; }
   look() { return facing(this.yaw, this.pitch); }
 }
@@ -43,7 +46,7 @@ export class Match {
   }
   begin(pick) {
     this.world = new World();
-    Object.assign(this, { phase: 'prep', clock: RULES.prep, over: null, dial: 0, dialBy: null, fighters: [], thrown: [], placed: [], charges: [], noises: [], pings: [], known: { attack: new Map(), defend: new Map() }, roundTime: 0 });
+    Object.assign(this, { phase: 'prep', clock: RULES.prep, over: null, dial: 0, dialBy: null, fighters: [], thrown: [], placed: [], charges: [], drones: [], noises: [], pings: [], known: { attack: new Map(), defend: new Map() }, roundTime: 0 });
     const names = [...NAMES].sort(() => this.random() - 0.5); let id = 0;
     for (const team of ['attack', 'defend']) {
       const mine = team === this.side, ops = opsOf(team).map((o) => o.id), list = [...ops, ...ops].slice(0, RULES.size);
@@ -57,6 +60,7 @@ export class Match {
     defenders.forEach((f, k) => { const s = [...this.site.anchors, this.site.stand][k]; Object.assign(f, { x: s[0], z: s[1], yaw: this.random() * 6.28 }); });
     for (const f of this.fighters) { this.world.settle(f, 0, TALL); if (f.bot) f.brain = new Brain(f, this); }
     planRound(this);
+    for (const f of [...this.team('attack')].sort((a, b) => a.bot - b.bot).slice(0, 3)) this.drones.push(new Drone(this, f));
     this.emit('round', { site: this.site });
   }
   team(t, alive = false) { return this.fighters.filter((f) => f.team === t && (!alive || f.alive)); }
@@ -65,18 +69,20 @@ export class Match {
     if (!['prep', 'action', 'end'].includes(this.phase)) return;
     this.time += dt; this.roundTime += dt; this.clock -= dt;
     this.world.refresh();
-    if (this.player && input) this.player.input = input;
+    const mine = this.phase === 'prep' ? this.drones.find((d) => d.f === this.player) : null; // attackers spend the setup behind a drone
+    if (this.player && input) this.player.input = mine ? { ...IDLE, yaw: this.player.yaw } : input;
+    if (this.phase === 'prep') for (const d of this.drones) d.step(dt, d === mine ? input ?? IDLE : null);
     if (this.phase !== 'end') for (const f of this.fighters) if (f.bot && f.alive) f.input = f.brain.step(dt);
     for (const f of this.fighters) if (f.alive) this.move(f, dt);
     this.spread(dt);
     for (const f of this.fighters) if (f.alive) this.act(f, dt);
     this.gadgets(dt);
-    this.noises = this.noises.filter((n) => this.time - n.at < 1.5); this.pings = this.pings.filter((p) => this.time - p.at < 3.5);
+    this.noises = this.noises.filter((n) => this.time - n.at < 1.5); this.pings = this.pings.filter((p) => this.time - p.at < p.stays);
     if (this.phase === 'prep' && this.clock <= 0) { this.phase = 'action'; this.clock = RULES.action; this.emit('go', {}); }
     if (this.phase === 'action') this.judge(dt);
     if (this.phase === 'end' && this.clock <= 0) this.phase = Math.max(...this.score) >= RULES.wins ? 'over' : 'done';
   }
-  /** Runs the rest of the preparation at once, for whoever is ready. */
+  /** Runs the rest of the setup at once. Only for tests: in the game nobody can skip it. */
   skipPrep() { let n = 0; while (this.phase === 'prep' && n++ < 3000) this.step(1 / 30, { ...IDLE, yaw: this.player?.yaw ?? 0, pitch: this.player?.pitch ?? 0 }); }
 
   // ---------- Bodies ----------
@@ -147,7 +153,7 @@ export class Match {
   }
   shoot(f, g, s) {
     g.ammo--; f.wait = s.delay; this.noise(f, 30);
-    const e = f.eye, move = Math.hypot(f.vx, f.vz) / PACE.run, cone = s.pellets > 1 ? s.spread * (1 - 0.35 * f.ads) : (s.spread * (1 - 0.93 * f.ads) + move * 0.03 * (1 - 0.6 * f.ads)) * (1 - 0.25 * f.low) + f.bloom * 0.012 * (1 - 0.75 * f.ads);
+    const e = f.sight, move = Math.hypot(f.vx, f.vz) / PACE.run, cone = s.pellets > 1 ? s.spread * (1 - 0.35 * f.ads) : (s.spread * (1 - 0.93 * f.ads) + move * 0.03 * (1 - 0.6 * f.ads)) * (1 - 0.25 * f.low) + f.bloom * 0.012 * (1 - 0.75 * f.ads);
     f.bloom = Math.min(1, f.bloom + 0.2);
     const ends = [];
     for (let n = 0; n < s.pellets; n++) {
@@ -169,6 +175,7 @@ export class Match {
       const at = { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t };
       if (!hit) return at;
       const gnome = this.placed.find((p) => p.kind === 'gnome' && p.team !== f.team && this.near(p, o, d, t)); if (gnome) { this.breakGnome(gnome); return at; }
+      const drone = this.phase === 'prep' && this.drones.find((p) => p.alive && p.team !== f.team && this.near(p, o, d, t, 0.08 + (p.y ?? 0), 0.16)); if (drone) { drone.hit(f); return at; }
       if (hit.kind === 'glass') { this.shatter(hit.pane, f); }
       else {
         const soft = hit.kind === 'wall' && hit.wall.soft && hit.cell === 1;
@@ -182,7 +189,7 @@ export class Match {
     }
     return o;
   }
-  near(p, o, d, max) { const t = (p.x - o.x) * d.x + (0.22 - o.y) * d.y + (p.z - o.z) * d.z; return t > 0 && t < max && Math.hypot(o.x + d.x * t - p.x, o.y + d.y * t - 0.22, o.z + d.z * t - p.z) < 0.2; }
+  near(p, o, d, max, y = 0.22, r = 0.2) { const t = (p.x - o.x) * d.x + (y - o.y) * d.y + (p.z - o.z) * d.z; return t > 0 && t < max && Math.hypot(o.x + d.x * t - p.x, o.y + d.y * t - y, o.z + d.z * t - p.z) < r; }
   /** The first enemy a bullet meets. Friends are let through. */
   rayFighters(o, d, max, by) {
     let best = null;
@@ -212,7 +219,7 @@ export class Match {
   /** Kicks a door, breaks a wall or hits somebody. */
   strike(f) {
     f.melee = 0.75; f.reload = 0;
-    const e = f.eye, d = f.look(), w = this.world, hit = w.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.35, true);
+    const e = f.sight, d = f.look(), w = this.world, hit = w.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.35, true);
     this.emit('swing', { f }); this.noise(f, 6);
     const foe = this.fighters.find((o) => o.alive && o.team !== f.team && Math.hypot(o.x - f.x, o.z - f.z) < 1.35 && ((o.x - f.x) * d.x + (o.z - f.z) * d.z) / Math.hypot(o.x - f.x, o.z - f.z) > 0.7 && w.clear(e, o.chest));
     if (foe) { this.emit('flesh', { at: foe.chest, dir: d, f: foe }); this.hurt(foe, 100, f, { how: 'Bare hands' }); return; }
@@ -235,7 +242,7 @@ export class Match {
   /** What the use button would do here. */
   offer(f) {
     if (!f.alive || f.vault) return null;
-    const s = this.site, d = f.look(), e = f.eye;
+    const s = this.site, d = f.look(), e = f.sight;
     if (f.team === 'attack' && this.phase === 'action' && Math.hypot(f.x - s.stand[0], f.z - s.stand[1]) < 0.95) return { kind: 'dial', time: RULES.dial, text: 'Turn down the thermostat' };
     if (f.team === 'defend' && f.plates > 0) {
       const hit = this.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.7);
@@ -258,7 +265,7 @@ export class Match {
     }
   }
   chargeSpot(f) {
-    const e = f.eye, d = f.look(), hit = this.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.7);
+    const e = f.sight, d = f.look(), hit = this.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.7);
     if (hit?.kind !== 'wall' || !hit.wall.soft || (!hit.nx && !hit.nz)) return null;
     const x = e.x + d.x * hit.t, z = e.z + d.z * hit.t;
     return { wall: hit.wall, along: (hit.wall.axis === 'x' ? x : z) - hit.wall.from, x, y: 1.25, z, nx: hit.nx, nz: hit.nz };
@@ -267,17 +274,17 @@ export class Match {
   // ---------- Gadgets ----------
   useGadget(f) {
     if (f.gadgets <= 0 || (this.phase === 'prep' && f.team === 'attack')) { if (f.gadgets <= 0) this.emit('empty', { f }); return; }
-    const d = f.look(), e = f.eye;
+    const d = f.look(), e = f.sight;
     if (f.gadget === 'charge') { const spot = this.chargeSpot(f); if (!spot) return this.emit('nope', { f, text: 'Needs a wall it can break' }); f.busy = { kind: 'charge', t: 0, time: 0.9, spot }; this.emit('busy', { f, kind: 'charge' }); return; }
     if (f.gadget === 'horn') this.thrown.push({ kind: 'horn', x: e.x + d.x * 0.3, y: e.y, z: e.z + d.z * 0.3, vx: d.x * 10 + f.vx, vy: d.y * 10 + 2.6, vz: d.z * 10 + f.vz, t: 1.5, by: f, team: f.team });
     if (f.gadget === 'glass') { f.busy = { kind: 'glass', t: 0, time: 1.3 }; this.emit('busy', { f, kind: 'glass' }); return; }
-    if (f.gadget === 'tin') { if (this.team(f.team, true).every((o) => o.hp >= RULES.health || Math.hypot(o.x - f.x, o.z - f.z) > 3)) return this.emit('nope', { f, text: 'Nobody here is hungry' }); f.busy = { kind: 'tin', t: 0, time: 2.2 }; this.emit('busy', { f, kind: 'tin' }); return; }
+    if (f.gadget === 'tin') { if (this.team(f.team, true).every((o) => o.hp >= RULES.health || Math.hypot(o.x - f.x, o.z - f.z) > 3)) return this.emit('nope', { f, text: 'Nobody here is hurt' }); f.busy = { kind: 'tin', t: 0, time: 2.2 }; this.emit('busy', { f, kind: 'tin' }); return; }
     if (f.gadget === 'bricks' || f.gadget === 'gnome') { const p = { x: f.x + d.x * 0.7, z: f.z + d.z * 0.7 }; if (!this.world.fits(p.x, p.z, 0, 0.5, 0.15)) Object.assign(p, { x: f.x, z: f.z }); this.placed.push({ kind: f.gadget, ...p, yaw: f.yaw, team: f.team, by: f, id: this.time + f.id }); }
     f.gadgets--; f.wait = 0.45; this.emit('gadget', { f, kind: f.gadget });
   }
   breakGnome(p) { this.placed.splice(this.placed.indexOf(p), 1); this.emit('gnomeDown', { p }); }
   /** A mark on the spot where somebody was seen or heard. It stays put; they may not. */
-  ping(team, f) { this.pings = this.pings.filter((p) => p.f !== f || p.team !== team); this.pings.push({ team, f, x: f.x, y: f.eye.y, z: f.z, at: this.time }); }
+  ping(team, f, stays = 3.5) { this.pings = this.pings.filter((p) => p.f !== f || p.team !== team); this.pings.push({ team, f, x: f.x, y: f.eye.y, z: f.z, at: this.time, stays }); }
   /** The team now knows where somebody is. */
   tell(team, f) { this.known[team].set(f, { x: f.x, z: f.z, at: this.time }); }
   gadgets(dt) {

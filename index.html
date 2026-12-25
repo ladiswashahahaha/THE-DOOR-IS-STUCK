@@ -48,12 +48,13 @@
     <div class="pick" id="maps" data-set="map" role="group" aria-label="Building"></div>
     <div class="choices">
       <div class="row wide"><span>Outside</span><div class="pick" id="skies" data-set="sky"></div></div>
+      <div class="row"><span>Mode</span><div class="pick" data-set="mode"><button data-v="alarm">Smoke alarm</button><button data-v="hostage">Hostage</button><button data-v="secure">Hold the room</button></div></div>
       <div class="row"><span>Start as</span><div class="pick" data-set="side"><button data-v="attack">Attackers</button><button data-v="defend">Defenders</button></div></div>
       <div class="row"><span>Bots</span><div class="pick" data-set="skill"><button data-v="easy">Relaxed</button><button data-v="normal">Serious</button><button data-v="hard">Deadly serious</button><button data-v="yeezy">Yeezy</button></div></div>
       <div class="row"><span>Your team, with you</span><div class="pick" data-set="ours"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
       <div class="row"><span>The other team</span><div class="pick" data-set="theirs"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button><button data-v="5">5</button></div></div>
     </div>
-    <p class="small"><span id="skillabout" aria-live="polite"></span> First to 3 rounds. The teams swap jobs every round.</p>
+    <p class="small"><span id="modeabout" aria-live="polite"></span> <span id="skillabout" aria-live="polite"></span> First to 3 rounds. The teams swap jobs every round.</p>
     <div class="foot"><nav class="flat"><button data-go="start" class="big">Start</button><button data-go="title">Back</button></nav><p id="versus" role="img"></p></div>
   </section>
   <section id="friends" hidden>
@@ -115,6 +116,7 @@
   <section id="help" hidden>
     <h2>How to play</h2>
     <p><b>Attackers</b> get to A or B, hold F there to leave a smoke alarm with a dying battery, and guard it for 45 seconds. Or they take out every defender. <b>Defenders</b> keep them out until the time runs out. Once it chirps, hold F next to it to take the battery out.</p>
+    <p>Two other modes: in <b>Hostage</b>, attackers find the hostage, hold F to cut them loose and lead them outside to where the attackers started. If the hostage dies, whoever did it loses the round. In <b>Hold the room</b>, attackers clear one room and stay in it for 12 seconds; a single defender inside stops the clock.</p>
     <p>Before every round there are 30 seconds of setup. Attackers scout the building with a drone: it fits through the steel slots low in the walls. Put it on a defender and click, and your team sees where they were. Defenders bolt steel to walls, board up open doorways and windows, and shoot drones.</p>
     <p>A bullet to the head kills at once. Anything else that takes the last of your health puts you on the floor, where you bleed out in 25 seconds. Any more damage finishes you, but a teammate can drag you to a safe spot and patch you up. Do the same for them: next to somebody who is down, hold F to patch them up, or press V to drag them and V again to let go. Once you are dead you see how it happened, from the camera of whoever got you.</p>
     <p><b>With friends:</b> one of you makes a room and sends the others the link or the five-letter code. Every team can have one to five people, and bots take the free places. The match runs on the computer of whoever made the room: when they close the game, the room is gone. Whoever comes in during a round plays from the next one.</p>

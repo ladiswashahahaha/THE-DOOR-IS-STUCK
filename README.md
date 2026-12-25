@@ -32,4 +32,4 @@ No build step: it is plain files, and `npm start` serves them at http://localhos
 
 `index.html?test` exposes the running match as `window.game`.
 
-three.js (MIT) is in `vendor/`. Barlow Condensed (OFL) is in `assets/`. The people and their recorded movements come from the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (MIT, see `assets/men/LICENSE.txt`), changed for this game. All other models, textures and sounds were made for it.
+three.js (MIT) is in `vendor/`. Barlow Condensed (OFL) is in `assets/`. The people and their recorded movements come from the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (MIT, see `assets/men/LICENSE.txt`), changed for this game. Brick, wood, plaster, concrete, tiles, roof, carpet and grass are scans from [Poly Haven](https://polyhaven.com) (CC0), recoloured by `tools/scans.py`. All other models, textures and sounds were made for it.

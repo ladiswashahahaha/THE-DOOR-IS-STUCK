@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { View } from './view.js';
 import { Match, IDLE } from './match.js';
-import { RULES } from './ops.js';
+import { RULES, SKILLS } from './ops.js';
 import { KitScreen } from './kitscreen.js';
 import { floorPlan } from './plan.js';
 import { MAP, MAPS, roomAt } from './map.js';
@@ -29,7 +29,7 @@ function show(id) {
   marked(); if (thumbs && id !== 'play') buttons()[0]?.focus();
 }
 const buttons = () => [...document.querySelectorAll(`#${screen} button, #${screen} input`)].filter((b) => b.offsetParent);
-function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
+function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('skillabout').textContent = (SKILLS[opts.skill] ?? SKILLS.normal).about; }
 const GO = {
   kit: () => { back = screen; show('kit'); kits.open(screenSide(), back === 'pick'); if (thumbs) $('kitlist').firstChild.focus(); },
   play: () => show('setup'), title: () => { leave(); match = null; playing = false; flying = null; whirr(null); if (whole()) document.exitFullscreen().catch(() => {}); free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => { if (back === 'pick') cards(); show(back); },

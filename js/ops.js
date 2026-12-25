@@ -78,9 +78,15 @@ export const NAMES = ['Gary', 'Denise', 'Colin', 'Maureen', 'Keith', 'Barb', 'Ni
 export const RULES = { size: 5, wins: 3, prep: 30, action: 180, calm: 8, end: 5.5, plant: 4, defuse: 6, fuse: 45, plates: 2, seal: 2.6, board: 1.7, rope: 1.1, unboard: 1.1, health: 100 };
 export const PACE = { run: 4.5, walk: 2.85, creep: 1.45, crawl: 0.8, quiet: 1.7, aim: 1.75 };
 
-// react: seconds before they shoot at someone they just saw. miss: how far off they aim, in radians. turn: radians per second.
+// How good the bots are. react: seconds before they shoot at someone they just saw. miss: how far off they aim, in radians.
+// settle: how quickly that gets better while they keep looking at you. turn: radians per second. head: how often they go for the
+// head; otherwise they aim at the body, low metres under the chest. rest: how long they wait between bursts. keep: seconds before
+// they lose track of someone who is out of sight. hears: how far they hear, as a share of how far a sound goes. walls: how often
+// they shoot on at someone who just went behind one. knows: they always know where the player is, in the dark too (smoke and
+// flashbangs still work). mates: how good the player's own bots are.
 export const SKILLS = {
-  easy: { name: 'Relaxed', react: 0.85, miss: 0.075, turn: 3.4, head: 0.06, walls: 0 },
-  normal: { name: 'Serious', react: 0.48, miss: 0.044, turn: 5.5, head: 0.16, walls: 0.25 },
-  hard: { name: 'Deadly serious', react: 0.25, miss: 0.024, turn: 9, head: 0.32, walls: 0.6 },
+  easy: { name: 'Relaxed', about: 'Slow to react, they miss a lot, and they lose track of you.', react: 1.25, miss: 0.13, settle: 0.25, turn: 2.8, head: 0, low: 0.22, rest: 2.4, keep: 0.5, hears: 0.65, walls: 0, mates: 'easy' },
+  normal: { name: 'Serious', about: 'A fair fight. They mostly aim at the body.', react: 0.65, miss: 0.075, settle: 0.5, turn: 4.8, head: 0.06, low: 0.16, rest: 1.5, keep: 0.9, hears: 0.85, walls: 0.15, mates: 'normal' },
+  hard: { name: 'Deadly serious', about: 'Fast, accurate, and they often go for the head.', react: 0.25, miss: 0.024, settle: 0.9, turn: 9, head: 0.64, low: 0, rest: 1, keep: 1.2, hears: 1, walls: 0.6, mates: 'hard' },
+  yeezy: { name: 'Yeezy', about: 'They know where you are, and they lock onto your head. Smoke and flashbangs still work.', react: 0.1, miss: 0.006, settle: 0.9, turn: 16, head: 1, low: 0, rest: 0.6, keep: 1.2, hears: 1, walls: 0.8, knows: true, mates: 'yeezy' },
 };

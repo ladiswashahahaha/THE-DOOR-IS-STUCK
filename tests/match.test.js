@@ -95,6 +95,13 @@ test('a slot lets a drone through and nobody else, and a shut door stops them bo
   assert.ok(d); for (const o of w.openings.filter((q) => q.type === 'slot')) { assert.equal(across(o, 0.16), true, `drone through ${o.id}`); assert.equal(across(o, 0.56), false, `lying down through ${o.id}`); }
   const door = w.openings.find((o) => o.door); assert.equal(across(door, 0.16), false, 'drone, door'); assert.equal(across(door, 1.76), false, 'person, door');
 });
+test('a kick on a door: a step back, the boot lands on the door, and it only gives way then', () => {
+  const m = begin(); still(m); m.skipPrep(); clearOut(m); const p = m.player, door = m.world.doors.find((d) => d.kicks === 2 && d.opening.axis === 'x' && !d.opening.ext), o = door.opening;
+  const go = () => { place(p, o.x, o.at + 0.75, 0, o.y); const seen = []; let back = 0, landed = 0; for (let t = 0; t < 1.7; t += 1 / 60) { m.step(1 / 60, { ...IDLE, yaw: 0, melee: t < 0.05 }); back = Math.max(back, p.z - o.at); for (const e of m.events.splice(0)) { seen.push(e.type); if (e.type === 'boot') { landed = t; assert.equal(e.wall, door); assert.ok(Math.abs(e.at.z - o.at) < 0.2, 'on the door itself'); } } } return { seen, back, landed }; };
+  const order = (seen, ...types) => { const n = types.map((t) => seen.indexOf(t)); assert.ok(n.every((x, i) => x >= 0 && (!i || x > n[i - 1])), `${types} in ${seen}`); };
+  run(m, 0.2); const one = go(); order(one.seen, 'windup', 'swing', 'boot', 'stuck'); assert.ok(one.landed > 0.4 && one.landed < 0.7, `lands after the run-up: ${one.landed}`); assert.ok(one.back > 0.95, `steps back first: ${one.back}`); assert.equal(door.open, false); assert.equal(p.kick, null);
+  order(go().seen, 'windup', 'swing', 'boot', 'door', 'slam'); assert.equal(door.open, true);
+});
 test('lying down is low and slow, fits through a kicked hole, and you only get up where there is room', () => {
   const m = begin(); still(m); m.skipPrep(); clearOut(m); const p = m.player, { wall: w, along, near, away, yaw } = thinWall(m.world), x = w.axis === 'x', past = () => (x ? p.z : p.x) - w.at, go = (s, i) => run(m, s, { yaw, ...i });
   place(p, (near.x + away.x) / 2, (near.z + away.z) / 2, yaw); const from = past(); go(1, { prone: true }); assert.equal(p.flat, 1); assert.ok(p.eye.y < 0.45); m.world.smash(w, along, 0.3, 0.36);

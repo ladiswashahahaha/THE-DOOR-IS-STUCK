@@ -332,7 +332,7 @@ export class Brain {
   }
   unstick(dt, k) {
     const { f, m } = this;
-    if (!this.moving || f.busy || this.act || !(k.x || k.z)) { this.stuck = 0; this.at = { x: f.x, z: f.z }; if (this.act) { this.actTime = (this.actTime ?? 0) + dt; if (this.actTime > 5) { this.act = false; this.way = null; this.actTime = 0; } } return; }
+    if (!this.moving || f.busy || this.act || !(k.x || k.z)) { this.stuck = 0; this.at = { x: f.x, z: f.z }; if (this.act) { this.actTime = (this.actTime ?? 0) + dt; if (this.actTime > 8) { this.act = false; this.way = null; this.actTime = 0; } } return; }
     this.actTime = 0;
     if (Math.hypot(f.x - this.at.x, f.z - this.at.z) > 0.35) { this.stuck = 0; this.at = { x: f.x, z: f.z }; return; }
     this.stuck += dt;

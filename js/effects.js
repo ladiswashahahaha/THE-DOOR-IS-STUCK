@@ -125,6 +125,7 @@ export class Effects {
     for (const p of this.puffs) { p.t += dt; p.m.position.x += p.v.x * dt; p.m.position.y += p.v.y * dt; p.m.position.z += p.v.z * dt; p.v.x *= 1 - 1.6 * dt; p.v.z *= 1 - 1.6 * dt; p.m.scale.addScalar(p.grow * dt * Math.max(0.15, 1 - p.t / p.life)); p.m.material.opacity = p.alpha * Math.max(0, 1 - p.t / p.life); if (p.t >= p.life) { this.group.remove(p.m); p.m.material.dispose(); } }
     this.puffs = this.puffs.filter((p) => p.t < p.life);
     this.drift(dt);
+    this.falling(dt);
     for (const l of this.lines) if ((l.t -= dt) <= 0) this.group.remove(l.m); this.lines = this.lines.filter((l) => l.t > 0);
     const c = this.view.camera.position; void c; this.dust.position.set(Math.sin(this.view.look.time * 0.07) * 0.3, Math.sin(this.view.look.time * 0.11) * 0.1, Math.cos(this.view.look.time * 0.05) * 0.3);
     // charges, grenades, the smoke alarm, and whatever is lying on the floor
@@ -132,6 +133,18 @@ export class Effects {
     for (const t of now) { let o = this.things.get(t); if (!o) { o = t.site ? alarm(this.mats) : this.house.model(t.wall ? 'charge' : t.kind === 'camera' ? 'gnomecam' : t.kind); this.group.add(o); this.things.set(t, o); if (t.wall) { o.position.set(t.x + t.nx * 0.01, t.y, t.z + t.nz * 0.01); o.rotation.y = Math.atan2(t.nx, t.nz); } else if (!match.thrown.includes(t)) { o.position.set(t.x, (t.y ?? 0) + 0.012, t.z); o.rotation.y = t.yaw + Math.PI; } } if (match.thrown.includes(t)) { o.position.set(t.x, t.y, t.z); o.rotation.x += t.vz * dt * 3; o.rotation.z -= t.vx * dt * 3; } }
     if (match.device) { const o = this.things.get(match.device), on = match.device.next > 0 && match.device.next > 0.28 + 2.3 * Math.max(0, match.clock / 45) - 0.12; o.userData.led.visible = on && !match.device.off; }
     for (const [t, o] of this.things) if (!now.has(t)) { this.group.remove(o); this.things.delete(t); }
+  }
+  /** An empty magazine falls out of a gun and stays where it lands. */
+  drops(e, hands, seen, landed) {
+    const mine = e.f === seen, gun = mine ? hands.guns?.[e.f.gun]?.m : this.view.people.list.get(e.f)?.guns[e.f.gun]; if (!gun) return; const o = this.house.model('mag_' + e.id), q = new THREE.Quaternion(), box = new THREE.Box3().setFromObject(o), mid = box.getCenter(new THREE.Vector3()), g = new THREE.Group(); o.position.sub(mid); g.add(o); gun.updateWorldMatrix(true, false); g.position.copy(mid).applyMatrix4(gun.matrixWorld); g.quaternion.copy(gun.getWorldQuaternion(q)); this.group.add(g);
+    const flat = (box.max.x - box.min.x) / 2 + 0.002; (this.dropped ??= []).push({ g, v: new THREE.Vector3(e.f.vx + (Math.random() - 0.5) * 0.3, -0.5, e.f.vz + (Math.random() - 0.5) * 0.3), spin: new THREE.Vector3((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 7), floor: (this.view.match.world.floorAt(e.f.x, e.f.z, e.f.y) ?? e.f.y) + flat, t: 0, landed }); if (this.dropped.length > 24) this.group.remove(this.dropped.shift().g);
+  }
+  falling(dt) {
+    for (const d of this.dropped ?? []) {
+      if (d.t > 1.5) continue; d.v.y -= 9.8 * dt; d.g.position.addScaledVector(d.v, dt); const s = d.spin.length() * dt; if (s > 1e-4) d.g.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(d.spin.clone().normalize(), s));
+      if (d.g.position.y < d.floor + 0.05 && d.v.y < 0) { if (d.landed) { d.landed({ x: d.g.position.x, y: d.floor, z: d.g.position.z }); d.landed = null; } d.v.y *= -0.22; d.v.x *= 0.6; d.v.z *= 0.6; d.spin.multiplyScalar(0.4); d.down = true; }
+      if (d.down) { d.t += dt; const side = new THREE.Vector3(1, 0, 0).applyQuaternion(d.g.quaternion), up = new THREE.Vector3(0, side.y < 0 ? -1 : 1, 0), k = 1 - Math.exp(-14 * dt); d.g.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(side, up).multiply(d.g.quaternion), k); d.g.position.y = Math.max(d.floor, d.g.position.y); if (d.t > 0.4) { d.g.position.y += (d.floor - d.g.position.y) * k; d.v.multiplyScalar(1 - k); d.v.y = 0; } }
+    }
   }
   dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.isInstancedMesh) { o.dispose(); } }); }
 }

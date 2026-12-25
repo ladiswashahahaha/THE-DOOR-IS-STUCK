@@ -4,7 +4,7 @@ export default {
   id: 'hotel', name: 'The Adequate Hotel', about: 'Three floors, a gallery over the lobby and two fire escapes.', outer: 'brick', below: 0,
   x0: 0, x1: 32, z0: 0, z1: 16, yard: { x0: -13, x1: 44, z0: -11, z1: 27 }, sides: { n: 'Delivery Yard', s: 'Front Steps', e: 'Car Park', w: 'Bin Alley' },
   sites: [{ id: 'A', rooms: ['suite'] }, { id: 'B', rooms: ['restaurant'] }],
-  spawns: [{ name: 'Front Steps', x: 12, z: 24.5, yaw: 0 }, { name: 'Delivery Yard', x: 15, z: -8.5, yaw: Math.PI }, { name: 'Bin Alley', x: -9.5, z: 12, yaw: -Math.PI / 2 }, { name: 'Car Park', x: 41, z: 13, yaw: Math.PI / 2 }],
+  spawns: [{ name: 'Front Steps', x: 12, z: 24.5, yaw: 0, cover: [['truck', 0, 2.2]] }, { name: 'Delivery Yard', x: 15, z: -8.5, yaw: Math.PI, cover: [['container', 0, 2.2]] }, { name: 'Bin Alley', x: -9.5, z: 12, yaw: -Math.PI / 2, cover: [['container', 0, 2.2], ['gardenwall', -4.87, 1.3], ['gardenwall', 4.87, 1.3]] }, { name: 'Car Park', x: 41, z: 13, yaw: Math.PI / 2, cover: [['truck', 0, 2.2]] }],
   levels: [
     {
       rooms: [

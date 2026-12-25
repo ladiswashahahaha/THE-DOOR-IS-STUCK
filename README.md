@@ -11,6 +11,7 @@ A first-person tactical shooter for the browser. Five attackers want to leave a 
 - Every round starts with 30 seconds of setup that nobody can skip. Attackers drive a drone in through steel slots low in the walls, which only a drone fits through, and click to mark defenders. Defenders get ready and shoot drones.
 - You see everything through a camera on your chest. There is no crosshair: the gun has weight, lags behind your hands and shoots where the barrel points (`Arms` in `js/bodycam.js`).
 - Z lies down, X walks quietly, holding F at an open doorway or window as a defender boards it up. Boards take three kicks, or bullets.
+- You pick where you start: one of four places outside, or site A, site B or the middle. Attackers start behind something tall (`cover` in `js/maps/`); a test checks that no window or door has a line of sight to them.
 - The power is mostly out: about one lamp in seven still works. Every gun has a flashlight (**T**). It lights up the room and gives you away; bots see worse in the dark, notice beams, and switch theirs on and off (`shine`, `seenFrom` in `js/match.js`, `js/torches.js`).
 - Shut doors are stuck: kick them (**V**) until they give. Thin walls can be shot through, kicked in and blown open. Defenders can bolt steel over two of them; only a breaching charge gets through that.
 - Loadouts: three for each side, made of a main gun with a sight, muzzle and grip, a sidearm, one of six abilities, and twelve points spread over six stats. Ten ready-made ones to start from; bots use those.
@@ -26,7 +27,7 @@ No build step: it is plain files, and `npm start` serves them at http://localhos
 | `js/map.js`, `js/world.js`, `js/brief.js` | The building in use; walls as 10 cm squares that break, floors, doors and routes over all storeys; where the bots stand, breach and go in. No graphics. |
 | `js/ops.js`, `js/loadout.js`, `js/match.js`, `js/bots.js`, `js/drone.js` | Guns, parts, abilities, stats and every number to tune; what a loadout does; the rules; what bots do. No graphics. |
 | `js/view.js` and `house`, `shell`, `people`, `body`, `moves`, `hands`, `arms`, `torches`, `drones`, `bodycam`, `effects`, `light`, `materials`, `post` | Everything you see. |
-| `js/kitscreen.js`, `js/gear.js` | The loadout screen; putting guns together from their parts and taking their pictures. |
+| `js/kitscreen.js`, `js/plan.js`, `js/gear.js` | The loadout screen; the small plan where you pick your start; putting guns together from their parts and taking their pictures. |
 | `js/hud.js`, `js/main.js`, `js/pad.js`, `js/assist.js`, `js/sound.js` | On-screen info, menus and controls, controller, sound (real recordings, muffled by walls and led round through doorways). `js/takes.js` is the list of recordings, written by `tools/sounds.py`. |
 | `tools/` | The Blender and Python scripts that made the models and textures. `gear.py` makes `assets/gear.glb` (guns, parts and gear), `people.py` makes `assets/people.glb` (packed with `pack2.mjs`). `soldiers.py` makes the people. `furniture.py` makes `assets/furniture.glb` (furniture, hedges, trees and plants) from downloaded scans. Not needed to play. |
 

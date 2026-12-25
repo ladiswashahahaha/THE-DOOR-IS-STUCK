@@ -34,6 +34,7 @@ export const SIZES = {
   // made of boxes, in js/shell.js
   rack: [2.6, 2.3, 0.9], reception: [2.8, 1.12, 0.7], pillar: [0.5, 2.7, 0.5], screen: [1.8, 1.5, 0.08], pool: [2.6, 0.86, 1.45], crate: [1.1, 1.1, 1.1], locker: [1.2, 1.9, 0.5], vending: [0.95, 1.9, 0.8], boiler: [0.95, 1.95, 0.95],
   worktop: [2.4, 0.92, 0.8], piano: [1.5, 1.25, 0.65], stack: [2.2, 2.2, 0.62], plinth: [1.2, 0.5, 1.2], biggnome: [0.96, 2.0, 0.96], pallet: [1.2, 1.25, 1.0],
+  gardenwall: [3.6, 2.6, 0.34], container: [6.1, 2.6, 2.44], truck: [6.8, 3.0, 2.4],
 };
 
 /** What is left of a rectangle after cutting others out of it. */
@@ -102,6 +103,8 @@ export function build(plan) {
     } else set(p[2], r.x0 + p[0], r.z0 + p[1], p[3] ?? 0, r.y, r.level, p[4]); // or anywhere: [east, south, kind, turn]
   }
   for (const [x, z, kind, turn, more] of plan.garden ?? []) set(kind, x, z, turn ?? 0, 0, below, more);
+  // Something tall between every place where the attackers start and the building, so that nobody is shot before they can move.
+  for (const s of plan.spawns) { const c = Math.cos(s.yaw), q = Math.sin(s.yaw), turn = Math.round(s.yaw / (Math.PI / 2)) & 3; for (const [kind, right, ahead, more = 0] of s.cover ?? []) set(kind, s.x + c * right - q * ahead, s.z - q * right - c * ahead, (turn + more) & 3, 0, below, { cover: s.name }); }
   for (const d of decks) for (const p of d.put ?? []) set(p[2], d.x0 + p[0], d.z0 + p[1], p[3] ?? 0, d.y, d.level, p[4]);
 
   // ---------- Floors and ceilings, as slabs you can stand on or hit ----------

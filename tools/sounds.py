@@ -84,6 +84,12 @@ def mix(*parts):
     return out
 
 
+def slide(a, length=0.72):
+    """Something heavy pulled along: no hit at the start, it swells and dies away."""
+    a = np.pad(a, (0, max(0, int(length * SR) - len(a))))[:int(length * SR)]; flat = squeeze(a, 2.2, most=16)
+    return flat * np.sin(np.linspace(0, np.pi, len(a))) ** 0.7
+
+
 def even(a, want=-13.5):
     """A bang has to have the same weight every time: evens out its first fifth of a second until that is `want` decibels loud."""
     loud = lambda x: 20 * np.log10(np.sqrt(np.mean((x[:SR // 5] / np.abs(x).max() * 0.89) ** 2)) + 1e-9); lo, hi = 1.0, 3.5
@@ -169,6 +175,7 @@ hits = {
     'breath': [take('oga-10/breathing-tired/breathing tired', at=t, dur=d, lo=250, hi=7000, fade=0.45) for t, d in ((0.08, 0.7), (1.24, 0.75), (2.42, 0.7))],
     'heart': [take('oga-11/heartbeat-sounds/heartbeat_slow_0', at=0, dur=0.62, drive=9, hi=600, fade=0.3)], # driven, so that small speakers have something to play
     'kill': [mix(take(HITS + 'hit05', dur=0.2, hi=1400, low=5, gain=-1), take(METAL + 'metal_hit_01', dur=0.16, lo=900, gain=-1), take(SHOP + 'workshop - dull ping', dur=0.4, lo=1500, rate=0.8, gain=-5, delay=0.045, fade=0.8))],
+    'haul': [slide(mix(take(FANT + f'Fantozzi-Sand{f}', at=0, dur=0.42, rate=0.55, lo=90, hi=2200), take(RPG + c, dur=0.5, rate=0.62, lo=80, gain=-2), take(RPG + 'handleSmallLeather2', dur=0.3, gain=-15, lo=300, delay=0.3))) for f, c in (('L1', 'clothBelt'), ('R1', 'clothBelt2'), ('L3', 'cloth1'), ('R3', 'cloth2'))],
     'magazine': [mix(take(SHOP + f'workshop - metal drop{n}', dur=0.55, lo=250, hi=6500, rate=r), take(SHOP + 'workshop - thuds', n=i, dur=0.3, gain=-4, hi=1500)) for i, (n, r) in enumerate(((' 2', 0.85), (' 3', 0.85), ('', 0.9)))],
     'pin': [mix(take(RPG + 'metalClick', dur=0.12, lo=500), take(METAL + k, dur=0.4, lo=1500, gain=-6, delay=0.09)) for k in ('keys_02', 'keys_04')],
     'wrap': [mix(take(HUNDRED + 'paper_04', dur=0.6, lo=300), take(RPG + 'cloth3', dur=0.45, gain=-3, delay=0.1)), mix(take(HUNDRED + 'paper_02', dur=0.5, lo=300), take(RPG + 'cloth1', dur=0.45, gain=-3, delay=0.15))],

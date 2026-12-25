@@ -11,6 +11,7 @@ import { Hands } from './hands.js';
 import { Effects, alarm } from './effects.js';
 import { Lasers, Studio, handTools, lightUp } from './gear.js';
 import { Ropes } from './ropes.js';
+import { Blood } from './blood.js';
 import { Drones } from './drones.js';
 import { Torches } from './torches.js';
 
@@ -62,6 +63,7 @@ export class View {
   resize() { const w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, this.q.max) * this.q.scale; this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.post.size(Math.max(2, Math.floor(w * k)), Math.max(2, Math.floor(h * k)), this.q.post); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   /** A new round: a house nobody has shot at yet. */
   start(match) {
+    this.live(); this.blood?.dispose(); this.blood = new Blood(this.scene, this.mats);
     this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose(); this.lasers?.dispose();
     this.match = match; this.world = match.world; this.house = new House(this.scene, this.mats, this.models, this.world); this.house.sky.material.uniforms.moon.value.copy(MOON);
     { const { x, z, arm } = match.world.map.street; this.street.position.set(x + arm[0], 5.2, z + arm[1]); this.street.target.position.set(x + arm[0] * 1.6, 0, z + arm[1] * 1.6 + 0.4); }
@@ -69,6 +71,16 @@ export class View {
   }
   /** Whose arms and gun are in the picture: yours, or those of whoever you are watching. */
   hold(f) { if (this.hands.f === f) return; this.hands.dispose(); this.hands = new Hands(this.camera, this.models, f, this.people.list.get(f)?.look); }
+  /** Shows a replay instead: the same building, with the people of a moment ago in it. */
+  rewind(match) {
+    this.live(); this.kept = { match: this.match, people: this.people, ropes: this.ropes }; this.people.group.visible = this.ropes.group.visible = false; for (const d of this.lasers.dots.values()) d.visible = false;
+    this.match = match; this.people = new People(this.scene, this.models, match); this.people.settle(); this.ropes = new Ropes(this.scene, match); this.torches.start(match); this.effects.calm(); this.post.fresh = true;
+  }
+  /** Back to what is going on. */
+  live() {
+    const k = this.kept; if (!k) return; this.kept = null; const ghosts = this.match.fighters; this.people.dispose(); this.ropes.dispose(); this.blood.forget(ghosts); for (const f of ghosts) { const d = this.lasers.dots.get(f); if (d) { d.removeFromParent(); this.lasers.dots.delete(f); } }
+    Object.assign(this, k); this.people.group.visible = this.ropes.group.visible = true; this.people.settle(); this.torches.start(this.match); this.effects.calm(); this.post.fresh = true;
+  }
   lights(dt) {
     const c = this.camera.position, d = this.camera.getWorldDirection(new THREE.Vector3());
     const score = (l) => { const x = l.x - c.x, z = l.z - c.z, far = Math.hypot(x, z, (l.y - 0.4 - c.y) * 3); return far - (x * d.x + z * d.z) * 0.35; }; // the lamps on your own floor first
@@ -81,7 +93,7 @@ export class View {
     this.tick++; const turn = this.tick % (this.spots.length + 1); this.spots.forEach((s, k) => { s.light.shadow.autoUpdate = false; s.light.shadow.needsUpdate = s.fresh || (k === turn && s.k > 0); s.fresh = false; }); this.moon.shadow.autoUpdate = false; this.moon.shadow.needsUpdate = turn === this.spots.length || this.tick < 4; this.renderer.shadowMap.needsUpdate = true;
   }
   draw(dt) {
-    this.house.update(); this.house.works(this.match, () => alarm(this.mats)); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lasers.draw(this.match); this.lights(dt); this.torches.draw(dt, this.camera, this.people.hidden, this.people, this.hands); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
+    this.house.update(); this.house.works(this.match, () => alarm(this.mats)); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.blood.draw(this.match, this.people, this.world); this.lasers.draw(this.match); this.lights(dt); this.torches.draw(dt, this.camera, this.people.hidden, this.people, this.hands); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
     this.drones.draw(dt); this.ropes.draw(); this.look.time = (this.look.time ?? 0) + dt; this.look.dt = dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
     for (let k = 0; this.broken && LOWER[this.qid] && k < 3; k++) { this.broken = false; this.refused.add(this.qid); this.setQuality(LOWER[this.qid]); this.renderer.shadowMap.needsUpdate = true; this.post.render(this.scene, this.camera, this.look); } // the same frame again, so nobody sees the holes
     this.broken = false;

@@ -26,6 +26,8 @@ export function work(b, out) {
     case 'defuse': set([-0.1, 0.05, 0.03], [0.05 + Math.cos(b.t * 7) * 0.02, 0.085 + Math.sin(b.t * 7) * 0.015, 0.02]); break;
     case 'wedge': out.item = 'wedge'; set([-0.07, 0.03, 0.1 + (1 - push) * 0.15], [0.05, 0.05 + lift * 0.14, 0.14]); break;
     case 'rope': set([-0.06, 0.02 + Math.sin(b.t * 8) * 0.05, 0.12], [0.07, -0.16 - Math.sin(b.t * 8) * 0.05, 0.16]); break;
+    case 'revive': { const wrap = b.t * 5; set([-0.09 + Math.sin(wrap) * 0.02, 0.03, 0.02], [0.07 + Math.cos(wrap) * 0.07, 0.03 + Math.max(0, Math.sin(wrap)) * 0.09, 0.03]); } break;
+    case 'drag': set([-0.17, 0.02 + Math.sin(b.t * 6) * 0.01, 0.03], [0.17, 0.02 - Math.sin(b.t * 6) * 0.01, 0.03]); break;
     case 'firstaid': set([-0.08, 0.02, 0.05], [0.07 + Math.cos(b.t * 6) * 0.05, -0.04 + Math.sin(b.t * 6) * 0.06, 0.05]); break;
     default: set([-0.06, 0.05, 0.04], [0.1, -0.05, 0.06]);
   }

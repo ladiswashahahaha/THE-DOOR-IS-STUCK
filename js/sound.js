@@ -158,7 +158,10 @@ const RADIO = { go: [['click', 0.5, 0], ['radio', 0.3, 0.03], ['click', 0.4, 0.3
 // The two that really are electronic: a smoke alarm with a dying battery, and a timer.
 const BEEPS = { chirp: [0.3, 24, [[3150, 0.085, 0.8], [6300, 0.085, 0.16], [9450, 0.085, 0.12]]], beep: [0.22, 9, [[2050, 0.055, 0.7], [4100, 0.055, 0.2]]] };
 
-const ready = () => ctx && ctx.state === 'running' && !document.hidden;
+let hushed = false;
+/** While you watch a replay, what goes on for real is not to be heard. */
+export const hush = (on) => { hushed = on; };
+const ready = () => !hushed && ctx && ctx.state === 'running' && !document.hidden;
 function count(seconds) { busy++; setTimeout(() => { busy--; }, Math.min(1, seconds) * 1000); }
 /** Plays a sound by name. at: where, or null for your own. Unknown names are silent. */
 export function play(name, at = null, loud = 1, wait = 0) {

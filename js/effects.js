@@ -109,6 +109,9 @@ export class Effects {
   }
   flash(e) { for (let k = 0; k < 7; k++) this.puff(e.at, { x: rnd(1.8), y: rnd(0.5), z: rnd(1.8) }, 0.25, 2.2, 0.7, new THREE.Color(0.5, 0.5, 0.5), 0.3); this.view.flash.position.set(e.at.x, e.at.y + 0.4, e.at.z); this.view.flash.intensity = 26; }
 
+  /** Smoke puffs and streaks in the air are gone at once: a cut to another moment. */
+  calm() { for (const p of this.puffs) { this.group.remove(p.m); p.m.material.dispose(); } for (const l of this.lines) this.group.remove(l.m); this.puffs = []; this.lines = []; this.view.flash.intensity = 0; }
+
   // ---------- Every frame ----------
   draw(dt) {
     const m = this.tmp, e = new THREE.Vector3(), s = new THREE.Vector3();

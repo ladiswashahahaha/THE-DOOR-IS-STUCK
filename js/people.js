@@ -77,7 +77,8 @@ export class People {
     for (const p of this.list.values()) {
       const { f, root } = p, mine = f === this.hidden, hide = Math.hypot(f.x - camera.position.x, f.z - camera.position.z) > 70 || (mine && (!f.alive || f.flat > 0.02 || (f.low > 0.3 && !f.vault && !f.kick))); root.visible = !hide; this.own(p, mine && f.alive);
       p.guns.forEach((g, k) => { g.visible = k === f.gun && !mine; });
-      if (!f.alive) { if (!p.rag) { if (hide) this.stand(p, dt, false); p.rag = this.collapse(p); } this.fall(p, dt); root.visible = !hide; continue; }
+      if (!f.alive) { if (!p.rag) { if (hide) this.stand(p, dt, false); p.rag = this.collapse(p); } this.fall(p, dt); if (f.bleeding) this.suffer(p, dt); root.visible = !hide; continue; }
+      p.rag = null;
       this.stand(p, dt, hide);
     }
   }
@@ -186,7 +187,16 @@ export class People {
     }
     const gun = p.guns[p.f.gun]; gun.position.copy(R.gun.p); gun.quaternion.copy(R.gun.q);
   }
+  /** Still alive down there: a hand goes to the wound, a knee comes up, the chest goes up and down. */
+  suffer(p, dt) {
+    const R = p.rag, { P } = R, f = p.f; if (R.t > 3) R.t = 3; const t = this.match.time + p.seed, k = Math.min(1, R.t / 1.5) * (1 - 0.8 * (f.bleeding.t / f.bleeding.time)), h = Math.min(dt, 0.05), move = (n, to, w) => { t1.copy(to).sub(P[n].p); const l = t1.length(); if (l > 0.02) P[n].p.addScaledVector(t1, Math.min(w * (w > 30 ? 1 : k) * h, (w > 30 ? 0.07 : 0.012) / l)); };
+    const by = f.bleeding.by; if (by) { R.floor = this.ground(f.x, f.z, f.y); move('che', t2.set(f.x, f.y + 0.3, f.z), 60); for (const s of SIDES) move('sh' + s, t2.set(f.x + (P['sh' + s].p.x - P.che.p.x), f.y + 0.3, f.z + (P['sh' + s].p.z - P.che.p.z)), 40); }
+    move('wrL', t2.copy(P.pel.p).lerp(P.che.p, 0.35).setY(P.pel.p.y + 0.14), 5); const s = Math.sin(t * 0.55) > 0 ? 'L' : 'R', up = Math.max(0, Math.sin(t * 1.1 + 0.4)); if (up > 0.2) move('kn' + s, t2.copy(P['hi' + s].p).lerp(P['an' + s].p, 0.45).setY(R.floor + 0.1 + up * 0.3), 4); move('che', t2.copy(P.che.p).setY(P.che.p.y + Math.max(0, Math.sin(t * 5)) * 0.03), 6);
+    const at = (n, r, head) => ({ x: P[n].p.x, y: P[n].p.y, z: P[n].p.z, r, head }); f.bleeding.body = [at('che', 0.22), at('pel', 0.2), at('knL', 0.12), at('knR', 0.12), at('hea', 0.15, true)];
+  }
+  /** Nobody was drawing them for a while: puts everyone where they are by now, and those who went down on the floor. */
+  settle() { for (const p of this.list.values()) { p.last = null; if (p.f.alive) continue; if (!p.rag) { p.pushed = null; this.stand(p, 0.016, false); p.vx = p.vz = 0; p.rag = this.collapse(p); } for (let k = 0; k < 40 && p.rag.t < 4; k++) this.fall(p, 0.06); } }
   /** The chest of somebody who went down: where the camera on it is, and how it is turned. */
   chest(f) { const p = this.list.get(f), R = p?.rag; if (!R) return null; const b = p.body.bones.Spine2, turn = (this.turned ??= Q()), at = (this.at ??= V()); p.root.updateWorldMatrix(true, true); b.getWorldPosition(at); b.getWorldQuaternion(turn); at.add(t1.set(0, 0.08, 0.19).applyQuaternion(turn)); at.y = Math.max(R.floor + 0.09, at.y); turn.multiply(q2.setFromAxisAngle(UP, Math.PI)); return { at, turn }; }
-  dispose() { this.scene.remove(this.group); }
+  dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
 }

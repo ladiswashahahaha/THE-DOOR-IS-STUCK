@@ -1,6 +1,7 @@
 """Turns Microsoft Rocketbox avatars and motion capture (MIT licence, github.com/microsoft/Microsoft-Rocketbox) into
 assets/men.glb, assets/men/*.webp and js/moves.js.  python3 tools/soldiers.py <rocketbox folder> <work folder>
 then: node tools/pack2.mjs <work>/men.glb assets/men.glb
+The hostage is a file of its own: add the word 'hostage' at the end, and pack <work>/men.glb as assets/hostage.glb
 Every bone's rest turn is 'none', so the game can work with turns in the person's own space: x its left, y up, z forward."""
 import bpy, sys, os, json, struct, math
 import numpy as np
@@ -18,6 +19,7 @@ MEN = [
   ('defend2', 'Military_Male_03', 'sm004', [(70, 244, 114, 298, -52, 0), (388, 244, 436, 300, 50, 0)], (0.80, 0.78, 0.52)),
   ('defend3', 'Military_Male_04', 'sm005', [(70, 258, 114, 316, 0, 62), (390, 262, 436, 316, 0, 62)], (0.95, 0.73, 0.5)),
 ]
+if 'hostage' in sys.argv: AV = SRC + '/Assets/Avatars/Adults/'; MEN = [('hostage', 'Male_Adult_08', 'm014', [], None)]
 KEEP = ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] + [f'{s} {b}' for s in 'LR' for b in ['Clavicle', 'UpperArm', 'Forearm', 'Hand'] + [f'Finger{a}{b}' for a in range(5) for b in ['', '1', '2']] + ['Thigh', 'Calf', 'Foot', 'Toe0']]
 TO = Matrix(((1, 0, 0), (0, 0, 1), (0, -1, 0)))  # Blender to the person's own space
 short = lambda n: n.replace('Bip01 ', '')
@@ -49,6 +51,7 @@ for name, avatar, tag, patches, tint in MEN:
     S = 2048; col = Image.new('RGB', (S, S), (60, 60, 60)); nor = Image.new('RGB', (S, S), (128, 128, 255)); rou = Image.new('L', (S, S), 200)
     T = f'{AV}{avatar}/Textures/{tag}_'
     for k, (x, y, w, h) in slots.items():
+        if k == 'opacity' and name == 'hostage': continue
         f = next((p for p in (T + k + '_color_acu.tga', T + k + '_color.tga') if os.path.exists(p)), None); c = Image.open(f).convert('RGB')
         if k == 'body':
             q = c.width / 500
@@ -56,7 +59,7 @@ for name, avatar, tag, patches, tint in MEN:
                 b = [round(v * q) for v in (x0, y0, x1, y1)]; bit = c.crop((b[0] + round(dx * q), b[1] + round(dy * q), b[2] + round(dx * q), b[3] + round(dy * q))); mask = Image.new('L', bit.size, 0); mask.paste(255, (9, 9, bit.width - 9, bit.height - 9)); c.paste(bit, b[:2], mask.filter(ImageFilter.GaussianBlur(4)))
         if tint and k != 'head':
             a = np.asarray(c).astype(np.float32) / 255; hi, lo = a.max(2), a.min(2); skin = np.clip(((hi - lo) / (hi + 1e-3) - 0.27) * 9, 0, 1) * (a[..., 0] > a[..., 2]); g = a.mean(2, keepdims=True); t = (g * 0.75 + a * 0.25) ** 1.12 * np.array(tint, np.float32); c = Image.fromarray((np.clip(t + (a - t) * skin[..., None], 0, 1) * 255).astype(np.uint8))
-        elif k != 'head': c = c.point([min(255, int(v * 1.12)) for v in range(256)] * 3)
+        elif k != 'head': c = c.point([min(255, int(v * (0.62 if name == 'hostage' else 1.12))) for v in range(256)] * 3)
         col.paste(c.resize((w, h), Image.LANCZOS), (x, y)); nor.paste(Image.open(T + k + '_normal.tga').convert('RGB').resize((w, h), Image.LANCZOS), (x, y))
         s = Image.open(T + k + '_specular.tga').convert('L').resize((w, h), Image.LANCZOS); base = {'head': 178, 'helmet': 205, 'opacity': 40}.get(k, 232); rou.paste(s.point([max(35, int(base - v * (0.55 if k != 'head' else 0.7))) for v in range(256)]), (x, y))
     os.makedirs(HERE + '/assets/men', exist_ok=True)
@@ -69,7 +72,9 @@ for name, avatar, tag, patches, tint in MEN:
         w = sorted(w.items(), key=lambda x: -x[1])[:4]; s = sum(x for _, x in w) or 1; weights.append([(KEEP.index(n), x / s) for n, x in w] or [(0, 1)])
     normals = me.corner_normals; parts = {}
     for t in me.loop_triangles:
-        k = me.materials[t.material_index].name.split('.')[0].replace(tag + '_', ''); x, y, w, h = slots[k]; p = parts.setdefault('visor' if k == 'opacity' else 'man', ({}, []))
+        k = me.materials[t.material_index].name.split('.')[0].replace(tag + '_', '')
+        if k == 'opacity' and name == 'hostage': continue  # loose strands of hair, not a visor
+        x, y, w, h = slots[k]; p = parts.setdefault('visor' if k == 'opacity' else 'man', ({}, []))
         for li in t.loops:
             vi = me.loops[li].vertex_index; u = uv[li].uv; n = (TO @ (N @ normals[li].vector)).normalized(); U = ((x + (u[0] % 1.0 if not 0 <= u[0] <= 1 else u[0]) * w) / S, (y + (1 - (u[1] % 1.0 if not 0 <= u[1] <= 1 else u[1])) * h) / S)
             key = (vi, round(U[0], 5), round(U[1], 5), round(n.x, 2), round(n.y, 2), round(n.z, 2)); p[1].append(p[0].setdefault(key, len(p[0])))
@@ -108,6 +113,8 @@ for name, prims, joints, up in glb:
 while len(B) % 4: B.append(0)
 J['buffers'][0]['byteLength'] = len(B); j = json.dumps(J).encode(); j += b' ' * (-len(j) % 4)
 open(WORK + '/men.glb', 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(j) + len(B)) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(B), b'BIN\0') + B)
+
+if 'hostage' in sys.argv: sys.exit()
 
 # ---------- recorded movement ----------
 JT, TU = rest; r4 = lambda v: [round(x, 4) for x in v]

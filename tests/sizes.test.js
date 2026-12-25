@@ -30,3 +30,6 @@ test('small matches of bots come to an end', () => {
   for (const size of [[1, 1], [1, 4], [2, 3]]) { const m = new Match({ map: 'hotel', player: false, size, seed: dice(size[1]) }); m.prepare(); m.begin(); let t = 0; for (; t < 280 && m.phase !== 'done'; t += 1 / 30) { m.step(1 / 30); m.events.length = 0; } assert.equal(m.phase, 'done'); }
   void IDLE;
 });
+test('every defender can be the one who walks about, also the one with the door wedges', () => {
+  for (let n = 0; n < 40; n++) { const m = new Match({ map: 'house', player: false, size: [1, 5], side: 'attack' }); m.prepare(); m.begin(); for (const f of m.team('defend')) f.brain.site = f.brain.roams ? null : f.brain.site; const w = m.team('defend').find((f) => f.gadget === 'wedge'); Object.assign(w.brain, { site: null, roams: true, post: m.brief.roam[0] }); for (let t = 0; t < 1; t += 1 / 30) m.step(1 / 30); }
+});

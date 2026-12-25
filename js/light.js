@@ -5,21 +5,26 @@ import * as THREE from 'three';
 import { STOREY } from './map.js';
 
 const S = 0.5, AROUND = 2, UP = STOREY / S; // inside walls stand on whole and half metres, so no cell's middle is ever in one
-export const NIGHT = [0.028, 0.045, 0.085];
+export const NIGHT = [0.028, 0.045, 0.085]; // a clear one
 const kept = {}; // buildings worked out before, untouched
 
 export class LightField {
   constructor() {
     const tex = () => new THREE.Data3DTexture(new Uint16Array(4), 1, 1, 1);
-    this.uniforms = { uFieldC: { value: tex() }, uFieldD: { value: tex() }, uFieldMin: { value: new THREE.Vector3() }, uFieldSize: { value: new THREE.Vector3(1, 1, 1) }, uFieldTop: { value: 0 }, uNight: { value: new THREE.Color(...NIGHT) }, uFlash: { value: 0 } };
+    this.uniforms = { uFieldC: { value: tex() }, uFieldD: { value: tex() }, uFieldMin: { value: new THREE.Vector3() }, uFieldSize: { value: new THREE.Vector3(1, 1, 1) }, uFieldTop: { value: 0 }, uNight: { value: new THREE.Color(...NIGHT) }, uFlash: { value: 0 },
+      // the weather, set by sky.js
+      uIndoors: { value: 0.011 }, uMist: { value: 0 }, uFogLift: { value: 1 }, uWet: { value: 0 }, uSnow: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uHouseLow: { value: new THREE.Vector3() }, uHouseHigh: { value: new THREE.Vector3() }, uLamp: { value: new THREE.Color(0, 0, 0) }, uLampAt: { value: new THREE.Vector3() }, uLampWay: { value: new THREE.Vector3(0, -1, 0) }, uOwn: { value: 0 }, uOwnWay: { value: new THREE.Vector3() } };
+    this.sky = { id: 'clear', night: NIGHT, bounce: 0 };
     this.job = null;
   }
+  /** What comes in from outside. night: the light of the whole sky. bounce: how much of the sun comes back off what it shines on, from: where it stands, sun: its colour. */
+  outside(id, look) { this.sky = { id, night: look.night, bounce: look.bounce, from: look.from, sun: look.sun }; }
   /** Makes room for a building. */
   fit(map) {
     if (this.map === map) return; this.map = map;
     const xs = map.rooms.flatMap((r) => [r.x0, r.x1]), zs = map.rooms.flatMap((r) => [r.z0, r.z1]); this.x0 = Math.min(...xs) - AROUND; this.z0 = Math.min(...zs) - AROUND; this.y0 = map.base;
     const NX = this.nx = Math.round((Math.max(...xs) + AROUND - this.x0) / S), NZ = this.nz = Math.round((Math.max(...zs) + AROUND - this.z0) / S), NY = this.ny = map.levels.length * UP, n = this.n = NX * NY * NZ;
-    this.direct = new Float32Array(n * 3); this.dir = new Float32Array(n * 3); this.links = new Uint8Array(n); this.bounce = new Float32Array(n * 3); this.next = new Float32Array(n * 3);
+    this.direct = new Float32Array(n * 3); this.dir = new Float32Array(n * 3); this.links = new Uint8Array(n); this.bounce = new Float32Array(n * 3); this.next = new Float32Array(n * 3); this.sunny = new Float32Array(n * 3);
     for (const k of ['uFieldC', 'uFieldD']) { this.uniforms[k].value.dispose(); const t = new THREE.Data3DTexture(new Uint16Array(n * 4), NX, NY, NZ); Object.assign(t, { format: THREE.RGBAFormat, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1 }); this.uniforms[k].value = t; }
     this.uniforms.uFieldMin.value.set(this.x0, this.y0, this.z0); this.uniforms.uFieldSize.value.set(NX * S, NY * S, NZ * S); this.uniforms.uFieldTop.value = map.top + 0.02;
     // lamps, and smaller lights that never cast a real shadow
@@ -32,7 +37,7 @@ export class LightField {
   at(i) { const { nx, ny } = this, x = i % nx, y = Math.floor(i / nx) % ny, z = Math.floor(i / (nx * ny)); return [this.x0 + (x + 0.5) * S, this.y0 + (y + 0.5) * S, this.z0 + (z + 0.5) * S, x, y, z]; }
   /** Everything at once, while loading. */
   bake(world) {
-    this.world = world; this.fit(world.map); this.job = null; const id = world.map.id, parts = ['direct', 'dir', 'links', 'bounce'];
+    this.world = world; this.fit(world.map); this.job = null; const id = `${world.map.id} ${this.sky.id}`, parts = ['direct', 'dir', 'links', 'bounce', 'sunny'];
     if (kept[id]) { for (const k of parts) this[k].set(kept[id][k]); this.upload(); return; }
     this.bounce.fill(0); const it = this.work(null); while (!it.next().done); kept[id] = Object.fromEntries(parts.map((k) => [k, this[k].slice()]));
   }
@@ -44,7 +49,7 @@ export class LightField {
     const end = performance.now() + ms; while (performance.now() < end) if (this.job.next().done) { this.job = null; return; }
   }
   *work(spots) {
-    const { world: w, direct, dir, links, nx: NX, ny: NY, nz: NZ, map } = this, near = (x, y, z, r) => !spots || spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < r && Math.abs(s[2] + 1.2 - y) < 4);
+    const { world: w, direct, dir, links, nx: NX, ny: NY, nz: NZ, map, sky, sunny } = this, N = sky.night, near = (x, y, z, r) => !spots || spots.some((s) => Math.hypot(s[0] - x, s[1] - z) < r && Math.abs(s[2] + 1.2 - y) < 4);
     // only the part of the building it matters to
     const lim = [0, NX - 1, 0, NY - 1, 0, NZ - 1]; if (spots) { const g = (v, o) => Math.floor((v - o) / S), R = 8.5; lim[0] = Math.max(0, g(Math.min(...spots.map((s) => s[0])) - R, this.x0)); lim[1] = Math.min(NX - 1, g(Math.max(...spots.map((s) => s[0])) + R, this.x0)); lim[2] = Math.max(0, g(Math.min(...spots.map((s) => s[2])) - 3, this.y0)); lim[3] = Math.min(NY - 1, g(Math.max(...spots.map((s) => s[2])) + 5.5, this.y0)); lim[4] = Math.max(0, g(Math.min(...spots.map((s) => s[1])) - R, this.z0)); lim[5] = Math.min(NZ - 1, g(Math.max(...spots.map((s) => s[1])) + R, this.z0)); }
     const cells = []; for (let z = lim[4]; z <= lim[5]; z++) for (let y = lim[2]; y <= lim[3]; y++) for (let x = lim[0]; x <= lim[1]; x++) cells.push((z * NY + y) * NX + x);
@@ -67,7 +72,8 @@ export class LightField {
         if (d > 0.3 && w.ray(x, y, z, ax / d, ay / d, az / d, d - 0.12)) continue;
         r += e * L.glow[0]; g += e * L.glow[1]; b += e * L.glow[2]; dx += (ax / d) * e; dy += (ay / d) * e; dz += (az / d) * e;
       }
-      if (!this.indoors[i]) { r += NIGHT[0]; g += NIGHT[1]; b += NIGHT[2]; dy += NIGHT[2]; }
+      if (!this.indoors[i]) { r += N[0]; g += N[1]; b += N[2]; dy += N[2]; }
+      const s = sky.bounce && !w.ray(x, y, z, sky.from.x, sky.from.y, sky.from.z, 40) ? sky.bounce * 0.062 : 0; for (let q = 0; q < 3; q++) sunny[i * 3 + q] = s && s * sky.sun[q];
       direct.set([r, g, b], i * 3); dir.set([dx, dy, dz], i * 3);
     }
     // bounced light creeps from cell to cell
@@ -77,7 +83,7 @@ export class LightField {
       for (const i of cells) {
         if (++count % 1500 === 0) yield;
         const k = i * 3, l = links[i], lx = i % NX ? links[i - 1] & 1 : 0, ly = i >= NX ? links[i - NX] & 2 : 0, lz = i >= NX * NY ? links[i - NX * NY] & 4 : 0;
-        for (let q = 0; q < 3; q++) { const j = k + q; let v = 0; if (l & 1) v += a[j + sx]; if (l & 2) v += a[j + sy]; if (l & 4) v += a[j + sz]; if (lx) v += a[j - sx]; if (ly) v += a[j - sy]; if (lz) v += a[j - sz]; c[j] = v * 0.1505 + direct[j] * 0.062; }
+        for (let q = 0; q < 3; q++) { const j = k + q; let v = 0; if (l & 1) v += a[j + sx]; if (l & 2) v += a[j + sy]; if (l & 4) v += a[j + sz]; if (lx) v += a[j - sx]; if (ly) v += a[j - sy]; if (lz) v += a[j - sz]; c[j] = v * 0.1505 + direct[j] * 0.062 + sunny[j]; }
       }
       [a, c] = [c, a];
     }

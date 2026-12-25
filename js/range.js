@@ -11,7 +11,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), clock = (t) => `${Math.f
 
 export class Range extends Match {
   /** kit: a loadout. best: the fastest course so far, in seconds. */
-  constructor({ kit, side = 'attack', name = 'You', best = null, seed = Math.random } = {}) { super({ map: 'range', side, name, size: [1, 1], seed }); Object.assign(this, { range: true, kit, best, sites: [], round: 1, course: null, said: null, saidAt: -9 }); }
+  constructor({ kit, side = 'attack', name = 'You', best = null, sky = 'clear', seed = Math.random } = {}) { super({ map: 'range', sky, side, name, size: [1, 1], seed }); Object.assign(this, { range: true, kit, best, sites: [], round: 1, course: null, said: null, saidAt: -9 }); }
   begin() {
     useMap(this.map.id); const at = this.map.first; Object.assign(this, { phase: 'action', clock: 3600, over: null, device: null, noises: [], pings: [], drones: [], known: { attack: new Map(), defend: new Map(), range: new Map() }, roundTime: 0 });
     this.player = Object.assign(new Fighter(0, this.people[0].name, this.side, this.kit, false), { person: this.me, light: false, x: at.x, y: at.y, z: at.z, yaw: at.yaw }); this.fighters = [this.player]; this.again(); this.emit('round', {});

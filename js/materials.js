@@ -21,6 +21,44 @@ const WEAR = `
           diffuseColor.rgb *= 1.0 + ( patches * 0.42 + spots * 0.16 + ( b.b - 0.5 ) * 0.1 ) * uWorn.x; diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.34, 0.3, 0.25 ), dirt );
           roughnessFactor = clamp( roughnessFactor * ( 1.0 + ( patches * 0.55 + spots * 0.5 ) * uWorn.x ) + dirt * 0.25, 0.08, 1.0 );
         }`;
+// Things outdoors get wet, or white. Only materials whose name ends in +out, so that nothing changes indoors.
+const WEATHER = (worn) => `
+        float puddle = 0.0, white = 0.0;
+        if ( uWet + uSnow > 0.0 ) {
+          vec3 gn = inverseTransformDirection( normalize( vNormal ), viewMatrix ); float n = ${worn ? 'texture2D( uClouds, vAt.xz * 0.13 ).r * 0.75 + texture2D( uClouds, vAt.zx * 0.71 ).g * 0.25' : '0.5 + 0.2 * sin( vAt.x * 3.1 + 2.0 * sin( vAt.z * 2.3 ) ) + 0.1 * sin( vAt.z * 9.0 + vAt.y * 7.0 )'};
+          puddle = smoothstep( 0.62 - 0.1 * uWet, 0.7, n ) * step( 0.97, gn.y ) * smoothstep( 0.4, 1.0, uWet ) * step( vAt.y, 0.3 );
+          diffuseColor.rgb *= mix( 1.0, 0.55, uWet ) * ( 1.0 - 0.45 * puddle ); roughnessFactor = mix( roughnessFactor, 0.3 + 0.35 * roughnessFactor, uWet ); roughnessFactor = mix( roughnessFactor, 0.035, puddle );
+          white = uSnow * smoothstep( 0.3, 0.62, gn.y + ( n - 0.5 ) * 0.55 ); diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.74, 0.78, 0.84 ) * ( 0.88 + 0.24 * n ), white ); roughnessFactor = mix( roughnessFactor, 0.82, white );
+        }`;
+const CALM = `
+        if ( puddle + white > 0.0 ) {
+          vec3 up = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ); normal = normalize( mix( normal, nonPerturbedNormal, max( puddle, white * 0.85 ) ) );
+          if ( puddle > 0.0 && uRain > 0.0 ) { // rings where drops land
+            vec2 push = vec2( 0.0 ); for ( int k = 0; k < 2; k ++ ) { vec2 g = vAt.xz * ( 5.0 + 3.0 * float( k ) ) + float( k ) * 3.7, id = floor( g ); float r1 = fract( sin( dot( id, vec2( 12.9, 78.2 ) ) ) * 43758.5 ), t = uTime * 1.7 + r1 * 9.0, age = fract( t ); vec2 at = vec2( 0.5 ) + 0.2 * vec2( sin( floor( t ) * 7.1 + r1 * 40.0 ), cos( floor( t ) * 5.3 + r1 * 20.0 ) ), v = fract( g ) - at; float r = length( v ), w = r - age * 0.45; push += v / max( r, 0.01 ) * sin( w * 60.0 ) * exp( - w * w * 260.0 ) * ( 1.0 - age ); }
+            normal = normalize( normal + puddle * 0.22 * ( viewMatrix * vec4( push.x, 0.0, push.y, 0.0 ) ).xyz );
+          }
+        }`;
+// Rain on a window: drops that sit there, and some that run down.
+const PANE = `
+        if ( uRain > 0.0 ) {
+          vec2 w = vec2( vAt.x + vAt.z, vAt.y ), g = w * 34.0, id = floor( g ); float r1 = fract( sin( dot( id, vec2( 127.1, 311.7 ) ) ) * 43758.5 ), r2 = fract( r1 * 57.3 ); vec2 v = fract( g ) - 0.5 - 0.25 * vec2( r1 - 0.5, r2 - 0.5 ); float drop = smoothstep( 0.05 + 0.3 * r2, 0.02, length( v ) ) * step( 0.45, r1 ); vec2 lens = v * drop;
+          float col = floor( w.x * 11.0 ), c1 = fract( sin( col * 91.7 ) * 4375.5 ), y = fract( w.y * 0.55 + uTime * ( 0.05 + 0.13 * c1 ) + c1 * 7.0 ), x = fract( w.x * 11.0 ) - 0.5 - 0.22 * sin( w.y * 9.0 + c1 * 40.0 ), run = smoothstep( 0.1, 0.02, abs( x ) ) * step( 0.35, c1 ); float head = smoothstep( 0.03, 0.0, y ) * run, tail = run * smoothstep( 0.0, 0.03, y ) * smoothstep( 0.6, 0.05, y ) * 0.45; lens += vec2( x * 2.5, 0.0 ) * ( head + tail );
+          float wetness = clamp( drop + head + tail, 0.0, 1.0 ); diffuseColor.a = mix( diffuseColor.a, 0.34, wetness ); normal = normalize( normal + 2.2 * ( viewMatrix * vec4( lens.x, lens.y, lens.x, 0.0 ) ).xyz );
+        }`;
+// The air. Outdoors it can be thick; what is seen of it starts where the building ends. Lamps and your own flashlight light it up.
+const AIR = `
+        #ifdef USE_FOG
+        {
+          vec3 ray = vAt - cameraPosition; float len = length( ray ); ray /= max( len, 1e-4 ); vec3 inv = 1.0 / ( ray + vec3( 1e-6 ) ), a = ( uHouseLow - cameraPosition ) * inv, b = ( uHouseHigh - cameraPosition ) * inv, lo = min( a, b ), hi = max( a, b ); float t0 = max( 0.0, max( lo.x, max( lo.y, lo.z ) ) ), t1 = min( len, min( hi.x, min( hi.y, hi.z ) ) ), inside = max( 0.0, t1 - t0 ), out1 = len - inside;
+          float x = len * uIndoors, thick = 1.0 - exp( - x * x - out1 * uMist ); vec3 air = fogColor * uFogLift;
+          if ( uMist > 0.0 && out1 > 0.1 ) {
+            float open = out1 / len; vec3 to = uLampAt - cameraPosition; float near = dot( to, ray ), D = sqrt( max( 0.2, dot( to, to ) - near * near ) );
+            air += uLamp * open * min( uMist, 0.1 ) * 0.02 * ( atan( ( len - near ) / D ) + atan( near / D ) ) / D / max( thick, 0.05 );
+            air += vec3( 1.0, 0.97, 0.92 ) * uOwn * open * min( 1.0, uMist * 6.0 ) * smoothstep( 0.8, 0.99, dot( ray, uOwnWay ) ) * 0.16;
+          }
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, air, thick );
+        }
+        #endif`;
 /** Clouds that repeat without a seam: broad patches, spots, fine specks and scratches. */
 function clouds(n = 256) {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, layer = (cells, cx = cells) => { const g = Array.from({ length: cells * cx }, rnd); return (x, y) => { const u = (x / n) * cx, v = (y / n) * cells, i = Math.floor(u), j = Math.floor(v), s = (t) => t * t * (3 - 2 * t), a = s(u - i), b = s(v - j), at = (p, q) => g[((q + cells) % cells) * cx + ((p + cx) % cx)]; return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b; }; };
@@ -44,10 +82,10 @@ export class Materials {
   }
   get(name) {
     if (this.list[name]) return this.list[name];
-    let m; const [variant] = name.split('+'), man = /^((?:attack|defend)\d|hostage)_(man|visor)$/.exec(name);
+    let m; const [variant] = name.split('+'), out = name.endsWith('+out') ? 'out' : '', man = /^((?:attack|defend)\d|hostage)_(man|visor)$/.exec(name);
     if (man) m = this.person(man[1], man[2] === 'visor');
-    else if (name === 'scan') { const pic = (k, colour) => { const t = this.texture('scan_' + k, colour); t.flipY = false; return t; }, rm = pic('r'); m = this.lit(new THREE.MeshStandardMaterial({ map: pic('c', true), normalMap: pic('n'), roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1 })); } // all the scanned furniture, in one picture
-    else if (name === 'leaves') { const t = this.texture('leaf_c', true); t.flipY = false; m = this.lit(new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.62, metalness: 0 })); m.forceSinglePass = true; }
+    else if (variant === 'scan') { const pic = (k, colour) => { const t = this.texture('scan_' + k, colour); t.flipY = false; return t; }, rm = pic('r'); m = this.lit(new THREE.MeshStandardMaterial({ map: pic('c', true), normalMap: pic('n'), roughnessMap: rm, metalnessMap: rm, roughness: 1, metalness: 1 }), null, out); } // all the scanned furniture, in one picture
+    else if (variant === 'leaves') { const t = this.texture('leaf_c', true); t.flipY = false; m = this.lit(new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.62, metalness: 0 }), null, out); m.forceSinglePass = true; }
     else if (GLOW[name]) { const [c, s] = GLOW[name]; m = new THREE.MeshBasicMaterial({ color: new THREE.Color(...c).multiplyScalar(s * (name === 'bulb' ? 0.35 : 0.3)) }); }
     else if (name === 'domeglass') m = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.6, 1.9) });
     else if (['portrait', 'stencil', 'dust'].includes(name)) m = this.lit(new THREE.MeshStandardMaterial({ map: this.texture(name + '_c', true), roughness: name === 'portrait' ? 0.5 : 0.95, transparent: name !== 'portrait', depthWrite: name === 'portrait', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -57,11 +95,13 @@ export class Materials {
       m = new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...tint, THREE.LinearSRGBColorSpace), roughness: rough, metalness: metal, envMapIntensity: 1 });
       if (tex) { m.map = this.texture(tex + '_c', true); m.normalMap = this.texture(tex + '_n'); m.normalScale.setScalar(bump); m.roughnessMap = this.texture(tex + '_r'); }
       if (variant === 'leaf' || variant === 'curtain' || name.endsWith('+2')) m.side = THREE.DoubleSide;
-      this.lit(m, WORN[variant]);
+      this.lit(m, WORN[variant], out);
     }
     m.name = name;
     return (this.list[name] = m);
   }
+  /** The same material for outdoors, where it can get wet or snowed on. The name itself if there is no such thing. */
+  outdoors(name) { return (MATS[name] || name === 'scan' || name === 'leaves') && !GLOW[name] ? name + '+out' : name; }
   /** Clothes, skin and gear of one person, all in one picture. */
   person(who, visor) {
     const pic = (k, colour) => { const t = this.texture('../men/' + who + k, colour); t.flipY = false; return t; };
@@ -74,7 +114,8 @@ export class Materials {
     const m = this.lit(this.get(base).clone()); m.color.setRGB(...tint, THREE.LinearSRGBColorSpace); Object.assign(m, more); m.name = name;
     return (this.list[name] = m);
   }
-  lit(m, worn = null) {
+  /** kind: 'out' for what the weather gets at, 'pane' for windows. */
+  lit(m, worn = null, kind = '') {
     const u = this.field.uniforms;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, u); const ultra = this.ultra; if (worn) { s.uniforms.uClouds = this.clouds; s.uniforms.uWorn = { value: new THREE.Vector3(...worn) }; }
@@ -85,8 +126,9 @@ export class Materials {
         #endif
         vAt = ( modelMatrix * fieldAt ).xyz;`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-        varying vec3 vAt; uniform highp sampler3D uFieldC; uniform highp sampler3D uFieldD; uniform vec3 uFieldMin, uFieldSize, uNight; uniform float uFlash, uFieldTop;${worn ? 'uniform sampler2D uClouds; uniform vec3 uWorn;' : ''}`)
-        .replace('#include <lights_pars_begin>', LAMPS).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (worn ? WEAR : ''))
+        varying vec3 vAt; uniform highp sampler3D uFieldC; uniform highp sampler3D uFieldD; uniform vec3 uFieldMin, uFieldSize, uNight; uniform float uFlash, uFieldTop, uIndoors, uMist, uFogLift, uWet, uSnow, uRain, uTime, uOwn; uniform vec3 uHouseLow, uHouseHigh, uLamp, uLampAt, uOwnWay;${worn ? 'uniform sampler2D uClouds; uniform vec3 uWorn;' : ''}`)
+        .replace('#include <lights_pars_begin>', LAMPS).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (worn ? WEAR : '') + (kind === 'out' ? WEATHER(worn) : ''))
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (kind === 'out' ? CALM : kind === 'pane' ? PANE : '')).replace('#include <fog_fragment>', AIR)
         .replace('#include <lights_fragment_end>', `{
           vec3 wn = inverseTransformDirection( geometryNormal, viewMatrix ), flatN = inverseTransformDirection( normalize( vNormal ), viewMatrix );
           vec3 q = vAt + flatN * 0.3 - uFieldMin; float storey = floor( ( vAt.y + flatN.y * 0.1 - uFieldMin.y ) / 3.0 ) * 3.0;
@@ -100,7 +142,7 @@ export class Materials {
           vec3 straight = mix( fc.rgb, vec3( 0.0 ), out_ );
           irradiance = ( bounced * 2.1 + straight * ( 1.0 - one ) * 0.5 + uFlash ) * PI;
           #ifdef USE_ENVMAP
-            radiance *= clamp( dot( bounced * 2.2 + straight * 0.16, vec3( 0.333 ) ) * 3.0, 0.0, 1.6 ) * mix( vec3( 1.0 ), tint, 0.6 );
+            radiance *= clamp( dot( bounced * 2.2 + straight * 0.16, vec3( 0.333 ) ) * 3.0, 0.0, 1.6 ) * mix( vec3( 1.0 ), tint, 0.6 );${kind === 'out' ? '\n            radiance = mix( radiance, uNight, puddle ); // a puddle shows the sky' : ''}
           #endif
           IncidentLight soft; soft.visible = true; soft.direction = normalize( ( viewMatrix * vec4( way, 0.0 ) ).xyz ); soft.color = straight * one * PI * 0.62;
           float wrap = 0.18; // light from a room isn't one point
@@ -114,7 +156,7 @@ export class Materials {
           gl_FragColor.a = 0.02 + 0.46 * clamp( roughnessFactor, 0.0, 1.0 ) + step( 0.5, metalnessFactor ) * 0.5;
         #endif`);
     };
-    m.customProgramCacheKey = () => (worn ? 'worn' : 'field') + (this.ultra ? '+' : '');
+    m.customProgramCacheKey = () => (worn ? 'worn' : 'field') + kind + (this.ultra ? '+' : '');
     return m;
   }
   /** Ultra on or off. The sharper pictures are only fetched the first time somebody asks for them, and take over one by one. */

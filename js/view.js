@@ -38,7 +38,8 @@ export class View {
     const all = await Promise.all(files.map((n, i) => this.fetchAll(new URL(`../assets/${n}.glb`, import.meta.url).href, (k) => { got[i] = k; progress(got.reduce((a, b) => a + b) / files.length); }).then((b) => l.parseAsync(b, ''))));
     for (const g of all) this.unpack(g); // the later file wins where both have a model
     for (const m of ['floor', 'wallpaper', 'tile', 'pines', 'brick', 'siding', 'grass', 'carpet', 'concrete', 'shingle', 'rug', 'paint', 'gyp', 'ceil', 'trim', 'pine', 'pineold', 'walnut', 'insul', 'dust', 'stencil', 'portrait', 'steel']) this.mats.get(m);
-    Object.assign(this.models, handTools(this.mats)); this.studio = new Studio(this.renderer, this.mats, this.models); this.studio.env = this.scene.environment;
+    Object.assign(this.models, handTools(this.mats)); for (const n of ['flash', 'smoke', 'frag']) this.models[n].add(this.models['pin_' + n]); // each grenade wears its ring until somebody pulls it
+    this.studio = new Studio(this.renderer, this.mats, this.models); this.studio.env = this.scene.environment;
     progress(0.9); await this.mats.ready(); progress(1);
   }
   unpack(g) {

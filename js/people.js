@@ -8,6 +8,7 @@ import { BODY, weak, blow, heldAt, loading, swapping, tossing, work, propped } f
 import { Body, J, Q, SIDES, V, breath, clamp, euler as e, gap, handTurn, lay, mix, smooth, stride, wristFor } from './body.js';
 
 const UP = V(0, 1, 0), ANKLE = 0.1, LEG = 0.795, m1 = new THREE.Matrix4(), t1 = V(), t2 = V(), q1 = Q(), q2 = Q(), NONE = Q();
+const ROUND = new THREE.Quaternion(0, 1, 0, 0); // a grenade is held with its ring towards the hand that pulls it
 const LOOKS = { attack: ['attack1', 'attack2', 'attack1', 'attack2', 'attack1'], defend: ['defend1', 'defend2', 'defend3', 'defend2', 'defend1'] };
 // in the gun's own space: the middle of each palm, where the fingers point, and where the thumb is
 export const HOLD = {
@@ -146,7 +147,7 @@ export class People {
     if (f.change) { const hip = seen(BODY.hip), rest = { at: V(0.2, -0.36, 0.16).applyQuaternion(fwd).add(chest) }; if (small) send('L', rest.at, smooth((off0 - 0.12) / 0.3)); else send('R', hip.at, f.change.done ? smooth((off0 - 0.55) / 0.35) : smooth((off0 - 0.4) / 0.5), hip.f, hip.side); }
     if (toss) { // pin, wind-up, throw
       const T = f.toss.t; let S = seen(BODY.pouch); for (const [q, w] of [[BODY.show, smooth((T - 0.24) / 0.18)], [BODY.wind, smooth((T - 0.58) / 0.24)], [BODY.fling, smooth((T - 0.85) / 0.13)], [BODY.after, smooth((T - 0.98) / 0.2)]]) S = blend(S, seen(q), w); send('L', S.at, toss.home, S.f, S.side);
-      const P = blend(seen(BODY.pin), seen(BODY.pull), toss.pull); send('R', P.at, smooth((T - 0.2) / 0.18) * (1 - smooth((T - 0.76) / 0.25)), P.f, P.side); if (toss.held) { const up = S.side.clone().addScaledVector(S.f, 0.25).normalize(); nade = f.toss.kind; this.item(p, nade, S.at.clone().addScaledVector(up, -0.055).addScaledVector(t1.crossVectors(S.f, S.side), 0.03), q1.setFromUnitVectors(UP, up)); }
+      const P = blend(seen(BODY.pin), seen(BODY.pull), toss.pull); send('R', P.at, smooth((T - 0.2) / 0.18) * (1 - smooth((T - 0.76) / 0.25)), P.f, P.side); if (toss.held) { const up = S.side.clone().addScaledVector(S.f, 0.25).normalize(); nade = f.toss.kind; this.item(p, nade, S.at.clone().addScaledVector(up, -0.055).addScaledVector(t1.crossVectors(S.f, S.side), 0.03), q1.setFromUnitVectors(UP, up).multiply(ROUND)); p.items[nade].getObjectByName('pin_' + nade).visible = !toss.pulled; }
     }
     if (f.rope) { const up = Math.sin((f.y ?? 0) * 3.2) * 0.12, w = p.away; const r = f.rope, X = r.axis === 'x', near = (r.face - (X ? f.z : f.x)) * 0.46; send('L', V(f.x + (X ? Math.cos(f.yaw) * 0.12 : near), f.y + 1.42 + up, f.z + (X ? near : -Math.sin(f.yaw) * 0.12)).applyMatrix4(m1.copy(root.matrix).invert()), w, V(-0.75, 0.25, 0.6), V(0, 1, 0.2)); send('R', V(-0.24, -0.42, 0.02).applyQuaternion(fwd).add(chest), w, V(0, -0.8, 0.5), V(0.3, 0.2, 0.9)); }
     else if (f.busy?.at) { // both hands at the work, where it really is

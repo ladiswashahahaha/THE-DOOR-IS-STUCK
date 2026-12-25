@@ -12,6 +12,7 @@ import { Assist } from './assist.js';
 import { Arms, Bodycam } from './bodycam.js';
 import { weak } from './acts.js';
 import { Ending } from './ending.js';
+import { Flair, picture } from './flair.js';
 import { Friends } from './friends.js';
 import { Rooms } from './rooms.js';
 import { handle, hurting, hush, listen, play, rest, setVolume, shot, snap, wake, whirr } from './sound.js';
@@ -23,12 +24,12 @@ const save = () => { try { localStorage.setItem('stuck', JSON.stringify(opts)); 
 
 const SHAKE = 1, cam = new Bodycam(), arms = new Arms(); let flying = null; // the drone you are driving, during the setup
 let view, hud, kits, ending, match = null, screen = 'loading', back = 'title', playing = false, demo = null, watched = null, last = 0, yaw = 0, pitch = 0, slowFrames = 0, frames = 0, stairs = 0, locked = false;
-const pad = new Pad(() => navigator.getGamepads?.() ?? []), assist = new Assist(); let thumbs = false;
+const flair = new Flair(), pad = new Pad(() => navigator.getGamepads?.() ?? []), assist = new Assist(); let thumbs = false;
 
 // ---------- With friends ----------
 const friends = new Friends({
   change: () => { rooms?.fill(); }, note: (text) => { if (screen === 'play') hud.note(text, 3.5);; }, closed: (why) => { home(); rooms.closed(why); rooms.fill(); }, stop: () => { home(); show('room'); rooms.fill(); },
-  pick: (m) => { match = m; $('banner').hidden = true; leave(); brief(); rooms.fill(); }, begin: () => { rooms.fill(); enter(); },
+  pick: (m) => { match = m; $('banner').hidden = true; leave(); brief(); rooms.fill(); }, begin: () => { rooms.fill(); flair.burst(enter); },
 }); let rooms = null;
 /** Out of the match and back to the menu, but not out of the room. */
 function home() { leave(); match = null; playing = false; flying = null; whirr(null); free(); if (!demo) attract(); }
@@ -45,25 +46,26 @@ const idle = () => ({ ...IDLE, yaw: flying ? yaw : arms.yaw, pitch: flying ? pit
 /** Is the round over? Then on to the next one, or to the score. */
 function turned() {
   if (match.phase === 'done') { if (friends.active && !friends.hosting) return; $('banner').hidden = true; nextRound(); } // the host says when
-  else if (match.phase === 'over') { playing = false; free(); const won = match.score[0] > match.score[1], t = match.tally.you ?? { kills: 0, deaths: 0 }; $('overtitle').textContent = won ? 'You win' : 'You lose'; $('overtext').textContent = `${match.score[0]} to ${match.score[1]}. You took out ${t.kills} and went down ${t.deaths} ${t.deaths === 1 ? 'time' : 'times'}.`; $('over').querySelector('[data-go=start]').textContent = friends.active ? 'Back to the room' : 'Play again'; show('over'); if (friends.hosting) friends.finish(); }
+  else if (match.phase === 'over') { playing = false; free(); flair.results(match, match.tally.you ?? { kills: 0, deaths: 0 }); $('over').querySelector('[data-go=start]').textContent = friends.active ? 'Back to the room' : 'Play again'; show('over'); if (friends.hosting) friends.finish(); }
 }
 
 // ---------- Screens ----------
 function show(id) {
   screen = id; for (const s of $('menu').children) s.hidden = s.id !== id; $('menu').className = id === 'play' ? 'play' : id === 'loading' || id === 'broken' ? 'solid' : ''; $('hud').hidden = id !== 'play'; if (id !== 'play') { $('banner').hidden = true; $('board').hidden = true; }
+  flair.screen(id); if (view) view.post.exposure = opts.bright * (['title', 'friends', 'room'].includes(id) ? 2.3 : 1); // a dark house looks like nothing through a doorway
   if (id === 'settings') for (const k of ['sens', 'aimsens', 'fov', 'bright', 'volume']) $(k).value = opts[k];
   marked(); if (thumbs && id !== 'play') buttons()[0]?.focus();
 }
 const buttons = () => [...document.querySelectorAll(`#${screen} button, #${screen} input`)].filter((b) => b.offsetParent);
-function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('skillabout').textContent = (SKILLS[opts.skill] ?? SKILLS.normal).about; }
+function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('skillabout').textContent = (SKILLS[opts.skill] ?? SKILLS.normal).about; flair.setup(opts, MAPS, SKILLS); }
 const GO = {
   kit: () => { back = screen; show('kit'); kits.open(screenSide(), back === 'pick'); if (thumbs) $('kitlist').firstChild.focus(); },
   play: () => show('setup'), title: () => { if (friends.active) friends.leave(); leave(); match = null; playing = false; flying = null; whirr(null); if (whole()) document.exitFullscreen().catch(() => {}); free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => { if (back === 'pick') cards(); show(back); },
   friends: () => { show('friends'); rooms.fill(); }, host: () => rooms.host(), startroom: () => friends.start(), leaveroom: () => { friends.leave(); GO.friends(); },
-  start: () => { if (friends.active) { home(); show('room'); rooms.fill(); return; } match = new Match({ map: opts.map, side: opts.side, skill: opts.skill, name: 'You', size: [+opts.ours, +opts.theirs] }); nextRound(); }, begin: () => begin(), resume: () => resume(), quit: () => { if (friends.hosting) friends.finish(true); else GO.title(); },
+  start: () => { if (friends.active) { home(); show('room'); rooms.fill(); return; } match = new Match({ map: opts.map, side: opts.side, skill: opts.skill, name: 'You', size: [+opts.ours, +opts.theirs] }); nextRound(); }, begin: () => (friends.active ? begin() : flair.kick(begin)), resume: () => resume(), quit: () => { if (friends.hosting) friends.finish(true); else GO.title(); },
 };
 addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return; wake(); play('ui');
+  const b = e.target.closest('button'); if (!b || flair.busy) return; wake(); play('ui'); if (b.classList.contains('big')) play('thunk', null, 0.4); if (b.dataset.go === 'begin' && !friends.active) hold(); // the mouse has to be asked for in the click itself
   if (b.dataset.go) GO[b.dataset.go](); else if (b.dataset.card) { opts.slot[match.side] = +b.dataset.card; save(); cards(); } else if (b.dataset.spot) places(+b.dataset.spot); else if (b.dataset.v) { opts[b.parentElement.dataset.set] = b.dataset.v; save(); marked(); if (b.parentElement.dataset.set === 'quality') view.setQuality(opts.quality); }
 });
 for (const k of ['sens', 'aimsens', 'fov', 'bright', 'volume']) $(k).addEventListener('input', (e) => { opts[k] = +e.target.value; if (k === 'volume') setVolume(opts.volume); if (k === 'bright') view.post.exposure = opts.bright; save(); });
@@ -73,7 +75,7 @@ function nextRound() { if (friends.active) { friends.next(); return; } match.pre
 /** What the next round is about, and what you bring. */
 function brief() {
   startAt = -1; playing = false; free(); const a = match.side === 'attack', [A, B] = match.sites;
-  $('roundline').textContent = `${match.map.name}. Round ${match.round}, ${match.score[0]} to ${match.score[1]}`; $('job').textContent = a ? 'You are attacking' : 'You are defending';
+  flair.brief(match, RULES.wins); $('roundline').textContent = `${match.map.name}, round ${match.round}`; $('job').textContent = a ? 'You are attacking' : 'You are defending';
   $('jobtext').textContent = a ? `Scout with a drone first. Then leave a smoke alarm with a dying battery at A (${A.name}) or B (${B.name}), and keep them off it for ${RULES.fuse} seconds.` : `They want to leave a chirping smoke alarm at A (${A.name}) or B (${B.name}). Stop them, or take the battery out before anyone cracks. You have ${RULES.prep} seconds and steel for ${RULES.plates} walls first. Shoot their drones.`;
   cards(); places(); show('pick');
 }
@@ -96,7 +98,13 @@ function enter() {
   flying = match.drones.find((d) => d.f === match.player) ?? null; if (flying) { yaw = flying.yaw; pitch = 0; } cam.reset(match.player); arms.reset(match.player.yaw, 0); view.drones.hidden = flying; low = flat = soft = false; tilt = 0;
 }
 /** Which building to play in. */
-function mapButtons() { const box = $('maps'), about = () => { $('mapabout').textContent = MAPS.find((m) => m.id === opts.map)?.about ?? 'A different building every match.'; }; if (opts.map !== 'any' && !MAPS.some((m) => m.id === opts.map)) opts.map = 'any'; box.replaceChildren(...[{ id: 'any', name: 'Any' }, ...MAPS].map((m) => { const b = document.createElement('button'); b.dataset.v = m.id; b.textContent = m.name; b.addEventListener('click', () => setTimeout(() => { about(); if (demo) attract(); })); return b; })); about(); }
+function mapButtons() {
+  if (opts.map !== 'any' && !MAPS.some((m) => m.id === opts.map)) opts.map = 'any';
+  $('maps').replaceChildren(...[{ id: 'any', name: 'Any', about: 'A different building every match.' }, ...MAPS].map((m) => {
+    const b = document.createElement('button'), shots = document.createElement('span'), name = document.createElement('b'), about = document.createElement('small'); b.dataset.v = m.id; name.textContent = m.name; about.textContent = m.about; shots.className = 'shots';
+    for (const { id } of m.id === 'any' ? MAPS : [m]) { const i = document.createElement('img'); i.src = picture(id); i.alt = ''; shots.append(i); } b.append(shots, name, about); return b;
+  }));
+}
 /** Behind the menu the bots play on their own. */
 function attract() { demo = new Match({ map: opts.map, player: false, skill: 'normal' }); demo.prepare(); demo.begin(); demo.shotTime = 0; view.start(demo); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); }
 
@@ -114,7 +122,7 @@ document.addEventListener('fullscreenchange', () => { if (whole()) return; ctrl 
 addEventListener('beforeunload', (e) => { if ((match || friends.active) && screen !== 'title') { e.preventDefault(); e.returnValue = ''; } });
 function free() { if (document.pointerLockElement) document.exitPointerLock(); }
 function resume() { playing = true; clearKeys(); show('play'); hold(); }
-function pause() { if (!playing || screen !== 'play') return; playing = friends.active; $('pause').querySelector('h2').textContent = playing ? 'Menu' : 'Paused'; clearKeys(); free(); show('pause'); }
+function pause() { if (!playing || screen !== 'play') return; playing = friends.active; $('pause').querySelector('h2').textContent = playing ? 'Menu' : 'Paused'; clearKeys(); free(); $('pausetext').textContent = `${match.map.name}, round ${match.round}. ${match.score[0]} to ${match.score[1]}.`; show('pause'); }
 document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === canvas; if (was && !locked && playing && !thumbs) pause(); });
 canvas.addEventListener('mousedown', () => { if (screen === 'play' && !locked) hold(); });
 addEventListener('mousemove', (e) => {
@@ -177,7 +185,7 @@ function happened(m, me) {
     case 'wall': E.wall(e); { const w = e.wall, c = e.at ?? null; if (e.big) { play('crash', c ?? at({ x: (w.x0 + w.x1) / 2, y: w.y, z: (w.z0 + w.z1) / 2 })); if (c) view.field.touch(c.x, c.z, w.y); } else if ((w.hits = (w.hits ?? 0) + 1) % 8 === 0) view.field.touch(w.axis === 'x' ? clamp(me?.x ?? 0, w.x0, w.x1) : w.at, w.axis === 'x' ? w.at : clamp(me?.z ?? 0, w.z0, w.z1), w.y); } break;
     case 'flesh': E.flesh(e); play('flesh', e.at); view.people.hit(e.f, e.dir, 34, e.head); break;
     case 'hurt': if (e.f === seen) { play('hurt'); hud.harm(e.f.hurtFrom, seen); view.look.hurt = Math.min(0.6, view.look.hurt + e.n / 110); cam.jolt(1.1 + e.n / 40, (Math.random() - 0.5) * 5, 0.3); if (e.f === me) pad.rumble(0.8, 0.12); } break;
-    case 'down': if (m === match) { hud.fell(e); if (me && e.by === me && e.f.team !== me.team) { hud.killed(e.spot ?? e.f.chest); play('kill'); } } play('fall', at(e.f)); break;
+    case 'down': if (m === match) { hud.fell(e); if (me && e.by === me && e.f.team !== me.team) { hud.killed(e.spot ?? e.f.chest); play('kill'); } flair.downed(e, m); } play('fall', at(e.f)); break;
     case 'up': if (e.f === me) { low = flat = soft = false; tilt = 0; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.look.dead = 0; } break;
     case 'grab': play('grab', e.f === me ? null : at(e.f, 0.4)); break; case 'drag': play('haul', e.mate === me ? null : at(e.mate, 0.1)); break;
     case 'rope': if (e.f === me) { low = flat = false; } play('rope', e.f === me ? null : at(e.f)); break;
@@ -201,7 +209,7 @@ function happened(m, me) {
     case 'vault': play('jump', e.f === me ? null : at(e.f)); break; case 'lie': if (e.f === seen) cam.jolt(-1.1, 0.3, 0.7); play('lie', e.f === me ? null : at(e.f, 0.1)); break; case 'land': if (e.f === seen) cam.jolt(-1.6, 0.4, 1.1); play('land', e.f === me ? null : at(e.f, 0.1)); break;
     case 'go': if (!demo) { play('go'); if (flying) { flying = null; whirr(null); yaw = me.yaw; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.post.fresh = true; low = flat = soft = false; tilt = 0; clearKeys(); } } break;
     case 'mark': if (e.d === flying) { play(e.f ? 'shutter' : 'ui'); } else if (e.f && m.side === e.d.team) play('spotted'); break; case 'droneDown': E.impact({ at: e.at, n: { x: 0, y: 1, z: 0 }, hit: { kind: 'floor' }, soft: false }); play(e.d === flying ? 'static' : 'steel', e.d === flying ? null : e.at); break; case 'droneUp': if (e.d === flying) { yaw = e.d.yaw; pitch = 0; } break; case 'droneHop': play('drone', e.d === flying ? null : at(e.d, 0.1)); break;
-    case 'finish': if (!demo) { play(e.mine ? 'win' : 'lose'); const b = $('banner'); b.hidden = false; b.firstElementChild.textContent = e.mine ? 'Round won' : 'Round lost'; b.firstElementChild.className = e.mine ? '' : 'bad'; b.lastElementChild.textContent = `${e.why}. ${m.score[0]} to ${m.score[1]}.`; } break;
+    case 'finish': if (!demo) { play(e.mine ? 'win' : 'lose'); flair.finish(e, m, RULES.wins); } break;
   }
   m.events.length = 0;
 }
@@ -222,6 +230,7 @@ function attractStep(dt) {
   demo.step(Math.min(dt, 0.04)); happened(demo, null); if (['done', 'over'].includes(demo.phase)) { attract(); return; }
   dolly += dt; const n = Math.floor(dolly / 11) % MAP.views.length, t = (dolly % 11) / 11, [x, y, z, a, p, drift] = MAP.views[n], c = view.camera; c.position.set(x + Math.cos(a) * drift * t * 6, y, z - Math.sin(a) * drift * t * 6); c.rotation.set(p, a + drift * t, 0); if (c.fov !== 62) { c.fov = 62; c.updateProjectionMatrix(); }
 }
+const COVERED = new Set(['setup', 'pick', 'kit', 'over']); // screens with a picture of their own: nothing behind them to draw
 function frame(time) {
   requestAnimationFrame(frame); const gap = (time - last) / 1000 || 0.016, dt = clamp(gap, 0, 0.1); last = time; ticked = performance.now(); wind(friends.active); friends.tick(dt); if (friends.phase === 'pick') { rooms.count(); if (friends.left < 0.4 && !friends.last) { friends.last = true; bring(friends.sure); } }
   if (gap > 1 && friends.playing && playing) awake(); const left = thumbsIn(dt);
@@ -236,9 +245,9 @@ function frame(time) {
     const f = shown ?? me, L = view.look; L.stun = flying ? 0 : clamp(f.stun / 2.2, 0, 1); const gone = shown ? 0 : ending.gone(me), sick = flying || !f.alive ? 0 : weak(f), beat = hurting(shown ? 0 : me.bleeding ? 1 - gone * 0.6 : sick); pulse = f.alive ? beat : 0; L.hurt = Math.max(f.alive ? sick * 0.46 + beat * 0.16 : 0.3, L.hurt - dt * 0.7); L.dead = gone * 0.85; if (me.bleeding) L.hurt = 0.5 + beat * 0.3;
     const ty = shown ? shown.yaw : yaw, tp = shown ? shown.pitch : pitch; { const e = who.sight, d = who.look(), near = who.alive && match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 0.85); view.hands.close = near ? clamp((0.85 - near.t) / 0.45, 0, 1) : 0; } view.hands.draw(dt, { x: Math.atan2(Math.sin(ty - wasYaw), Math.cos(ty - wasYaw)), y: tp - wasPitch }, !flying && who.alive, M.time, off); if (who.alive && !flying) { const e = who.sight, d = who.look(), far = match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 60)?.t ?? 60; view.camera.updateMatrixWorld(); view.hands.mark(spot.set(e.x + d.x * far, e.y + d.y * far, e.z + d.z * far)); } wasYaw = ty; wasPitch = tp; L.feed = flying ? 1 : 0; L.lost = flying ? (flying.alive ? Math.max(0, (L.lost ?? 0) - dt * 4) : 1) : 0; whirr(flying ? (flying.alive ? flying.pace ?? 0 : 0) : null); const c = view.camera; listen(c.position.x, c.position.y, c.position.z, c.rotation.y, match.world, f.stun); hud.draw(dt, me, watched, names(), { drone: flying, breath: arms.holding }); ending.write(match, me, names()); hud.board(down.has('score'));
     turned();
-  } else if (demo) { attractStep(dt); lensOf(); smear(0.0167); view.look.dragX = view.look.dragY = view.look.feed = view.look.lost = 0; }
+  } else if (demo && !COVERED.has(screen)) { attractStep(dt); lensOf(); smear(0.0167); view.look.dragX = view.look.dragY = view.look.feed = view.look.lost = 0; }
   if (!playing || (screen !== 'play' && !friends.active)) { whirr(null); rest(); }
-  if (view.house) { const right = ending.film?.thin(); view.draw(playing || demo ? dt : 0); right?.(); }
+  if (view.house && (playing || !COVERED.has(screen))) { const right = ending.film?.thin(); view.draw(playing || demo ? dt : 0); right?.(); }
   // too slow for this computer? Step the picture down by itself, unless the player chose it.
   if (!opts.quality && document.visibilityState === 'visible' && !window.keepQuality) { frames++; if (dt > 0.03) slowFrames++; if (frames >= 90) { if (slowFrames > 55 && view.qid !== 'low') view.setQuality(view.qid === 'high' ? 'medium' : 'low'); frames = slowFrames = 0; } }
 }
@@ -246,7 +255,7 @@ function frame(time) {
 try {
   const test = document.createElement('canvas').getContext('webgl2'); if (!test) throw new Error('It needs WebGL 2. Try a recent Chrome, Edge, Firefox or Safari, and turn on hardware acceleration in its settings.'); test.getExtension('WEBGL_lose_context')?.loseContext();
   view = new View(canvas); if (opts.quality) view.setQuality(opts.quality); view.post.exposure = opts.bright; setVolume(opts.volume); hud = new Hud(view.camera); ending = new Ending(view);
-  const lines = ['Unlocking the house', 'Polishing the gnomes', 'Flattening the batteries', 'Checking the door. It is stuck']; await view.load((k) => { $('loading').querySelector('i').style.width = k * 100 + '%'; $('loadtext').textContent = lines[Math.min(3, Math.floor(k * 4))]; });
-  kits = new KitScreen(opts, save, view.studio); if (!opts.quality) opts.quality = null; rooms = new Rooms(friends, opts, save, show); mapButtons(); attract(); if (rooms.invited()) GO.friends(); else show('title'); requestAnimationFrame(frame);
+  const lines = ['Unlocking the house', 'Polishing the gnomes', 'Flattening the batteries', 'Checking the door. It is stuck']; await view.load((k) => { flair.loading(k); $('loading').querySelector('i').style.width = k * 100 + '%'; $('loadtext').textContent = lines[Math.min(3, Math.floor(k * 4))]; });
+  kits = new KitScreen(opts, save, view.studio); if (!opts.quality) opts.quality = null; rooms = new Rooms(friends, opts, save, show); mapButtons(); requestAnimationFrame(frame); await flair.kick(() => { attract(); if (rooms.invited()) GO.friends(); else show('title'); }, false);
 } catch (e) { console.error(e); show('broken'); $('brokentext').textContent = /WebGL/.test(e.message) ? e.message : `Something went wrong while loading (${e.message}). Reload the page to try again.`; }
 if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game: { kits, friends, get playing() { return playing; }, get match() { return match; }, get view() { return view; }, get screen() { return screen; }, get ending() { return ending; }, get demo() { return demo; }, press, down, opts, turn: (a, b) => { yaw = a; pitch = b; }, GO, names } });

@@ -78,7 +78,7 @@ export class Hands {
     if (prop) { const s = Math.sin(f.yaw), c = Math.cos(f.yaw), p = new THREE.Vector3(f.x - s * 0.6 - c * 0.17, f.y + 0.035, f.z - c * 0.6 + s * 0.17); this.camera.worldToLocal(p); if (p.length() > 0.8) p.setLength(0.8); blend(L, { at: p, f: new THREE.Vector3(0.1, -0.2, -0.97), side: new THREE.Vector3(0.95, 0.1, 0.2), grasp: 'loose' }, prop); } // a hand on the floor
     if (small && this.lower > 0.02 && !load) L.at.lerp(t1.set(-0.24, -0.42, -0.22), this.lower * (1 - ads));
     const sick = weak(f); if (sick) { const w = sick * 0.0055, busy = load || jobs || toss || f.change ? 1.8 : 1; L.at.x += Math.sin(time * 53) * w * busy; L.at.y += Math.sin(time * 41 + 1) * w * busy; L.at.z += Math.sin(time * 61 + 2) * w * busy; }
-    A.look(Math.max(0, Math.sin(-this.camera.rotation.x)));
+    A.look(Math.max(0, Math.sin(-this.camera.rotation.x)), (this.knelt = mix(this.knelt ?? 0, job?.kneel ? 1 : 0, 1 - Math.exp(-6 * dt))));
     for (const s of ['L', 'R']) { // a hand can only go so fast, so it never jumps from one thing to the next
       const h = hand[s], was = T[s]; h.f.normalize(); h.side.normalize(); if (was && dt < 0.2) { const d = h.at.distanceTo(was.at), most = 4.2 * dt; if (d > most + 0.012) { const w = most / d; h.at.lerpVectors(was.at, h.at, w); h.f.lerpVectors(was.f, h.f, w * 1.3 > 1 ? 1 : w * 1.3); h.side.lerpVectors(was.side, h.side, w * 1.3 > 1 ? 1 : w * 1.3); } } T[s] = { at: h.at.clone(), f: h.f.clone(), side: h.side.clone() }; A.put(s, h.at, h.f, h.side);
     }

@@ -18,7 +18,7 @@ export class Arms {
     this.body = new Body(rig); this.body.slide = { LUpperArm: V(), RUpperArm: V() }; this.at = { L: V(), R: V() }; this.turn = { L: Q(), R: Q() };
   }
   /** down: how far the camera is tipped towards the floor. The shoulders stay where they are, so from its side they go up and back. */
-  look(down) { this.low = 1.57 - down * 0.05; this.behind = 0.13 + down * 0.02; this.group.position.set(0, -this.low, this.behind); }
+  look(down, kneel = 0) { this.low = 1.57 - down * 0.05 - kneel * 0.02; this.behind = 0.13 + down * 0.02 + kneel * 0.1; this.group.position.set(0, -this.low, this.behind); }
   /** Where a palm goes, which way the fingers point and where the thumb is, as seen from the camera. */
   put(s, palm, fingers, thumb) { const m = (v) => V(-v.x, v.y, -v.z); this.at[s].set(-palm.x, palm.y + this.low, this.behind - palm.z); this.turn[s].copy(handTurn(s, m(fingers), m(thumb))); }
   pose(grasps, out = 0) {

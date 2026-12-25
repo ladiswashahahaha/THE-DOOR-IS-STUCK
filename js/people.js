@@ -2,7 +2,7 @@
 // reach for wherever the gun is, bodies give a little when hit, and whoever goes down falls like a body falls.
 import * as THREE from 'three';
 import { cloneRig } from 'three';
-import { FIT, assemble, lineOf } from './gear.js';
+import { FIT, fused, lineOf } from './gear.js';
 import { GUNS } from './ops.js';
 import { Body, J, Q, SIDES, V, breath, clamp, euler as e, gap, handTurn, lay, mix, smooth, stride, wristFor } from './body.js';
 
@@ -21,7 +21,7 @@ export class People {
     for (const f of match.fighters) {
       const side = f.team === 'attack' ? 'attack' : 'defend', look = LOOKS[side][count[side]++ % 5], rig = cloneRig(models[look]), about = new THREE.Sphere(V(0, 0.9, 0), 2), root = new THREE.Group(), body = new Body(rig); root.add(rig); this.group.add(root);
       rig.traverse((o) => { if (o.isMesh) { o.boundingSphere = about; o.castShadow = !o.name.endsWith('visor'); o.receiveShadow = true; } });
-      const guns = f.guns.map((g) => { const m = assemble(models, g); m.traverse((o) => { if (o.isMesh) o.castShadow = true; }); root.add(m); return m; });
+      const guns = f.guns.map((g) => { const m = fused(models, g); root.add(m); return m; });
       const p = { f, look, about, root, body, guns, turn: f.yaw, phase: Math.random(), low: 0, flat: 0, vx: 0, vz: 0, raise: 0.5, run: 0, kick: 0, away: 0, go: 0, flinch: { x: 0, z: 0, vx: 0, vz: 0 }, feet: {}, seed: Math.random() * 50, pushed: null, rag: null, wasYaw: f.yaw, rope: 0 };
       for (const s of SIDES) p.feet[s] = { ...this.rest(p, s, f.yaw), yaw: f.yaw, h: 0, rot: Q(), toes: Q(), off: { x: 0, z: 0 }, from: null, t: 1, was: null };
       this.list.set(f, p);

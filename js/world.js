@@ -194,7 +194,8 @@ export class World {
     lo = w.from + lo * CELL - 0.6; hi = w.from + hi * CELL + 0.7;
     this.touch(w.axis === 'x' ? [lo, w.at - 0.8, hi, w.at + 0.8] : [w.at - 0.8, lo, w.at + 0.8, hi]);
   }
-  touch([x0, z0, x1, z1]) { const d = this.dirty; this.dirty = d ? [Math.min(d[0], x0), Math.min(d[1], z0), Math.max(d[2], x1), Math.max(d[3], z1)] : [x0, z0, x1, z1]; }
+  /** This part has to be looked at again. Places that overlap are taken together, places far apart are not. */
+  touch(a) { let list = this.dirty ?? []; for (let k = 0; k < list.length; k++) { const b = list[k]; if (a[0] > b[2] || b[0] > a[2] || a[1] > b[3] || b[1] > a[3]) continue; a = [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]; list = list.filter((o) => o !== b); k = -1; } this.dirty = [...list, a]; }
   /** Bolts steel over about two metres of wall. Returns the stretch it covered, or null if there is nothing to cover. */
   reinforce(w, along) {
     if (this.locked || !this.canReinforce(w, along)) return null; this.log?.push(['reinforce', w.id, along]);
@@ -341,7 +342,7 @@ export class World {
       this.tight[i] = n;
     }
   }
-  refresh() { if (this.dirty) { this.survey(...this.dirty); this.dirty = null; } }
+  refresh() { if (this.dirty) { for (const d of this.dirty) this.survey(...d); this.dirty = null; } }
   /** The nearest square one can stand on, on the floor that is at about height y. */
   stand(x, z, y = 0) {
     const gx = this.gx(x), gz = this.gz(z), { nav, high, floor } = this; let best = -1, far = Infinity;

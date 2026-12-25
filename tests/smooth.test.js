@@ -38,3 +38,8 @@ test('a bot that has arrived stops, and keeps an eye on the ways in', () => {
 test('knocking out a teammate is not a kill', () => {
   const m = new Match({ map: 'house', seed: dice(3) }); m.prepare(); m.begin('hinges'); m.skipPrep(); const [a, b] = m.team('attack'), foe = m.team('defend')[0]; m.hurt(b, 500, a); assert.equal(a.kills, 0); m.hurt(foe, 500, a); assert.equal(a.kills, 1);
 });
+test('two walls breaking far apart do not make it look at everything in between', () => {
+  useMap('hotel'); const w = new World(), old = w.survey.bind(w); w.refresh(); const walls = w.walls.filter((q) => q.kind === 'wall' && q.soft && q.level === 0), far = (a, b) => Math.hypot(a.x0 - b.x0, a.z0 - b.z0); let pair = [walls[0], walls[1]]; for (const a of walls) for (const b of walls) if (far(a, b) > far(...pair)) pair = [a, b];
+  let area = 0; w.survey = (x0, z0, x1, z1) => { area += (x1 - x0) * (z1 - z0); old(x0, z0, x1, z1); }; for (const q of pair) assert.ok(w.smash(q, 1.5, 1.2, 0.5, 1, true)); w.refresh(); assert.ok(area > 0 && area < 20, `${area.toFixed(0)} square metres`);
+  const nav = w.nav.slice(), tight = w.tight.slice(); const y = w.map.yard; old(y.x0, y.z0, y.x1, y.z1); assert.deepEqual(w.nav, nav); assert.deepEqual(w.tight, tight);
+});

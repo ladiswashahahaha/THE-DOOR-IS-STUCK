@@ -87,7 +87,7 @@ export function work(b, out) {
       set([-0.09, 0.05 + up * 0.3, 0.02 + up * 0.12 + turn], [0.09 - on * 0.07, 0.05 + up * 0.3 + on * 0.05 - down, 0.03 + up * 0.12 - turn]); break; }
     case 'defuse': set([-0.1, 0.05, 0.03], [0.05 + Math.cos(b.t * 7) * 0.02, 0.085 + Math.sin(b.t * 7) * 0.015, 0.02]); break;
     case 'wedge': out.item = 'wedge'; out.put = [0, -0.03, 0.06 + (1 - push) * 0.15]; set([-0.07, 0.03, 0.1 + (1 - push) * 0.15], [0.05, 0.05 + lift * 0.14, 0.14]); break;
-    case 'rope': set([-0.06, 0.02 + Math.sin(b.t * 8) * 0.05, 0.12], [0.07, -0.16 - Math.sin(b.t * 8) * 0.05, 0.16]); break;
+    case 'rope': { const a = Math.sin(b.t * 5.2) * 0.13; set([-0.03, 0.02 + a, 0.2], [0.05, -0.12 - a, 0.22]); break; } // hand over hand, until the hook bites
     case 'firstaid': { // one hand presses, the other goes round and round with the bandage
       const round = smooth((k - 0.12) / 0.1) * (1 - smooth((k - 0.86) / 0.08)), a = b.t * 5; out.item = 'bandage'; const R = [0.05 + Math.cos(a) * 0.12 * round, -0.03 + Math.sin(a) * 0.1 * round, 0.06 + (1 - round) * 0.08]; out.put = [R[0], R[1], R[2] - 0.045]; set([-0.1, 0.02, 0.04 + (1 - smooth(k / 0.1)) * 0.15], R); break; }
     case 'spikes': { // a handful, let go in a sweep
@@ -105,3 +105,6 @@ export function work(b, out) {
   }
   return out;
 }
+
+/** Lying down or getting up: how much the free hand is on the floor, taking the weight. */
+export const propped = (flat) => (flat > 0 && flat < 1 ? smooth((flat - 0.08) / 0.26) * smooth((0.96 - flat) / 0.22) : 0);

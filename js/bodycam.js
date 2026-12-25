@@ -1,7 +1,7 @@
 // The camera strapped to somebody's chest. It is a moment behind the gun, swings past and settles, and goes up and down
 // with every step. shake: how much of all that.
 import { Euler, Quaternion } from 'three';
-import { blow, weak } from './acts.js';
+import { blow, propped, weak } from './acts.js';
 
 const gap = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** A spring that follows a moving goal. */
@@ -49,7 +49,8 @@ export class Bodycam {
     const e = f.sight, breathe = 1 - ads * 0.6, x = Math.cos(a) * 0.014 * w, y = (Math.cos(a * 2 + 0.4) * 0.019 - Math.max(0, Math.cos(a * 2 + 2.2)) ** 4 * 0.012) * w + Math.sin(t * 1.5) * 0.003 * breathe + clamp(s.y.x, -0.25, 0.1), j = (blast * blast * 0.05 + stun * 0.006) * 2, r = () => (Math.random() - 0.5) * j;
     this.bow = (this.bow ?? 0) + ((f.busy?.kneel ? 1 : 0) - (this.bow ?? 0)) * (1 - Math.exp(-6 * dt)); const bow = this.bow * Math.max(0, pitch + 0.95);
     const lean = (wind * 0.05 + thrust * 0.13) * boot; camera.position.set(e.x + c * x + n * lean, e.y + y - thrust * 0.05 * boot, e.z - n * x + c * lean);
-    const cy = yaw + lagY + (drift(t, 1) * 0.0055 * shake + Math.cos(a) * 0.0085 * w) * breathe + r(), cp = pitch + lagP + (drift(t, 5) * 0.005 * shake + Math.cos(a * 2 + 1.1) * 0.0075 * w) * breathe + clamp(s.hitX.x, -0.5, 0.5) - bow + (boot === 1 ? -0.1 * wind - 0.2 * thrust : -0.02 * wind) - (s.ahead.v * 0.0011 * shake) + r(), cr = -f.lean * 0.17 + s.roll.x * loose * 1.6 + Math.cos(a + 0.5) * 0.0095 * w + drift(t, 9) * 0.004 * shake + clamp(s.hitZ.x, -0.5, 0.5) + (thrust * 0.075 - wind * 0.02) * boot + r();
+    let cy = yaw + lagY + (drift(t, 1) * 0.0055 * shake + Math.cos(a) * 0.0085 * w) * breathe + r(), cp = pitch + lagP + (drift(t, 5) * 0.005 * shake + Math.cos(a * 2 + 1.1) * 0.0075 * w) * breathe + clamp(s.hitX.x, -0.5, 0.5) - bow + (boot === 1 ? -0.1 * wind - 0.2 * thrust : -0.02 * wind) - (s.ahead.v * 0.0011 * shake) + r(), cr = -f.lean * 0.17 + s.roll.x * loose * 1.6 + Math.cos(a + 0.5) * 0.0095 * w + drift(t, 9) * 0.004 * shake + clamp(s.hitZ.x, -0.5, 0.5) + (thrust * 0.075 - wind * 0.02) * boot + r();
+    const down = propped(f.flat), over = f.vault ? Math.sin(Math.PI * Math.min(1, f.vault.t)) : 0; if (down || over) { cp -= 0.36 * down + 0.2 * over; cr += 0.07 * down + 0.17 * over; } // the weight goes onto the left hand
     if (this.bow > 0.01) { camera.position.x -= Math.sin(yaw) * 0.13 * this.bow; camera.position.z -= Math.cos(yaw) * 0.13 * this.bow; camera.position.y -= 0.14 * this.bow; } // bent over the work
     camera.rotation.set(cp, cy, cr); const z = 1 + (f.stats.zoom - 1) * ads * 0.6, want = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) / z) * 180) / Math.PI + run * 3; if (Math.abs(camera.fov - want) > 0.02) { camera.fov += (want - camera.fov) * (1 - Math.exp(-18 * dt)); camera.updateProjectionMatrix(); }
     // where the gun points, seen from the camera

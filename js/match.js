@@ -122,10 +122,11 @@ export class Match {
     }
     if (f.rope) return this.hang(f, i, dt);
     // flat on the floor: slower to get into than a crouch, and the legs need room too
-    const wantFlat = (i.prone && (f.flat > 0 || this.roomToLie(f))) || (f.flat > 0.05 && !w.fits(f.x, f.z, f.y, LOW, RADIUS - 0.03)); if (!f.flat) f.lie = f.yaw; f.flat = clamp(f.flat + (wantFlat ? dt : -dt) * 1.9, 0, 1);
+    const wantFlat = (i.prone && (f.flat > 0 || this.roomToLie(f))) || (f.flat > 0.05 && !w.fits(f.x, f.z, f.y, LOW, RADIUS - 0.03)); if (!f.flat) f.lie = f.yaw; const wasFlat = f.flat; f.flat = clamp(f.flat + dt * pace(f) * (wantFlat ? 1.15 : -0.95), 0, 1); if (f.flat >= 0.85 && wasFlat < 0.85) { this.noise(f, 3); this.emit('lie', { f }); } // a knee, a hand, then the belly
+   
     if (f.flat) { f.lie += clamp(Math.atan2(Math.sin(f.yaw - f.lie), Math.cos(f.yaw - f.lie)), -2.4 * dt, 2.4 * dt); f.pitch = clamp(f.pitch, -1.5 + 0.9 * f.flat, 1.5 - 0.7 * f.flat); }
     const wantLow = f.busy?.kneel || (i.crouch && f.kick?.style !== 'boot') || f.flat > 0.05 || (f.low > 0.05 && !w.fits(f.x, f.z, f.y, TALL, RADIUS - 0.03));
-    f.low = clamp(f.low + (wantLow ? dt : -dt) * 5.5, 0, 1);
+    f.low = clamp(f.low + dt * (wantLow ? 4 : -3.4), 0, 1);
     const lean = holding || f.flat > 0.3 ? 0 : i.lean, want = clamp(lean, -1, 1); // no leaning into a wall
     let room = want; if (want) { const e = f.eye, s = Math.sign(want), hit = w.ray(f.x, e.y, f.z, Math.cos(f.yaw) * s, 0, -Math.sin(f.yaw) * s, 0.55); if (hit) room = s * Math.min(Math.abs(want), Math.max(0, (hit.t - 0.17) / 0.36)); }
     f.lean += clamp(room - f.lean, -dt * 6, dt * 6);
@@ -148,24 +149,24 @@ export class Match {
     f.stepped += went;
     if (f.stepped > (running ? 1.35 : 0.95)) { f.stepped = 0; const loud = (running ? 11 : f.flat > 0.3 ? 1.5 : f.low > 0.5 ? 0 : f.pace < 1.95 ? 1.5 : 5) * f.tread; // slow is quiet, whichever way you do it
       if (loud) this.noise(f, loud); this.emit('step', { f, loud, inside: !!roomAt(f.x, f.z, f.y) }); }
-    if (i.vault && !f.was.vault && !holding && !f.flat) { const d = facing(f.yaw), to = f.air ? null : this.outside(f) ?? w.vaultSpot(f.x, f.z, d.x, d.z, f.y); if (to && (this.phase !== 'prep' || (f.team === 'defend' ? !!roomAt(to.x, to.z, to.y) : true))) { const soft = i.quiet || f.low > 0.6; f.vault = { x: f.x, z: f.z, y: f.y, to, t: 0, soft, time: soft ? 1.15 : 0.62 }; // slowly and carefully, or in one go
+    if (i.vault && !f.was.vault && !holding && !f.flat) { const d = facing(f.yaw), to = f.air ? null : this.outside(f) ?? w.vaultSpot(f.x, f.z, d.x, d.z, f.y); if (to && (this.phase !== 'prep' || (f.team === 'defend' ? !!roomAt(to.x, to.z, to.y) : true))) { const soft = i.quiet || f.low > 0.6; f.vault = { x: f.x, z: f.z, y: f.y, to, t: 0, soft, time: (soft ? 1.7 : 1) / pace(f) }; // slowly and carefully, or in one go
       this.breakGlassBetween(f, to); this.emit('vault', { f }); } }
   }
   // ---------- On a rope down the outside wall: attackers only ----------
   hook(f, r, y = f.y) { Object.assign(f, { rope: { ...r, t: 0, v: 0, gone: 0 }, x: r.x, z: r.z, y, vx: 0, vz: 0, vy: 0, air: false, top: y, running: false }); this.noise(f, 4); this.emit('rope', { f }); }
   /** Feet against the wall: up, down and sideways along it. */
   hang(f, i, dt) {
-    const r = f.rope, w = this.world, x = r.axis === 'x', slide = i.z > 0.4 && i.run, pace = f.pace0 * (f.slow > 0 ? 0.5 : 1), over = this.phase === 'end' && this.over; r.t += dt; f.running = false; f.flat = Math.max(0, f.flat - dt * 4); f.low = Math.max(0, f.low - dt * 5); f.lean += clamp((f.busy ? 0 : i.lean) - f.lean, -dt * 5, dt * 5);
-    const still = f.busy || f.kick || over, up = still ? 0 : -i.z * (i.aim ? 0.6 : i.quiet ? 0.7 : i.z < 0 ? (i.run ? 2.1 : 1.45) : slide ? 4.6 : 1.9) * pace; r.v += (up - r.v) * (1 - Math.exp(-9 * dt));
-    let along = x ? Math.cos(f.yaw) : -Math.sin(f.yaw); if (Math.abs(along) < 0.3) along = x ? r.side : -r.side; const move = still ? 0 : i.x * Math.sign(along) * (i.quiet || i.aim ? 0.6 : 1.25) * pace * dt; let went = 0;
+    const r = f.rope, w = this.world, x = r.axis === 'x', slide = i.z > 0.4 && i.run, speed = f.pace0 * (f.slow > 0 ? 0.5 : 1), over = this.phase === 'end' && this.over; r.t += dt; f.running = false; f.flat = Math.max(0, f.flat - dt * 4); f.low = Math.max(0, f.low - dt * 5); f.lean += clamp((f.busy ? 0 : i.lean) - f.lean, -dt * 5, dt * 5);
+    const still = f.busy || f.kick || over, up = still ? 0 : -i.z * (i.aim ? 0.6 : i.quiet ? 0.7 : i.z < 0 ? (i.run ? 2.1 : 1.45) : slide ? 4.6 : 1.9) * speed; r.v += (up - r.v) * (1 - Math.exp(-9 * dt));
+    let along = x ? Math.cos(f.yaw) : -Math.sin(f.yaw); if (Math.abs(along) < 0.3) along = x ? r.side : -r.side; const move = still ? 0 : i.x * Math.sign(along) * (i.quiet || i.aim ? 0.6 : 1.25) * speed * dt; let went = 0;
     const spot = (u, y) => { const n = w.rope(r.axis, r.at, r.side, u, y); return n && y <= n.hi + 0.02 && w.fits(n.x, n.z, Math.max(y, n.lo), 1.7, 0.26) ? n : null; };
     if (move && f.y > r.lo + 0.05) { const n = spot(r.u + move, f.y); if (n) { Object.assign(r, n); f.x = n.x; f.z = n.z; went += Math.abs(move); } }
     const y = clamp(f.y + r.v * dt, r.lo, r.hi); if (y !== f.y) { const n = spot(r.u, y); if (n) { went += Math.abs(y - f.y); f.y = y; r.lo = n.lo; r.hi = n.hi; } else r.v = 0; }
-    f.pace = dt ? went / dt : 0; r.gone += went; f.top = f.y; f.vx = f.vz = 0;
-    if (r.gone > 0.75) { r.gone = 0; const loud = (slide ? 9 : f.pace < 0.9 ? 1.5 : 5) * f.tread; this.noise(f, loud); this.emit('step', { f, loud, wall: true }); }
+    f.speed = dt ? went / dt : 0; r.gone += went; f.top = f.y; f.vx = f.vz = 0;
+    if (r.gone > 0.75) { r.gone = 0; const loud = (slide ? 9 : f.speed < 0.9 ? 1.5 : 5) * f.tread; this.noise(f, loud); this.emit('step', { f, loud, wall: true }); }
     if (f.y <= r.lo + 0.02 && i.z > 0.2 && r.t > 0.3) { f.rope = null; f.y = r.lo; this.noise(f, slide ? 10 : 3); this.emit('land', { f, soft: !slide }); return; } // back on their feet
     if (i.use && !f.was.use && f.y - r.lo < 1.7 && r.t > 0.3) { f.rope = null; f.air = true; return; }
-    if (i.vault && !f.was.vault && !f.busy) { const c = this.climbIn(f); if (!c) return; const soft = i.quiet; f.rope = null; f.vault = { x: f.x, z: f.z, y: f.y, to: c.to, t: 0, soft, time: soft ? 1.3 : 0.7 }; if (c.o?.pane) this.shatter(c.o.pane, f); this.emit('vault', { f }); }
+    if (i.vault && !f.was.vault && !f.busy) { const c = this.climbIn(f); if (!c) return; const soft = i.quiet; f.rope = null; f.vault = { x: f.x, z: f.z, y: f.y, to: c.to, t: 0, soft, time: (soft ? 1.7 : 1.05) / pace(f) }; if (c.o?.pane) this.shatter(c.o.pane, f); this.emit('vault', { f }); }
   }
   /** What somebody on a rope could climb into from here: a window without boards, or the terrace at the top. */
   climbIn(f) {
@@ -198,7 +199,7 @@ export class Match {
       case 'unboard': return on(b.wall.axis, b.wall.at, b.wall.t, mid(b.wall), b.wall.y + 1.3, 0.62);
       case 'charge': return on(b.spot.wall.axis, b.spot.wall.at, b.spot.wall.t, b.spot.wall.axis === 'x' ? b.spot.x : b.spot.z, b.spot.y ?? f.y + 1.25, 0.6);
       case 'wedge': return { ...on(b.door.axis, b.door.at, b.door.t, mid(b.door), b.door.y + 0.06, 0.55), kneel: true };
-      case 'rope': return { at: { x: b.rope.axis === 'x' ? b.rope.u : b.rope.face, y: f.y + 1.95, z: b.rope.axis === 'x' ? b.rope.face : b.rope.u } };
+      case 'rope': return { at: { x: b.rope.axis === 'x' ? b.rope.u : b.rope.face, y: f.y + 1.42, z: b.rope.axis === 'x' ? b.rope.face : b.rope.u } };
       case 'spikes': case 'camera': case 'tripwire': return { at: { x: b.spot.x, y: b.spot.y + 0.04, z: b.spot.z }, kneel: true };
       case 'ram': { const s = this.ramSpot(f); return s ? { at: { ...s.at, y: f.y + 1.2 }, stand: { x: s.at.x + s.hit.nx * 0.98, z: s.at.z + s.hit.nz * 0.98 } } : {}; }
       case 'extinguisher': return { at: ahead(0.52, 1.36) };

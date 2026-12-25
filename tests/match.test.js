@@ -93,3 +93,21 @@ test('a slot lets a drone through and nobody else, and a shut door stops them bo
   assert.ok(d); for (const o of w.openings.filter((q) => q.type === 'slot')) { assert.equal(across(o, 0.16), true, `drone through ${o.id}`); assert.equal(across(o, 0.56), false, `lying down through ${o.id}`); }
   const door = w.openings.find((o) => o.door); assert.equal(across(door, 0.16), false, 'drone, door'); assert.equal(across(door, 1.76), false, 'person, door');
 });
+test('lying down is low and slow, fits through a kicked hole, and you only get up where there is room', () => {
+  const m = begin(); still(m); m.skipPrep(); clearOut(m); const p = m.player, { wall: w, along, near, away, yaw } = thinWall(m.world), x = w.axis === 'x', past = () => (x ? p.z : p.x) - w.at, go = (s, i) => run(m, s, { yaw, ...i });
+  place(p, (near.x + away.x) / 2, (near.z + away.z) / 2, yaw); const from = past(); go(1, { prone: true }); assert.equal(p.flat, 1); assert.ok(p.eye.y < 0.45); m.world.smash(w, along, 0.3, 0.36);
+  go(0.8, { z: -1, prone: true }); const slow = past() - from; assert.ok(slow > 0.2 && slow < 0.9, `${slow}`); go(1.2, { z: -1, prone: true }); go(1);
+  if (Math.abs(past()) < 0.25) assert.ok(p.flat > 0.5, 'still in the hole, so still flat'); go(4, { z: -1, prone: true }); assert.ok(past() > 0.3, 'through'); go(1.5); assert.equal(p.flat, 0);
+});
+test('boards block a doorway, stop nobody forever, and can be shot to look through', () => {
+  for (const level of [0, 1, 2]) {
+    const m = begin('defend', 'plasters'); still(m); const { world } = m, o = world.openings.find((q) => { if (q.type === 'window' || q.ext || q.level !== level || !world.canBoard(q)) return false; return [-1, 1].every((s) => world.fits(q.axis === 'x' ? q.x : q.at + s, q.axis === 'x' ? q.at + s : q.z, q.y, 1.76)); }), x = o.axis === 'x', y = o.y + 1.4, from = x ? { x: o.x, y, z: o.at - 1 } : { x: o.at - 1, y, z: o.z }, to = x ? { ...from, z: o.at + 1 } : { ...from, x: o.at + 1 };
+    clearOut(m); place(m.player, from.x, from.z, x ? Math.PI : -Math.PI / 2, o.y); assert.equal(m.offer(m.player).kind, 'board'); run(m, 2, { use: true, yaw: m.player.yaw }); assert.ok(world.boarded(o)); assert.equal(world.clear(from, to), false); assert.ok(world.path(from.x, from.z, to.x, to.z, null, o.y, o.y), 'bots still know a way');
+    const d = m.drones[0]; Object.assign(d, { x: from.x, z: from.z, y: o.y }); for (let k = 0; k < 40; k++) { if (x) d.z += 0.05; else d.x += 0.05; d.settle(); } assert.ok((x ? d.z : d.x) < o.at + 0.4, 'and no drone gets under them');
+    const w = o.boards; world.smash(w, (x ? from.x : from.z) - w.from, 1.4, 0.12); assert.equal(world.clear(from, to), true); const dir = x ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }; for (let k = 0; k < 3; k++) m.batter(w, m.player, dir, { ...to, y: o.y + 1 }); assert.equal(world.boarded(o), false);
+  }
+});
+test('walking slowly is quiet', () => {
+  const loud = (i) => { const m = begin(); still(m); m.skipPrep(); clearOut(m); place(m.player, 3, -3, -Math.PI / 2); m.noises.length = 0; let most = 0; for (let k = 0; k < 40; k++) { m.step(1 / 30, { ...IDLE, z: -1, yaw: -Math.PI / 2, ...i }); for (const n of m.noises) if (n.by === m.player) most = Math.max(most, n.r); } return most; };
+  assert.ok(loud({ quiet: true }) < loud({}) && loud({}) < loud({ run: true }));
+});

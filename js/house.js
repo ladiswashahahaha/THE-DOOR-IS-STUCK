@@ -80,7 +80,8 @@ export class House {
     for (const w of this.world.walls) {
       if (this.seen.get(w) === w.version) continue;
       this.seen.set(w, w.version);
-      const old = this.loose.get(w); if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } else merge = true;
+      const old = this.loose.get(w); if (w.kind === 'boards') { if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } const g = new THREE.Group(); if (!w.open) this.planks(w).meshes(this.mats, g); g.position.y = w.y ?? 0; this.group.add(g); this.loose.set(w, g); continue; }
+      if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } else merge = true;
       const g = new THREE.Group(); if (!w.open) this.build(w).meshes(this.mats, g); this.group.add(g); this.loose.set(w, g);
       for (const p of w.plates ?? []) if (!p.drawn) { p.drawn = true; this.panel(w, p); }
     }
@@ -93,6 +94,15 @@ export class House {
       if (w.axis === 'x') { p.position.set(mid, w.y, off); p.rotation.y = s > 0 ? 0 : Math.PI; } else { p.position.set(off, w.y, mid); p.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2; }
       const d = new THREE.Mesh(this.flat ??= new THREE.PlaneGeometry(0.84, 0.42), this.mats.get('stencil')); d.position.set(0, 1.36, 0.105); d.rotation.z = 0.03; d.receiveShadow = true; p.add(d); this.panels.add(p);
     }
+  }
+  /** Boards across an opening: planks two squares high, and two uprights behind them. */
+  planks(w) {
+    const h = new Heap(), { nu, nv } = w; for (let v = w.opening.type === 'window' ? Math.round((w.opening.y0 - 0.1) / CELL) : 0; v < nv; v += 2) {
+      let from = -1; const there = (u) => u < nu && (w.has(u, v) || w.has(u, v + 1));
+      for (let u = 0; u <= nu; u++) { if (there(u) && from < 0) from = u; if (there(u) || from < 0) continue; const j = (n) => (hash(v, n, w.id) - 0.5) * 0.09, torn = (n) => (hash(v, n, w.id + 5) - 0.5) * 0.12, a = from * CELL + (from ? torn(from) : j(1)), b = u * CELL + (u < nu ? torn(u) : j(2)), low = w.has(from, v) ? 0.008 : 0.1, high = w.has(from, v + 1) ? 0.186 : 0.1, y = v * CELL + j(3) * 0.1, out = 0.014 + hash(v, 4, w.id) * 0.01; from = -1; if (b - a < 0.03) continue; for (const s of [-1, 1]) this.slab(w, h, 'pine', a, b, y + low, y + high, 0, s * out, 0.6 + hash(v, 7, w.id) * 0.2); }
+    }
+    const lo = w.opening.type === 'window' ? w.opening.y0 - 0.08 : 0.02; for (const c of [0.16, nu * CELL - 0.26]) { const u = Math.floor(c / CELL); let v = Math.round(lo / CELL), s = v; for (; v <= nv; v++) if (v === nv || !w.has(u, v)) { if (v - s > 2) this.slab(w, h, 'pine', c, c + 0.09, s * CELL + 0.02, v * CELL - 0.02, w.side * 0.02, w.side * 0.045, 0.5); s = v + 1; } }
+    return h;
   }
   build(w) { return this.shape(w).lift(w.y); }
   /** One wall, as if its foot were at 0. */
@@ -192,7 +202,7 @@ export class House {
   }
   /** Pink insulation and splinters round the edge of a new hole. */
   stuff(w) {
-    if (!w.soft || w.kind === 'door') return; this.loosen(w);
+    if (!w.soft || w.kind !== 'wall') return; this.loosen(w);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), { nu, nv } = w; w.stuffed ??= new Set();
     const gone = (u, v) => u >= 0 && v >= 0 && u < nu && v < nv && w.whole[v * nu + u] && !w.cells[v * nu + u];
     for (let v = 0; v < nv; v++) for (let u = 0; u < nu; u++) {

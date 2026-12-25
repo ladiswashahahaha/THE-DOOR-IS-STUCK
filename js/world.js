@@ -2,7 +2,7 @@
 // into things, and finding a way through it all. No graphics in here, so the same code runs in the tests and could run an online host.
 import { CELL, HIGH, MAP, STEPS, STOREY, boxOf, levelAt, rampAt, roomAt } from './map.js';
 
-export const RADIUS = 0.27, TALL = 1.76, LOW = 1.16, STEP = 0.3, CLIMB = 0.5, RISE = 0.3; // CLIMB: how much higher the floor may be a step further on; RISE: the same, for planning a route
+export const RADIUS = 0.27, TALL = 1.76, LOW = 1.16, FLAT = 0.56, STEP = 0.3, CLIMB = 0.5, RISE = 0.3; // CLIMB: how much higher the floor may be a step further on; RISE: the same, for planning a route
 const GRID = 0.25, BIN = 2; let looks = 0; // looks: numbers every search through the bins, for all worlds together
 export const OK = 1, DOOR = 2, VAULT = 3, DUCK = 4, SLOT = 5; // what it takes to cross a square of the nav grid
 
@@ -54,16 +54,17 @@ export class World {
     this.sort();
     this.w = Math.round((y.x1 - y.x0) / GRID); this.d = Math.round((y.z1 - y.z0) / GRID); this.levels = map.levels.length; this.floor = this.w * this.d; const n = this.floor * this.levels;
     this.nav = new Uint8Array(n); this.high = new Float32Array(n).fill(NaN); this.tight = new Uint8Array(n); this.via = new Int16Array(n).fill(-1); // high: how high the floor is there
-    this.dirty = null; this.cost = new Float32Array(n); this.from = new Int32Array(n); this.stamp = new Int32Array(n); this.shut = new Int32Array(n); this.run = 0;
+    this.steps = new Uint8Array(n); this.dirty = null; this.cost = new Float32Array(n); this.from = new Int32Array(n); this.stamp = new Int32Array(n); this.shut = new Int32Array(n); this.run = 0;
     for (let l = 0; l < this.levels; l++) for (let i = 0; i < this.floor; i++) { const s = this.spot(i); this.high[l * this.floor + i] = this.surface(l, s.x, s.z); }
     this.survey(y.x0, y.z0, y.x1, y.z1);
   }
   /** Puts everything solid in bins of two by two metres, so a ray or a body only has to look at what is near. */
   sort() {
     const y = this.map.yard; this.bx = y.x0 - 1; this.bz = y.z0 - 1; this.bw = Math.ceil((y.x1 - y.x0 + 2) / BIN); this.bd = Math.ceil((y.z1 - y.z0 + 2) / BIN); this.bins = Array.from({ length: this.bw * this.bd }, () => []);
-    const put = (o, what) => { o.what = what; o.seen = 0; for (let j = this.binZ(o.z0); j <= this.binZ(o.z1); j++) for (let i = this.binX(o.x0); i <= this.binX(o.x1); i++) this.bins[j * this.bw + i].push(o); };
+    const put = (o, what) => this.put(o, what);
     for (const w of this.walls) put(w, 1); for (const b of this.boxes) put(b, 2); for (const p of this.panes) put(p, 3); for (const s of this.slabs) put(s, 4);
   }
+  put(o, what) { o.what = what; o.seen = 0; for (let j = this.binZ(o.z0); j <= this.binZ(o.z1); j++) for (let i = this.binX(o.x0); i <= this.binX(o.x1); i++) this.bins[j * this.bw + i].push(o); }
   binX(x) { return Math.max(0, Math.min(this.bw - 1, Math.floor((x - this.bx) / BIN))); }
   binZ(z) { return Math.max(0, Math.min(this.bd - 1, Math.floor((z - this.bz) / BIN))); }
   /** Calls each(thing) once for everything in the bins under a rectangle. Stops when each returns true. */
@@ -211,6 +212,27 @@ export class World {
     return true;
   }
   openDoor(d) { if (d.open) return; d.open = true; d.version++; this.changed(d, [0, d.nu - 1]); }
+  // Boards over a doorway or a window, nailed to the frame on one side. They break square by square, like a wall.
+  /** The opening somebody at e looks through, close enough to touch: { o, side, t }, or null. */
+  openingAt(e, d, reach = 1.7) {
+    let best = null;
+    for (const o of this.openings) {
+      const x = o.axis === 'x', dn = x ? d.z : d.x; if (o.type === 'garage' || o.type === 'slot' || Math.abs(dn) < 0.2) continue;
+      const t = (o.at - (x ? e.z : e.x)) / dn, u = (x ? e.x : e.z) + (x ? d.x : d.z) * t, v = e.y + d.y * t - (o.y ?? 0); if (t <= 0 || t > reach || t > (best?.t ?? 9) || u < o.a || u > o.b || v < 0 || v > o.y1) continue;
+      best = { o, side: -Math.sign(dn), t };
+    }
+    return best;
+  }
+  boarded(o) { return !!o.boards && !o.boards.open; }
+  canBoard(o) { return o.type !== 'slot' && o.type !== 'garage' && (o.type === 'window' || o.b - o.a < 1.7) && !(o.door && !o.door.open) && !this.boarded(o); }
+  board(o, side) {
+    if (!this.canBoard(o)) return null;
+    const from = o.a - 0.1, to = o.b + 0.1, window = o.type === 'window', gap = window ? o.y0 - 0.1 : 0;
+    const w = new Wall(this.walls.length, { axis: o.axis, at: o.at + side * (o.t / 2 + 0.03), from, to, tall: Math.round((o.y1 + 0.1) / CELL) * CELL, t: 0.05, soft: true, a: 'door', b: 'door', kind: 'boards', holes: [{ a: from, b: to, y0: 0, y1: gap }], ext: o.ext, y: o.y, level: o.level });
+    Object.assign(w, { open: false, kicks: 3, opening: o, side }); o.boards = w; this.walls.push(w); this.put(w, 1); this.changed(w, [0, w.nu - 1]); return w;
+  }
+  /** Too little left to hold? */
+  loose(w) { let left = 0, all = 0; for (let i = 0; i < w.cells.length; i++) { all += w.whole[i]; left += w.cells[i] ? 1 : 0; } return left < all * 0.45; }
   shatter(p) { if (p.broken) return false; return (p.broken = true); }
 
   // ---------- Bodies ----------
@@ -274,7 +296,7 @@ export class World {
   spot(i) { const k = i % this.floor; return { x: this.map.yard.x0 + ((k % this.w) + 0.5) * GRID, z: this.map.yard.z0 + (Math.floor(k / this.w) + 0.5) * GRID, y: this.high[i] }; }
   /** Works out where one can stand, on every floor, for part of the map. */
   survey(x0, z0, x1, z1) {
-    const a = this.gx(x0), b = this.gx(x1), c = this.gz(z0), d = this.gz(z1), notDoor = (w) => w.kind === 'door', { w, nav, high, floor } = this;
+    const a = this.gx(x0), b = this.gx(x1), c = this.gz(z0), d = this.gz(z1), notDoor = (w) => w.kind === 'door' || w.kind === 'boards', { w, nav, high, floor } = this;
     const ways = this.openings.filter((o) => (o.axis === 'x' ? o.b > x0 - 1 && o.a < x1 + 1 && o.at > z0 - 1 && o.at < z1 + 1 : o.b > z0 - 1 && o.a < z1 + 1 && o.at > x0 - 1 && o.at < x1 + 1));
     for (let l = 0; l < this.levels; l++) for (let gz = c; gz <= d; gz++) for (let gx = a; gx <= b; gx++) {
       const i = l * floor + gz * w + gx, y = high[i]; this.via[i] = -1; if (y !== y) { nav[i] = 0; continue; }
@@ -284,8 +306,8 @@ export class World {
         if (o.level !== l) continue; if (o.type === 'slot') { if (!kind && Math.abs((o.axis === 'x' ? x : z) - (o.a + o.b) / 2) <= 0.2 && Math.abs((o.axis === 'x' ? z : x) - o.at) <= o.t / 2 + 0.42) { kind = SLOT; this.via[i] = o.id; } continue; }
         const u = o.axis === 'x' ? x : z, n = Math.abs((o.axis === 'x' ? z : x) - o.at);
         if (n > o.t / 2 + 0.42 || u < o.a + 0.28 || u > o.b - 0.28) continue;
-        if (o.type === 'window') { if (n <= o.t / 2 + 0.3 && this.fits(x, z, y + 0.85, 1.1, 0.2)) { kind = VAULT; this.via[i] = o.id; } }
-        else if (o.door && !o.door.open && this.fits(x, z, y, TALL, RADIUS, notDoor)) { kind = DOOR; this.via[i] = o.id; }
+        if (o.type === 'window') { if (n <= o.t / 2 + 0.3 && this.fits(x, z, y + 0.85, 1.1, 0.2, notDoor)) { kind = VAULT; this.via[i] = o.id; } }
+        else if (((o.door && !o.door.open) || this.boarded(o)) && this.fits(x, z, y, TALL, RADIUS, notDoor)) { kind = DOOR; this.via[i] = o.id; }
       }
       nav[i] = kind;
     }
@@ -321,7 +343,7 @@ export class World {
   }
   /** Can this square be crossed? Something small goes through slots, but can't kick doors or climb. */
   opens(i, small) { const k = this.nav[i]; return small ? k === OK || k === DUCK || k === SLOT : k && k !== SLOT; }
-  /** A way from one place to another: [{ x, z, y, kind, via }], or null. danger(x, z, y): extra cost, so a squad spreads out. y and ty: the heights it starts and ends at. small: for a drone. */
+  /** A way from one place to another: [{ x, z, y, kind, via }], or null. danger(x, z, y, square): extra cost, so a squad spreads out. y and ty: the heights it starts and ends at. small: for a drone. */
   path(x, z, tx, tz, danger = null, y = 0, ty = 0, small = false) {
     this.refresh();
     const start = this.stand(x, z, y), goal = this.stand(tx, tz, ty); if (start < 0 || goal < 0) return null;
@@ -342,7 +364,7 @@ export class World {
         }
         if (shut[j] === run) continue;
         if (len > 1) { const side = s > 0 ? w : -w, a = i + side, b = i + s - side; if (nav[a] !== OK || nav[b] !== OK || nav[j] !== OK) continue; } // no cutting corners
-        const at = danger ? this.spot(j) : null, c = cost[i] + len * (1 + tight[j] * 0.12) + EXTRA[nav[j]] + (at ? danger(at.x, at.z, at.y) : 0);
+        const at = danger ? this.spot(j) : null, c = cost[i] + len * (1 + tight[j] * 0.12) + EXTRA[nav[j]] + (at ? danger(at.x, at.z, at.y, j) : 0);
         if (stamp[j] === run && cost[j] <= c) continue;
         stamp[j] = run; cost[j] = c; from[j] = i; push(j, c + guess(j));
       }

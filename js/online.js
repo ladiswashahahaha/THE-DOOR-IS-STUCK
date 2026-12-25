@@ -19,7 +19,7 @@ export const ACTIONS = ['busy', 'kick', 'vault', 'rope', 'load', 'change', 'toss
 export const OWN = ['x', 'y', 'z', 'vx', 'vz', 'vy', 'low', 'flat', 'lie', 'lean', 'ads', 'bloom', 'wait', 'reload', 'melee', 'stun', 'slow', 'stepped', 'top', 'gun', 'running', 'air', 'light', 'gadgets', 'plates'];
 export const FLIES = ['x', 'y', 'z', 'vx', 'vz', 'vy', 'wait'];
 /** Only of use to the host, or worked out again by everybody. Any other field of a fighter is sent whenever it changes. */
-export const PRIVATE = new Set([...MOTION, ...ACTIONS, 'bleeding', 'vy', 'bloom', 'melee', 'slow', 'stepped', 'top', 'air', 'input', 'was', 'brain', 'guns', 'kit', 'remote', 'person', 'gate', 'home', 'glow', 'spot', 'shotAt', 'dim', 'spotted', 'held', 'diedAt']);
+export const PRIVATE = new Set([...MOTION, ...ACTIONS, 'bleeding', 'vy', 'bloom', 'melee', 'slow', 'stepped', 'top', 'air', 'input', 'was', 'brain', 'guns', 'kit', 'remote', 'person', 'gate', 'home', 'glow', 'spot', 'shotAt', 'dim', 'spotted', 'held']);
 
 const OWN_EVENTS = new Set(['shot', 'step', 'land', 'lie', 'vault', 'rope', 'windup', 'swing', 'torch', 'swap', 'reload', 'load', 'pin', 'toss', 'dry', 'empty', 'nope', 'busy', 'hammer', 'grab', 'letgo', 'droneHop']);
 /** Does whoever did this see it on their own computer before the host has heard of it? */

@@ -68,3 +68,10 @@ test('whoever dies in the middle of something has exactly what the host says the
   p.run(0.5, { a: () => ({ fire: true, pitch: 0.6 }) }); p.host.hurt(A, 500, B, { head: true, how: 'Test' }); p.run(1, { a: () => ({ fire: true, melee: true, gadget: true, swap: true, pitch: 0.6 }) });
   assert.equal(f.alive, false); for (const k of ['gun', 'gadgets', 'plates']) assert.equal(f[k], A[k], k); assert.deepEqual(f.guns.map((g) => [g.ammo, g.spare]), A.guns.map((g) => [g.ammo, g.spare])); for (const k of ['busy', 'kick', 'toss', 'load', 'change']) assert.equal(f[k] ?? null, null, k);
 });
+test('finished off after a long time on the floor: everybody knows when, for the replay', () => {
+  const { p, A, B } = duel({ map: 'house' }), m = p.others.a; p.host.hurt(A, 500, B, { how: 'Test' }); p.run(8); p.host.hurt(A, 5, B, { how: 'Test' }); p.run(0.4); assert.ok(m.player.dead); assert.ok(A.diedAt - A.fellAt > 7); assert.ok(Math.abs(m.player.diedAt - A.diedAt) < 0.01);
+});
+test('somebody who is dragged stays where they were dragged, also when the host looks at another tab', () => {
+  const { p, A, B } = duel({ map: 'house' }), H = p.host.player; p.host.hurt(A, 500, B, { how: 'Test' }); p.run(0.6); A.bleeding.body = [0, 1].map((k) => ({ x: A.x + k * 0.3, y: A.y + 0.1, z: A.z, r: 0.2 })); Object.assign(H, { x: A.x + 0.8, z: A.z, yaw: Math.PI / 2 }); const from = { x: A.x, z: A.z };
+  p.run(0.3, { h: (t) => ({ yaw: Math.PI / 2, melee: t < 0.1 }) }); assert.equal(H.busy?.kind, 'drag'); p.run(2, { h: () => ({ yaw: Math.PI / 2, z: 1 }) }); p.run(0.5, { h: (t) => ({ yaw: Math.PI / 2, melee: t < 0.1 }) }); assert.equal(A.bleeding.by, null); const b = A.bleeding.body[0], q = p.others.b.fighters[A.id]; assert.ok(Math.hypot(A.x - from.x, A.z - from.z) > 1, 'dragged'); assert.ok(Math.hypot(b.x - A.x, b.z - A.z) < 0.1); assert.ok(Math.hypot(q.x - A.x, q.z - A.z) < 0.1);
+});

@@ -37,7 +37,7 @@ export class Materials {
   /** Clothes, skin and gear of one person, all in one picture. */
   person(who, visor) {
     const pic = (k, colour) => { const t = this.texture('../men/' + who + k, colour); t.flipY = false; return t; };
-    if (visor) return this.lit(new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.07, metalness: 0, transparent: true, opacity: 0.5, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false }));
+    if (visor) return this.lit(new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.38, envMapIntensity: 0.35, depthWrite: false }));
     return this.lit(new THREE.MeshStandardMaterial({ map: pic('_c', true), normalMap: pic('_n'), normalScale: new THREE.Vector2(1.1, -1.1), roughnessMap: pic('_r'), roughness: 1, metalness: 0 }));
   }
   /** Another tint of the same thing. */

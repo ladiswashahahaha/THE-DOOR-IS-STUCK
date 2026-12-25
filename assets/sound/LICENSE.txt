@@ -1,0 +1,17 @@
+All recordings here are CC0 (public domain, https://creativecommons.org/publicdomain/zero/1.0/): free to use and change, no credit needed.
+Credit all the same. tools/sounds.py says which take came from which recording; they were cut, mixed and compressed for this game.
+
+Guns, reloads and shotgun pump   The Free Firearm Sound Library, by Ben Jaszczak and his Kickstarter backers
+                                 https://github.com/buddingmonkey/FreeFirearmsSFXLibrary, https://opengameart.org/content/the-free-firearm-sound-library
+
+From OpenGameArt (https://opengameart.org/content/ and then the name), copied from the CC0 collection https://github.com/zuujis-cc0
+100-cc0-sfx, 100-cc0-sfx-2, 100-cc0-metal-and-wood-sfx, 75-cc0-breaking-falling-hit-sfx, 25-cc0-bang-firework-sfx   rubberduck
+68-workshop-sounds                                            bart
+37-hitspunches, 35-wooden-crackshitsdestructions, 15-vocal-male-strainhurtpainjump-sounds, 12-wet-towel-hittingfallingpunching-floor-sounds,
+swish-bamboo-stick-weapon-swhoshes, fantozzis-footsteps-grasssand-stone                                           qubodup
+different-steps-on-wood-stone-leaves-gravel-and-mud, glass-break                                                  TinyWorlds
+50-rpg-sound-effects, Impact Sounds (https://kenney.nl/assets/impact-sounds)                                      Kenney
+crickets-ambient-noise-loopable   Wolfgang_        park-ambiences, cannon-fire   Thimras        radio-noise-1   Kresiek The Furry
+motor-sound-effect   EZduzziteh                    compressed-gas-leak-sfx   0new4y             camera   themightyglider
+
+The smoke alarm's chirp, the timer's beep and the ringing in your ears are made in code, because the real ones are plain tones too.

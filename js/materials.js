@@ -50,6 +50,7 @@ export class Materials {
     else if (name === 'leaves') { const t = this.texture('leaf_c', true); t.flipY = false; m = this.lit(new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.62, metalness: 0 })); m.forceSinglePass = true; }
     else if (GLOW[name]) { const [c, s] = GLOW[name]; m = new THREE.MeshBasicMaterial({ color: new THREE.Color(...c).multiplyScalar(s * (name === 'bulb' ? 0.35 : 0.3)) }); }
     else if (name === 'domeglass') m = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.6, 1.9) });
+    else if (name === 'visor') m = this.lit(new THREE.MeshStandardMaterial({ color: 0x30383c, transparent: true, opacity: 0.12, roughness: 0.12, metalness: 0, depthWrite: false }));
     else if (['portrait', 'stencil', 'dust'].includes(name)) m = this.lit(new THREE.MeshStandardMaterial({ map: this.texture(name + '_c', true), roughness: name === 'portrait' ? 0.5 : 0.95, transparent: name !== 'portrait', depthWrite: name === 'portrait', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     else {
       const spec = MATS[variant]; if (!spec) { console.warn('no material', name); return this.get('paint'); }

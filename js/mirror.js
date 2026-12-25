@@ -23,7 +23,7 @@ export class Mirror extends Match {
   sides({ side, score }) { this.side = this.same ? side : this.other(side); this.score = this.same ? [...score] : [score[1], score[0]]; }
   prepare({ side, round, score }) { useMap(this.map.id); this.sites = SITES; this.round = round; this.sides({ side, score }); this.phase = 'pick'; }
   // What only the host may decide. Here it does nothing.
-  hurt() {} shatter() {} breakGnome() {} kick() {} batter() {} giveWay() {} unboard() {} land() {} plant() {} ping() {} tell() {} noise() {} cloud() {} ramDown() {} finish() {} judge() {} bang() {} burst() {} takeOver() {}
+  hurt() {} shatter() {} breakGnome() {} kick() {} batter() {} giveWay() {} unboard() {} land() {} plant() {} ping() {} tell() {} noise() {} cloud() {} ramDown() {} cutOut() {} pryOpen() {} dent() {} finish() {} judge() {} bang() {} burst() {} takeOver() {}
   emit(type, data) { if (this.mute) return; const e = { type, ...data }; if (foretold(e)) this.events.push(e); }
 
   /** The host started the round. */

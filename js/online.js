@@ -12,15 +12,15 @@ export const writeMoment = (c) => [round(c.dt, 1e5), round(c.input.x, 1e3), roun
 export const readMoment = ([dt, x, z, yaw, pitch, lean, b]) => ({ dt: num(dt, 0.0005, 0.05), input: { ...IDLE, x: num(x, -1, 1), z: num(z, -1, 1), yaw: num(yaw, -1e4, 1e4), pitch: num(pitch, -1.6, 1.6), lean: num(lean, -1, 1), ...pressed(num(b, 0, 1 << BUTTONS.length) | 0) } });
 
 /** What changes all the time, sent over and over and smoothed on the other side. */
-export const MOTION = ['x', 'y', 'z', 'yaw', 'pitch', 'low', 'flat', 'lie', 'lean', 'ads', 'pace', 'vx', 'vz', 'reload', 'stun', 'wait'], TURNS = new Set(['yaw', 'lie']);
+export const MOTION = ['x', 'y', 'z', 'yaw', 'pitch', 'low', 'flat', 'lie', 'lean', 'ads', 'pace', 'vx', 'vz', 'reload', 'stun', 'wait', 'shield'], TURNS = new Set(['yaw', 'lie']);
 /** What somebody is doing with their hands or feet. Sent when it starts or changes; the seconds are counted on the other side. */
 export const ACTIONS = ['busy', 'kick', 'vault', 'rope', 'load', 'change', 'toss'];
 /** What a person's own computer has to know exactly to carry on from. */
-export const OWN = ['x', 'y', 'z', 'vx', 'vz', 'vy', 'low', 'flat', 'lie', 'lean', 'ads', 'bloom', 'wait', 'left', 'reload', 'melee', 'stun', 'slow', 'stepped', 'top', 'gun', 'running', 'air', 'light', 'gadgets', 'plates'];
+export const OWN = ['x', 'y', 'z', 'vx', 'vz', 'vy', 'low', 'flat', 'lie', 'lean', 'ads', 'bloom', 'wait', 'left', 'reload', 'melee', 'stun', 'slow', 'stepped', 'top', 'gun', 'running', 'air', 'light', 'gadgets', 'plates', 'guard', 'shield'];
 export const FLIES = ['x', 'y', 'z', 'vx', 'vz', 'vy', 'wait'];
 /** Only of use to the host, or worked out again by everybody. Any other field of a fighter is sent whenever it changes. */
 export const PRIVATE = new Set([...MOTION, ...ACTIONS, 'bleeding', 'vy', 'bloom', 'left', 'melee', 'slow', 'stepped', 'top', 'air', 'input', 'was', 'brain', 'guns', 'kit', 'remote', 'person', 'gate', 'home', 'glow', 'spot', 'shotAt', 'dim', 'spotted', 'held', 'diedAt']);
 
-const OWN_EVENTS = new Set(['shot', 'step', 'land', 'lie', 'vault', 'rope', 'windup', 'swing', 'torch', 'swap', 'reload', 'load', 'pin', 'toss', 'dry', 'empty', 'nope', 'busy', 'hammer', 'grab', 'letgo', 'droneHop']);
+const OWN_EVENTS = new Set(['shot', 'step', 'land', 'lie', 'vault', 'rope', 'windup', 'swing', 'torch', 'swap', 'reload', 'load', 'pin', 'toss', 'dry', 'empty', 'nope', 'busy', 'hammer', 'grab', 'letgo', 'droneHop', 'pump', 'raise']);
 /** Does whoever did this see it on their own computer before the host has heard of it? */
 export const foretold = (e) => OWN_EVENTS.has(e.type) || (e.type === 'impact' && !e.melee) || (e.type === 'gadget' && ['flash', 'smoke', 'frag'].includes(e.kind));

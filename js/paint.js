@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { SKINS } from './skins.js';
 
 const KINDS = ['solid', 'camo', 'digital', 'tiger', 'spray', 'hazard', 'check', 'heat', 'folded', 'paper', 'brick', 'wrap', 'split', 'brushed'];
-const METAL = new Set(['gunmetal']), REST = new Set(['polymer', 'walnut', 'helmet']), ALSO = { revolver: ['steel'] }; // which materials count as what. ALSO: more metal on this gun
+const METAL = new Set(['gunmetal']), REST = new Set(['polymer', 'walnut', 'helmet', 'tan', 'olive']), ALSO = { revolver: ['steel'], sawnoff: ['steel'] }; // which materials count as what. ALSO: more metal on this gun
 const PARTS = /^(gun|mag|rail)_|^grip_(vertical|stop)$/; // what gets painted. Sights, lights and what sits on the barrel stay black.
 
 const NOISE = `

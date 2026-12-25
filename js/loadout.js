@@ -22,7 +22,7 @@ export function clean(raw, side) {
 }
 /** The gun's own numbers after its parts and the hands that hold it. */
 export function tune(id, parts, stats) {
-  const g = { ...GUNS[id], id, climb: 1, sway: 1, quiet: false, laser: false }, aim = stats.aim - POINTS.usual, quick = stats.hands - POINTS.usual;
+  const g = { ...GUNS[id], id, climb: 1, sway: 1, quiet: !!GUNS[id].quiet, laser: false }, aim = stats.aim - POINTS.usual, quick = stats.hands - POINTS.usual;
   if (parts) for (const p of Object.keys(PARTS)) { const x = PARTS[p][parts[p]]; for (const [k, v] of Object.entries(x.by)) g[k] *= v; if (x.zoom) g.zoom = x.zoom; g.quiet ||= !!x.quiet; g.laser ||= !!x.laser; }
   g.kick *= 1 - 0.08 * aim; g.climb *= 1 - 0.07 * aim; g.spread *= 1 - 0.06 * aim; g.sway *= 1 - 0.1 * aim;
   g.reload *= 1 - 0.07 * quick; g.raise *= 1 - 0.08 * quick; g.swap = 1 * (1 - 0.09 * quick);

@@ -28,13 +28,22 @@ const GRIP = {
   empty: { T: 2.3, L: [[0, 'guard'], [0.1, 'guard'], [0.5, 'pouch'], [0.72, 'pouch'], [1.06, 'below'], [1.22, 'well'], [1.34, 'well'], [1.6, 'bolt'], [1.7, 'bolt'], [1.82, 'pull'], [1.92, 'off'], [2.22, 'guard']], mag: [[0, 'gun'], [0.18, 'none'], [0.7, 'new'], [1.22, 'gun']], pose: [[0, 'ready'], [0.2, 'side'], [1.3, 'side'], [1.6, 'cant'], [1.86, 'cant'], [2.25, 'ready']], slide: [[0, 0.8], [1.7, 0.8], [1.82, 1], [1.84, 1], [1.87, 0]], marks: [[0.18, 'out'], [0.18, 'drop'], [0.52, 'cloth'], [1.22, 'in'], [1.76, 'bolt']], jolts: [[0.18, -0.2], [1.22, 1.2], [1.87, 1]] },
 };
 const WHEEL = { T: 4.0, L: [[0, 'guard'], [0.32, 'wheel'], [0.62, 'wheel'], [0.86, 'rod'], [0.94, 'rodin'], [1.04, 'rod'], [1.14, 'rodin'], [1.26, 'rod'], [1.64, 'pouch'], [1.92, 'pouch'], [2.38, 'behind'], [2.6, 'load'], [2.8, 'load'], [2.98, 'behind'], [3.14, 'wheel'], [3.4, 'wheel'], [3.85, 'guard']], mag: [[0, 'gun'], [0.94, 'none'], [1.88, 'new'], [2.6, 'gun']], open: [[0, 0], [0.36, 0], [0.58, 1], [3.18, 1], [3.36, 0]], pose: [[0, 'ready'], [0.32, 'side'], [0.62, 'side'], [0.84, 'up'], [1.26, 'up'], [1.8, 'down'], [2.98, 'down'], [3.36, 'side'], [3.9, 'ready']], slide: [[0, 0]], marks: [[0.42, 'open'], [0.94, 'eject'], [1.66, 'cloth'], [2.6, 'in'], [3.34, 'close']], jolts: [[0.94, -0.6], [1.14, -0.4], [2.6, 0.7], [3.36, 0.9]] };
+// Two barrels that break open at the hinge: down they go, the old shells jump out, two new ones go in, and it is snapped shut.
+const BREAK = { T: 3.1, L: [[0, 'guard'], [0.56, 'guard'], [0.98, 'pouch'], [1.24, 'pouch'], [1.68, 'breech'], [1.84, 'breechin'], [1.92, 'breechin'], [2.04, 'breech'], [2.36, 'guard'], [3.1, 'guard']], mag: [[0, 'gun'], [0.52, 'none'], [1.2, 'new'], [1.86, 'gun']], open: [[0, 0], [0.24, 0], [0.48, 1], [2.42, 1], [2.6, 0]], pose: [[0, 'ready'], [0.3, 'broken'], [2.44, 'broken'], [2.95, 'ready']], slide: [[0, 0]], marks: [[0.26, 'open'], [0.52, 'eject'], [1.0, 'cloth'], [1.86, 'in'], [2.58, 'close']], jolts: [[0.48, -0.5], [1.86, 0.5], [2.6, 1.1]] };
+// ---------- A bolt that is worked by hand ----------
+export const BOLT = { time: 1.12 };
+/** t: seconds since the shot. hand: the right hand is on the handle. turn: the handle is up. back: the bolt is back. */
+export function cycling(t, out = {}) { out.hand = smooth((t - 0.1) / 0.24) * (1 - smooth((t - 0.88) / 0.22)); out.turn = smooth((t - 0.34) / 0.1) * (1 - smooth((t - 0.78) / 0.1)); out.back = smooth((t - 0.44) / 0.13) * (1 - smooth((t - 0.63) / 0.15)); out.on = t > 0.1 && t < BOLT.time; return out; }
+/** What somebody's right hand does with the bolt of this gun now: after a shot, or at the end of a reload. */
+export const bolting = (f, id, out) => (id !== 'bolt' ? null : cycling(f.load && f.reload > 0 ? (f.load.plan.cycle ? f.load.t - f.load.plan.cycle : 9) : f.wait > 0 ? f.stats.delay - f.wait : 9, out));
+const HAND = { kept: MAG.kept, empty: { T: 3.15, cycle: 1.82, L: [...MAG.empty.L.slice(0, 9), [2.3, 'guard']], mag: MAG.empty.mag, pose: [[0, 'ready'], [0.26, 'side'], [1.84, 'side'], [2.2, 'ready']], slide: [[0, 0]], marks: [...MAG.empty.marks.slice(0, 4), [2.28, 'bolt']], jolts: [[0.3, -0.3], [1.62, 1], [1.84, 0.7], [2.45, -0.4], [2.62, 0.5]] } };
 /** Shells go in one at a time, so how long it takes depends on how many. */
 function shells(n, empty) {
   const L = [[0, 'guard'], [0.42, 'saddle']], mag = [[0, 'none'], [0.44, 'new']], marks = [[0.36, 'cloth']], jolts = []; let t = 0.46;
   for (let k = 0; k < n; k++) { L.push([t + 0.27, 'port'], [t + 0.4, 'portin'], [t + 0.46, 'portin'], [t + 0.7, k < n - 1 ? 'saddle' : 'guard']); mag.push([t + 0.42, 'none']); if (k < n - 1) mag.push([t + 0.68, 'new']); marks.push([t + 0.4, 'in']); jolts.push([t + 0.4, 0.45]); t += 0.72; }
   const pose = [[0, 'ready'], [0.36, 'port'], [t - 0.25, 'port'], [t + 0.12, 'ready']], slide = [[0, 0]], close = t - 0.26; if (empty) { slide.push([t + 0.14, 0], [t + 0.28, 1], [t + 0.34, 1], [t + 0.46, 0]); marks.push([t + 0.2, 'pump']); jolts.push([t + 0.28, -0.7], [t + 0.46, 1]); } return { T: t + (empty ? 0.6 : 0.16), L, mag, marks, jolts, pose, slide, close, open: null };
 }
-const KIND = { pistol: GRIP, autopistol: GRIP, revolver: { kept: WHEEL, empty: WHEEL } }, USUAL = { pistol: 2, autopistol: 2, revolver: 4, shotgun: 3 };
+const KIND = { pistol: GRIP, autopistol: GRIP, hush: GRIP, bolt: HAND, revolver: { kept: WHEEL, empty: WHEEL }, sawnoff: { kept: BREAK, empty: BREAK } }, USUAL = { pistol: 2, autopistol: 2, hush: 2, revolver: 4, shotgun: 3, sawnoff: 3.1 };
 /** What a reload is going to be. seconds: how long this gun takes, from its own numbers. */
 export function load(id, seconds, empty, room) { const plan = id === 'shotgun' ? shells(room, empty) : (KIND[id] ?? MAG)[empty ? 'empty' : 'kept'], rate = (USUAL[id] ?? 2.9) / seconds; return { id, plan, rate, empty, t: 0, time: plan.T / rate }; }
 const leg = (list, t) => { let n = 0; while (n < list.length - 1 && list[n + 1][0] <= t) n++; const a = list[n], b = list[n + 1] ?? a; return [a[1], b[1], b === a ? 1 : (t - a[0]) / (b[0] - a[0])]; };
@@ -47,7 +56,7 @@ export function loading(l, out = {}) {
 /** How the gun is held for each part of a reload, as changes from the ready position: right, up, back, muzzle up, muzzle left, top left. */
 export const HELD = {
   long: { ready: [0, 0, 0, 0, 0, 0], side: [0.126, -0.113, -0.082, 0.5, 0.55, -0.55], cant: [0.095, -0.13, -0.023, 0.32, 0.42, 0.18], port: [0.144, -0.099, -0.101, 0.4, 0.5, -1] },
-  small: { ready: [0, 0, 0, 0, 0, 0], side: [-0.03, 0.055, 0.05, 0.42, 0.1, -0.42], cant: [0.07, -0.019, 0.034, 0.2, 0.35, 0.05], up: [0.055, -0.222, -0.039, 0.85, 0.35, -0.25], down: [0.108, 0.051, -0.017, -0.3, 0.4, -0.1] },
+  small: { ready: [0, 0, 0, 0, 0, 0], side: [-0.03, 0.055, 0.05, 0.42, 0.1, -0.42], cant: [0.07, -0.019, 0.034, 0.2, 0.35, 0.05], up: [0.055, -0.222, -0.039, 0.85, 0.35, -0.25], down: [0.108, 0.051, -0.017, -0.3, 0.4, -0.1], broken: [-0.01, -0.035, -0.07, 0.12, 0.3, -0.3] },
 };
 export const heldAt = (small, [a, b, k]) => { const H = HELD[small ? 'small' : 'long'], p = H[a] ?? H.ready, q = H[b] ?? H.ready; return p.map((v, i) => v + (q[i] - v) * k); };
 /** Places on the body, as the camera on the chest sees them: palm, fingers, thumb. people.js turns them round for everybody else. */

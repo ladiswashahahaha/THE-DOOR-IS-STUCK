@@ -27,7 +27,7 @@ export class Fighter {
   constructor(id, name, team, kit, bot) {
     const k = clean(kit, team), able = ABILITIES[k.ability], b = body(k.stats), parts = { sight: k.sight, muzzle: k.muzzle, grip: k.grip }, op = typeof kit === 'string' ? kit : null;
     Object.assign(this, { id, name, team, op, bot, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, low: 0, flat: 0, lie: 0, lean: 0, vx: 0, vz: 0, vy: 0, kit: k, title: k.name, max: b.max, pace0: b.pace, tread: b.tread, work: b.work, hp: b.max, alive: true, up: 1, ads: 0,
-      guns: [[k.gun, parts, k.skin], [k.arm, null, k.armskin]].map(([id, on, skin]) => { const s = tune(id, on, k.stats); return { id, parts: on, skin, s, ammo: s.clip, spare: s.spare }; }), gun: 0, wait: 0, reload: 0, bloom: 0, held: false, gadgets: able.count, gadget: k.ability, busy: null, plates: team === 'defend' ? RULES.plates : 0,
+      guns: [[k.gun, parts, k.skin], [k.arm, null, k.armskin]].map(([id, on, skin]) => { const s = tune(id, on, k.stats); return { id, parts: on, skin, s, ammo: s.clip, spare: s.spare }; }), gun: 0, wait: 0, left: 0, reload: 0, bloom: 0, held: false, gadgets: able.count, gadget: k.ability, busy: null, plates: team === 'defend' ? RULES.plates : 0,
       stun: 0, slow: 0, melee: 0, kick: null, vault: null, rope: null, spotted: 0, stepped: 0, was: {}, kills: 0, input: { ...IDLE }, hurtFrom: null, hurtAt: -9, bleeding: null, dead: false, light: !bot, glow: 0, spot: null, shotAt: -9 });
   }
   get stats() { return this.guns[this.gun].s; }
@@ -68,10 +68,10 @@ export class Match {
     Object.assign(this, { phase: 'prep', clock: RULES.prep, over: null, device: null, falling: [], fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], known: { attack: new Map(), defend: new Map() }, roundTime: 0 });
     const taken = this.people.map((p) => p.name), names = NAMES.filter((n) => !taken.includes(n)).sort(() => this.random() - 0.5), want = { ...picks, [this.me]: { kit: pick, spot } }; let id = 0;
     for (const team of ['attack', 'defend']) {
-      const mine = team === this.side, n = this.size[mine ? 0 : 1], here = this.people.filter((p) => p.mine === mine).slice(0, n), ops = opsOf(team).map((o) => o.id), bots = n < ops.length ? ops.sort(() => this.random() - 0.5).slice(0, n) : ops.slice(0, n);
+      const mine = team === this.side, n = this.size[mine ? 0 : 1], here = this.people.filter((p) => p.mine === mine).slice(0, n), pool = opsOf(team).map((o) => o.id).sort(() => this.random() - 0.5), has = new Set(here.map((p) => (OPS[want[p.id]?.kit ?? opsOf(team)[0].id] ?? want[p.id].kit).ability)), bots = []; // the bots bring what you don't, and no two of them the same
+      for (const o of pool) if (bots.length < n - here.length && !has.has(OPS[o].ability)) { has.add(OPS[o].ability); bots.push(o); } for (const o of pool) if (bots.length < n - here.length && !bots.includes(o)) bots.push(o);
       for (const p of here) {
-        const kit = want[p.id]?.kit ?? opsOf(team)[0].id, own = typeof kit === 'string' ? kit : null, same = bots.findIndex((o) => o === own || (!own && OPS[o].ability === kit.ability)); bots.splice(same < 0 ? bots.length - 1 : same, 1); // the bots bring what you don't
-        this.fighters.push(Object.assign(new Fighter(id++, p.name, team, kit, false), { person: p.id }));
+        this.fighters.push(Object.assign(new Fighter(id++, p.name, team, want[p.id]?.kit ?? opsOf(team)[0].id, false), { person: p.id }));
       }
       for (const op of bots) this.fighters.push(new Fighter(id++, names.pop(), team, op, true));
     }
@@ -274,14 +274,15 @@ export class Match {
     const took = (pressed('melee') || (pressed('fire') && f.busy?.kind === 'drag')) && !f.vault && grab(this, f); // a teammate on the floor: take hold, or let go
     this.useThings(f, dt); if (f.kick) this.kicking(f, dt);
     if (f.reload > 0) this.loading(f, dt, pressed('fire')); else f.load = null; if (f.change) this.changing(f, dt); if (f.toss) this.tossing(f, dt);
+    if (f.left && (f.reload > 0 || f.busy || f.vault || f.change || f.toss || f.kick || f.running || !g.ammo)) f.left = 0; // whatever else the hands do ends a burst
     if (!f.busy && !f.vault && !f.change && !f.toss && !took) {
       if (pressed('swap')) { f.change = { t: 0, time: f.stats.swap, to: 1 - f.gun, from: f.gun, done: false }; f.reload = 0; this.emit('swap', { f }); }
       else if (pressed('melee') && f.melee <= 0 && !f.flat) this.strike(f);
       else if (pressed('gadget')) this.useGadget(f);
       if (f.change || f.toss || f.busy) { /* hands full */ }
       else if (((i.reload && !was.reload) || (!g.ammo && pressed('fire'))) && f.reload <= 0 && !f.kick && g.ammo < s.clip && g.spare > 0) { f.load = load(g.id, s.reload, !g.ammo, Math.min(s.clip - g.ammo, g.spare)); f.reload = f.load.time; this.emit('reload', { f, id: g.id, time: f.reload }); }
-      else if (i.fire && (s.auto || !was.fire) && f.wait <= 0 && f.reload <= 0 && f.melee < 0.3 && (f.flat < 0.05 || f.flat > 0.9) && !(this.phase === 'prep' && f.team === 'attack')) {
-        if (g.ammo > 0) this.shoot(f, g, s); else if (!was.fire) this.emit('dry', { f });
+      else if (((i.fire && (s.auto || !was.fire)) || f.left > 0) && f.wait <= 0 && f.reload <= 0 && f.melee < 0.3 && (f.flat < 0.05 || f.flat > 0.9) && !(this.phase === 'prep' && f.team === 'attack')) {
+        if (g.ammo > 0) { this.shoot(f, g, s); if (s.burst) { f.left = g.ammo ? (f.left > 0 ? f.left : s.burst) - 1 : 0; f.wait = f.left ? s.delay : s.gap; } } else if (!was.fire) this.emit('dry', { f });
       }
     }
     f.was = { ...i };
@@ -333,7 +334,7 @@ export class Match {
         if (!soft) return at;
         const along = (hit.wall.axis === 'x' ? at.x : at.z) - hit.wall.from;
         if (w.smash(hit.wall, along + d.x * 1e-3, at.y - hit.wall.y, s.hole)) { this.emit('wall', { wall: hit.wall }); this.sag(hit.wall, f, d); }
-        power *= hit.wall.kind === 'wall' ? 0.68 : 0.85;
+        power *= hit.wall.kind === 'wall' ? s.pierce ?? 0.68 : Math.max(0.85, s.pierce ?? 0);
       }
       const go = t + 0.02; o = { x: o.x + d.x * go, y: o.y + d.y * go, z: o.z + d.z * go }; gone += go;
     }

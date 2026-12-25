@@ -12,9 +12,9 @@ const still = { x: 0, z: 0, run: false, crouch: false, prone: false, quiet: fals
 export function planRound(m) {
   const { brief, random } = m, shuffle = (l) => [...l].sort(() => random() - 0.5);
   // two at each site and one who walks about. Whoever starts at a site keeps it.
-  const defenders = m.team('defend'), home = [0, 1, 1, 0, -1], used = [new Set(), new Set()];
+  const defenders = m.team('defend'), used = [new Set(), new Set()];
   defenders.forEach((f, k) => {
-    if (!f.bot) return; const own = home[k], roams = own < 0, s = brief.sites[roams ? 0 : own], spots = roams ? brief.roam : s.anchors, taken = used[Math.max(0, own)];
+    if (!f.bot) return; const own = f.home === 2 ? -1 : f.home, roams = own < 0, s = brief.sites[roams ? 0 : own], spots = roams ? brief.roam : s.anchors, taken = used[Math.max(0, own)];
     const post = roams ? spots[Math.floor(random() * Math.min(5, spots.length))] : shuffle(spots).find((p) => !taken.has(p)) ?? spots[0]; taken.add(post);
     const seals = shuffle(s.seals).filter((w) => !taken.has(w.wall)), seal = roams ? null : seals[0] ?? null; if (seal) taken.add(seal.wall);
     Object.assign(f.brain, { site: roams ? null : own, post, roams, seal });
@@ -25,11 +25,13 @@ export function planRound(m) {
   guards.forEach((f) => { f.brain.liesDown = f.stats.pellets === 1 && random() < 0.35; });
   // the attackers settle on one of the two, and go in by different ways, some by the balconies
   const goal = (m.target = Math.floor(random() * 2)), site = m.sites[goal], plan = brief.sites[goal], attackers = m.team('attack').filter((f) => f.bot);
-  const ways = brief.entries.map((o) => ({ o, far: far(o, m.gate) * 0.55 + 0.6 * far(o, site) + random() * 11 })).sort((a, b) => a.far - b.far).slice(0, 4), charges = shuffle(plan.charges);
-  attackers.forEach((f, k) => { Object.assign(f.brain, { site: goal, entry: ways[(k >> 1) % ways.length].o, hold: 4 + random() * 7 + (k >> 1) * 9, patience: 0.8 + random() * 1.4, breach: f.gadget === 'charge' ? charges.pop() ?? null : null, spot: plan.anchors[k % plan.anchors.length] }); });
+  // whoever starts together goes in together, by a way in near them that nobody else has
+  const ways = new Map(), charges = shuffle(plan.charges);
+  for (const f of attackers) if (!ways.has(f.gate)) ways.set(f.gate, brief.entries.filter((o) => ![...ways.values()].includes(o)).map((o) => ({ o, far: far(o, f.gate) * 0.55 + 0.6 * far(o, site) + random() * 11 })).sort((a, b) => a.far - b.far)[0].o);
+  attackers.forEach((f, k) => { Object.assign(f.brain, { site: goal, entry: ways.get(f.gate), hold: 4 + random() * 7 + (k >> 1) * 9, patience: 0.8 + random() * 1.4, breach: f.gadget === 'charge' ? charges.pop() ?? null : null, spot: plan.anchors[k % plan.anchors.length] }); });
   // one or two of them take a rope to a window upstairs
-  const ropes = brief.ropes.map((o) => ({ o, far: far(o, m.gate) * 0.3 + far(o, site) + random() * 12 })).sort((a, b) => a.far - b.far), climbers = shuffle(attackers.filter((f) => !f.brain.breach)).slice(0, Math.min(ropes.length, Math.floor(random() * 3)));
-  climbers.forEach((f, k) => { Object.assign(f.brain, { rope: ropes[k].o, other: f.brain.entry, entry: ropes[k].o, hold: 2 + random() * 9 }); });
+  const ropes = [...brief.ropes], climbers = shuffle(attackers.filter((f) => !f.brain.breach)).slice(0, Math.min(ropes.length, Math.floor(random() * 3)));
+  climbers.forEach((f) => { const o = ropes.map((o) => ({ o, far: far(o, f.gate) * 0.3 + far(o, site) + random() * 12 })).sort((a, b) => a.far - b.far)[0].o; ropes.splice(ropes.indexOf(o), 1); Object.assign(f.brain, { rope: o, other: f.brain.entry, entry: o, hold: 2 + random() * 9 }); });
 }
 
 export class Brain {
@@ -65,7 +67,7 @@ export class Brain {
       if (!o.alive || o.team === f.team) continue;
       const dx = o.x - e.x, dz = o.z - e.z, dist = Math.hypot(dx, dz), front = (dx * d.x + dz * d.z) / (dist || 1);
       if (front < (dist < 2.2 ? -0.2 : 0.35) && o !== this.foe) continue;
-      if (dist > 34) continue;
+      if (dist > 34 || (dist > 5 && m.arriving(o))) continue;
       if (!m.sees(e, o.chest) && !m.sees(e, o.eye)) continue;
       const reach = m.seenFrom(o, e) * (o === this.foe ? 1.4 : 1); if (dist > reach) continue; o.dim = Math.max(0.5, Math.min(1, 1.35 - dist / reach)); // people in the dark are hard to make out
       const score = dist * (o === this.foe ? 0.7 : 1); if (score < near) { near = score; best = o; }

@@ -49,7 +49,10 @@
     <nav class="flat"><button data-go="start" class="big">Start</button><button data-go="title">Back</button></nav>
   </section>
   <section id="pick" hidden>
-    <p class="over" id="roundline"></p><h2 id="job"></h2><p class="lead" id="jobtext"></p>
+    <div class="where">
+      <div><p class="over" id="roundline"></p><h2 id="job"></h2><p class="lead" id="jobtext"></p><small id="spotline">Where you start</small><div id="spots" class="pick" role="group" aria-labelledby="spotline"></div></div>
+      <div id="plan" aria-hidden="true"></div>
+    </div>
     <div id="ops"></div>
     <nav class="flat"><button data-go="begin" class="big">Go in</button><button data-go="kit">Change loadout</button></nav>
   </section>

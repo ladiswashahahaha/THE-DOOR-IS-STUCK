@@ -7,10 +7,10 @@ export class Drone {
   constructor(m, f) { Object.assign(this, { m, f, team: f.team, alive: true, back: 0, vx: 0, vz: 0, vy: 0, pitch: 0, roll: 0, spun: 0, wait: 0, marks: 0, was: {}, way: null, think: 0, target: null }); this.n = m.drones.length; this.place(); }
   /** In front of an outside slot, on the side of the attackers. */
   place() {
-    const { m, f } = this, who = this.n, near = m.world.openings.filter((o) => o.ext && o.type === 'slot' && Math.abs(o.y ?? 0) < 0.5).sort((a, b) => Math.hypot(a.x - m.gate.x, a.z - m.gate.z) - Math.hypot(b.x - m.gate.x, b.z - m.gate.z)), o = near[Math.min(near.length - 1, who % 2)];
+    const { m, f } = this, who = this.n, near = m.world.openings.filter((o) => o.ext && o.type === 'slot' && Math.abs(o.y ?? 0) < 0.5).sort((a, b) => Math.hypot(a.x - f.gate.x, a.z - f.gate.z) - Math.hypot(b.x - f.gate.x, b.z - f.gate.z)), o = near[Math.min(near.length - 1, who % 2)];
     if (!o) { Object.assign(this, { x: f.x, z: f.z, y: f.y, yaw: f.yaw }); return; }
     const x = o.axis === 'x', at = o.at ?? (x ? o.z : o.x), out = o.out || 1, side = who === 2 ? 0.35 : 0;
-    Object.assign(this, x ? { x: o.x + side, z: at + out * (who === 2 ? 2.1 : 1.5), yaw: out > 0 ? 0 : Math.PI } : { x: at + out * (who === 2 ? 2.1 : 1.5), z: o.z + side, yaw: out > 0 ? Math.PI / 2 : -Math.PI / 2 }); this.y = this.floor(m.gate.y ?? 0); this.vx = this.vz = this.vy = this.pitch = 0;
+    Object.assign(this, x ? { x: o.x + side, z: at + out * (who === 2 ? 2.1 : 1.5), yaw: out > 0 ? 0 : Math.PI } : { x: at + out * (who === 2 ? 2.1 : 1.5), z: o.z + side, yaw: out > 0 ? Math.PI / 2 : -Math.PI / 2 }); this.y = this.floor(f.gate.y ?? 0); this.vx = this.vz = this.vy = this.pitch = 0;
   }
   floor(y) { return this.m.world.floorAt?.(this.x, this.z, y) ?? 0; }
   get eye() { return { x: this.x - Math.sin(this.yaw) * 0.05, y: this.y + EYE, z: this.z - Math.cos(this.yaw) * 0.05 }; }

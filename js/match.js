@@ -51,8 +51,14 @@ export class Match {
     useMap(this.map.id); this.sites = SITES;
     this.phase = 'pick';
   }
-  /** pick: the player's loadout, or the name of a ready-made one. */
-  begin(pick) {
+  /** Where the player can start: the attackers outside, the defenders at a site or in the middle. */
+  places(side = this.side) {
+    useMap(this.map.id); if (side === 'attack') return this.map.spawns.map((s) => ({ name: s.name, x: s.x, z: s.z, y: 0 }));
+    const { sites, roam: [r] } = (this.brief ??= briefing(new World())); return [...sites.map((s, k) => ({ name: `${s.id}, ${this.map.sites[k].name}`, ...s.anchors[0] })), { name: roomAt(r.x, r.z, r.y).name, ...r }];
+  }
+  starts(side) { return this.places(side).map((p) => p.name); }
+  /** pick: the player's loadout, or the name of a ready-made one. spot: which of starts() they begin at, or null for any. */
+  begin(pick, spot = null) {
     useMap(this.map.id); this.world = new World(); this.brief = briefing(this.world);
     Object.assign(this, { phase: 'prep', clock: RULES.prep, over: null, device: null, fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], known: { attack: new Map(), defend: new Map() }, roundTime: 0 });
     const names = [...NAMES].sort(() => this.random() - 0.5); let id = 0;
@@ -62,10 +68,12 @@ export class Match {
       list.forEach((op, k) => this.fighters.push(new Fighter(id++, mine && this.withPlayer && !k ? this.name : names.pop(), team, op, !(mine && this.withPlayer && !k))));
     }
     this.player = this.withPlayer ? this.fighters.find((f) => !f.bot) : null;
-    this.gate = SPAWNS[Math.floor(this.random() * SPAWNS.length)];
     const attackers = this.team('attack'), defenders = this.team('defend');
-    attackers.forEach((f, k) => { const a = this.gate.yaw, s = (k - 2) * 1.05; Object.assign(f, { x: this.gate.x + Math.cos(a) * s, z: this.gate.z - Math.sin(a) * s, yaw: a }); });
-    const [A, B] = this.brief.sites; defenders.forEach((f, k) => { const s = [A.anchors[0], B.anchors[0], B.anchors[1], A.anchors[1], this.brief.roam[0]][k]; Object.assign(f, { x: s.x, z: s.z, y: s.y, yaw: this.openTo(s) }); });
+    // two come from the first place, two from another, and one from a third
+    const own = (side, n) => (this.withPlayer && this.side === side && spot !== null && spot >= 0 && spot < n ? spot : Math.floor(this.random() * n)), first = own('attack', SPAWNS.length), gates = [SPAWNS[first], ...SPAWNS.filter((s, k) => k !== first).sort(() => this.random() - 0.5)];
+    attackers.forEach((f, k) => { const g = (f.gate = gates[k >> 1]), s = k === 4 ? 0 : k % 2 ? 0.55 : -0.55; Object.assign(f, { x: g.x + Math.cos(g.yaw) * s, z: g.z - Math.sin(g.yaw) * s, yaw: g.yaw + (k % 2 ? -1 : 1) * (Math.PI / 2) }); }); // back to back, each facing a way out from behind the cover
+    const [A, B] = this.brief.sites, homes = [0, 1, 1, 0, 2]; if (this.side === 'defend' && this.withPlayer) { const mine = own('defend', 3); homes.splice(homes.indexOf(mine), 1); homes.unshift(mine); }
+    const free = [[...A.anchors], [...B.anchors], [...this.brief.roam]]; defenders.forEach((f, k) => { f.home = homes[k]; const s = free[f.home].shift(); Object.assign(f, { x: s.x, z: s.z, y: s.y, yaw: this.openTo(s) }); });
     for (const f of this.fighters) { this.world.settle(f, f.y, TALL); if (f.bot) f.brain = new Brain(f, this); }
     planRound(this);
     for (const f of [...this.team('attack')].sort((a, b) => a.bot - b.bot).slice(0, 3)) this.drones.push(new Drone(this, f));
@@ -90,6 +98,8 @@ export class Match {
     if (this.phase === 'action') this.judge(dt);
     if (this.phase === 'end' && this.clock <= 0) this.phase = Math.max(...this.score) >= RULES.wins ? 'over' : 'done';
   }
+  /** The round has only just started and somebody is still on their way in from outside, without a shot fired: bots inside leave them be. */
+  arriving(o) { return this.phase === 'action' && this.clock > RULES.action - RULES.calm && o.team === 'attack' && !roomAt(o.x, o.z, o.y) && !this.noises.some((n) => n.by === o && n.r > 20); }
   /** Which way there is the most room to look. */
   openTo(p) { let best = 0, far = 0; const turn = this.random(); for (let k = 0; k < 16; k++) { const a = ((k + turn) / 16) * 2 * Math.PI, d = facing(a), t = this.world.ray(p.x, p.y + 1.4, p.z, d.x, 0, d.z, 14)?.t ?? 14; if (t > far) { far = t; best = a; } } return best; }
   /** Runs the rest of the setup at once. Only for tests: in the game nobody can skip it. */
@@ -129,7 +139,7 @@ export class Match {
     const ox = f.x, oz = f.z;
     f.x += f.vx * dt; f.z += f.vz * dt;
     w.settle(f, f.y, f.tall); if (f.flat > 0.3) this.legs(f); this.fall(f, dt);
-    if (this.phase === 'prep' && f.team === 'attack') { const dx = f.x - this.gate.x, dz = f.z - this.gate.z, d = Math.hypot(dx, dz); if (d > 4.5) { f.x = this.gate.x + (dx / d) * 4.5; f.z = this.gate.z + (dz / d) * 4.5; } }
+    if (this.phase === 'prep' && f.team === 'attack') { const dx = f.x - f.gate.x, dz = f.z - f.gate.z, d = Math.hypot(dx, dz); if (d > 4.5) { f.x = f.gate.x + (dx / d) * 4.5; f.z = f.gate.z + (dz / d) * 4.5; } }
     if (this.phase === 'prep' && f.team === 'defend' && !roomAt(f.x, f.z, f.y)) { f.x = ox; f.z = oz; } // nobody goes out before it starts
     const went = Math.hypot(f.x - ox, f.z - oz); f.pace = dt ? went / dt : 0;
     f.stepped += went;

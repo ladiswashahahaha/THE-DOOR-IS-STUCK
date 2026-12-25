@@ -3,7 +3,7 @@ export default {
   id: 'gnomes', name: 'Gnome & Sons', about: 'A garden gnome factory. High warehouse, walkways and offices.', outer: 'siding2', below: 0,
   x0: 0, x1: 36, z0: 0, z1: 20, yard: { x0: -13, x1: 48, z0: -11, z1: 31 }, sides: { n: 'Clay Yard', s: 'Visitor Parking', e: 'Staff Parking', w: 'Loading Bay' },
   sites: [{ id: 'A', rooms: ['boss'] }, { id: 'B', rooms: ['assembly'] }],
-  spawns: [{ name: 'Loading Bay', x: -9.5, z: 12, yaw: -Math.PI / 2 }, { name: 'Clay Yard', x: 14, z: -8.5, yaw: Math.PI }, { name: 'Visitor Parking', x: 24, z: 28, yaw: 0 }, { name: 'Staff Parking', x: 45, z: 9, yaw: Math.PI / 2 }],
+  spawns: [{ name: 'Loading Bay', x: -9.5, z: 12, yaw: -Math.PI / 2, cover: [['container', 0, 2.2]] }, { name: 'Clay Yard', x: 14, z: -8.5, yaw: Math.PI, cover: [['container', 0, 2.2]] }, { name: 'Visitor Parking', x: 24, z: 28, yaw: 0, cover: [['truck', 0, 2.2], ['gardenwall', -3.65, 0.6, 1]] }, { name: 'Staff Parking', x: 45, z: 9, yaw: Math.PI / 2, cover: [['truck', 0, 2.2]] }],
   levels: [
     {
       rooms: [
@@ -36,7 +36,7 @@ export default {
       decks: [{ name: 'Outside Walkway', x0: 25.5, x1: 34, z0: -1.5, z1: 0 }, { name: 'Smoking Balcony', x0: 36, x1: 37.5, z0: 6.5, z1: 17.5 }],
     },
   ],
-  garden: [[-8.6, 5, 'van'], [41.6, 14.6, 'car'], [44.2, 14.8, 'car'], [41.6, 21, 'car'], [17, 25, 'car', 1], [30, 26.4, 'planter'], [34.4, 21.6, 'planter'], [29.4, 21.6, 'planter'], [6, -6, 'pallet'], [7.4, -6.2, 'pallet'], [9, -5.8, 'crate'], [28, -7, 'pallet'], [29.6, -7, 'pallet'], [17.6, -5, 'shed'], [-5, 17.6, 'pallet'], [-5.2, 19.4, 'crate'], [-3, -5, 'bins'], [8, 27, 'tree'], [-9, 25, 'tree'], [43, -6, 'tree'], [38, 26.4, 'hedge'], [12, 23, 'hedge'],
+  garden: [[-8.6, 5, 'van'], [41.6, 14.6, 'car'], [44.2, 14.8, 'car'], [41.6, 21, 'car'], [17, 25, 'car', 1], [30, 26.4, 'planter'], [34.4, 21.6, 'planter'], [29.4, 21.6, 'planter'], [6, -6, 'pallet'], [7.4, -6.2, 'pallet'], [9, -5.8, 'crate'], [28, -7, 'pallet'], [29.6, -7, 'pallet'], [18.5, -6.3, 'shed'], [-5, 17.6, 'pallet'], [-5.2, 19.4, 'crate'], [-3, -5, 'bins'], [8, 27, 'tree'], [-9, 25, 'tree'], [43, -6, 'tree'], [38, 26.4, 'hedge'], [12, 23, 'hedge'],
     [31, 22.8, 'biggnome'], [33.2, 22.8, 'gnome'], [28.9, 23.2, 'gnome'], [35.4, 24, 'gnome']],
   paths: [[-13, -4, -0.15, 24], [38.6, -11, 48, 31], [30.4, 20.15, 33.6, 31], [2, -9, 36, -0.15], [14, 22.4, 28, 31]], street: { x: 27, z: 30, arm: [0, -2.8] }, porch: [[30.8, 20.15, 's'], [36.15, 11.4, 'e'], [-0.15, 12.7, 'w'], [8.2, -0.15, 'n'], [36.15, 9, 'e', 1]], roof: { kind: 'flat', x0: 0, x1: 36, z0: 0, z1: 20 }, sign: ['GNOME & SONS', 27, 20.17, 5.6, 's'],
   views: [[17, 4.8, 18.8, 0.78, -0.3, 0.05], [27, 1.5, 19, 0.7, -0.05, 0.05], [27.2, 1.5, 8.2, 0.95, -0.1, -0.04], [34.8, 4.5, 13, 2.25, -0.1, 0.05], [25, 2, 29.4, -0.4, 0.1, 0.05], [1, 1.6, 19, -0.6, 0.02, 0.05]],

@@ -110,6 +110,7 @@ export class Brain {
     else if (f.glow > 0.55) on = false;
     else if (m.phase === 'prep') on = f.team === 'defend' && (this.moving || !!f.busy);
     else if (f.busy) on = true;
+    else if (m.quick) on = this.moving && (this.alarm > 0.5 || f.id % 4 < 2); // both teams alike
     else if (f.team === 'attack') on = this.phase === 'inside' && !m.device && !(k.quiet && f.id % 2);
     else on = this.alarm > 0.5 || (this.moving && this.roams);
     if (on !== f.light) this.torchWait = 0.7 + m.random() * 0.8; return on;
@@ -243,7 +244,7 @@ export class Brain {
     if (['plant', 'defuse', 'free'].includes(f.busy?.kind) && (!this.sees || f.busy.t > f.busy.time * 0.7)) { k.use = true; k.x = 0; k.crouch = true; return; }
     this.rest -= dt;
     const on = Math.hypot(gap(this.yaw, this.aimYaw ?? 0), this.pitch - (this.aimPitch ?? 0));
-    const calm = ((f.team === 'defend') !== !!m.device ? 0.85 : 0.95) * (f.pace > 1 ? 1.3 : 0.8) * (foe.pace > 0.6 ? 0.85 : 1.35); // whoever waits sees whoever walks first
+    const calm = (m.quick ? 0.9 : (f.team === 'defend') !== !!m.device ? 0.85 : 0.95) * (f.pace > 1 ? 1.3 : 0.8) * (foe.pace > 0.6 ? 0.85 : 1.35); // whoever waits sees whoever walks first
     const ready = this.seen > skill.react * calm * (1 + dist / 30) && this.rest <= 0 && f.stun <= 0.4;
     if (ready && on < 0.03 + 0.28 / Math.max(1, dist) && (this.sees || (this.lost < 0.6 && m.random() < skill.walls)) && !inLine(m, f, foe)) {
       const g = f.stats; k.fire = g.auto || !f.was.fire;
@@ -336,8 +337,8 @@ export class Brain {
     if (p.kind === DUCK || !m.world.fits(f.x + (dx / d) * 0.4, f.z + (dz / d) * 0.4, m.world.floorAt(f.x + (dx / d) * 0.4, f.z + (dz / d) * 0.4, f.y), 1.76, 0.2)) k.crouch = true;
     this.push(k, dx, dz, d);
     if (!this.want) { const n = this.way[1] && d < 1.2 ? this.way[1] : p, l = Math.hypot(n.x - f.x, n.z - f.z); this.want = l > 0.4 ? { x: f.x + (n.x - f.x) * (3 / l), z: f.z + (n.z - f.z) * (3 / l), y: f.y + 1.5 + Math.max(-1.6, Math.min(1.6, ((n.y ?? f.y) - f.y) * (3 / l))) } : null; }
-    if ((m.phase === 'prep' && (d > 1.2 || this.way.length > 1)) || (f.team === 'defend' && (m.device || (!this.roams && d > 2)))) k.run = true;
-    if (f.team === 'attack' && this.phase === 'inside' && !m.device && m.clock > 45 && !this.foe) k.quiet = this.patience > 1.6; // the patient ones take their time
+    if ((m.phase === 'prep' && (d > 1.2 || this.way.length > 1)) || (f.team === 'defend' && !m.quick && (m.device || (!this.roams && d > 2)))) k.run = true;
+    if (f.team === 'attack' && !m.quick && this.phase === 'inside' && !m.device && m.clock > 45 && !this.foe) k.quiet = this.patience > 1.6; // the patient ones take their time
     if (k.run && Math.abs(gap(this.yaw, toYaw(dx, dz))) > 0.6) k.run = false;
   }
   /** Is this a doorstep: just outside, with a room right next to it? */

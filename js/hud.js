@@ -4,7 +4,7 @@ import { ABILITIES, RULES, TEAM_NAMES } from './ops.js';
 import { placeName } from './map.js';
 import { bent } from './post.js';
 import { lies } from './bleed.js';
-import { goalBar, goalMarks } from './modes.js';
+import { goalBar, goalMarks, numbers } from './modes.js';
 import { knock } from './flair.js';
 import { play } from './sound.js';
 
@@ -38,8 +38,8 @@ export class Hud {
   /** drone: the one you are driving, if you are. breath: you are holding it. */
   draw(dt, me, watched, keys, { drone = null, breath = false } = {}) {
     const m = this.match, f = drone ?? watched ?? me, now = (this.now = (this.now ?? 0) + 1); if (!f) return; this.taken = [];
-    const c = Math.max(0, m.phase === 'end' ? 0 : m.clock); set($('time'), m.range ? m.clockText : m.phase === 'action' && m.clock <= 0 ? '0:00' : `${Math.floor(Math.ceil(c) / 60)}:${String(Math.ceil(c) % 60).padStart(2, '0')}`); $('clock').className = m.phase === 'action' && c < 20 ? 'late' : ''; this.ticking(m, Math.ceil(c)); set($('phase'), m.range ? m.phaseText : m.phase === 'prep' ? 'Get ready' : m.phase === 'action' ? (m.device ? 'Chirping' : TEAM_NAMES[m.side]) : '');
-    const mine = m.team(m.side), theirs = m.team(m.other(m.side)), key = [...mine, ...theirs].map((o) => (o.bleeding ? 2 : +o.alive)).join('') + m.score; if (key !== this.pips) { this.pips = key; for (const [id, l, s] of [['mine', mine, m.score[0]], ['theirs', theirs, m.score[1]]]) { const n = document.createElement('strong'); n.textContent = s; const pips = l.map((o) => { const i = document.createElement('i'); i.className = o.alive ? '' : o.bleeding ? 'down' : 'out'; if (this.standing?.get(o) && !o.alive) i.className += ' hit'; return i; }); $(id).replaceChildren(...(id === 'mine' ? [n, ...pips] : [...pips, n])); } this.standing = new Map([...mine, ...theirs].map((o) => [o, o.alive])); }
+    const c = Math.max(0, m.phase === 'end' ? 0 : m.clock); set($('time'), m.range ? m.clockText : m.phase === 'action' && m.clock <= 0 ? '0:00' : `${Math.floor(Math.ceil(c) / 60)}:${String(Math.ceil(c) % 60).padStart(2, '0')}`); $('clock').className = m.phase === 'action' && c < 20 ? 'late' : ''; this.ticking(m, Math.ceil(c)); set($('phase'), m.range ? m.phaseText : m.phase === 'prep' ? 'Get ready' : m.phase === 'action' ? (m.device ? 'Chirping' : m.goal?.points ? `First to ${m.goal.to}` : TEAM_NAMES[m.side]) : '');
+    const mine = m.team(m.side), theirs = m.team(m.other(m.side)), key = [...mine, ...theirs].map((o) => (o.bleeding ? 2 : +o.alive)).join('') + numbers(m); if (key !== this.pips) { this.pips = key; for (const [id, l, s] of [['mine', mine, numbers(m)[0]], ['theirs', theirs, numbers(m)[1]]]) { const n = document.createElement('strong'); n.textContent = s; const pips = l.map((o) => { const i = document.createElement('i'); i.className = o.alive ? '' : o.bleeding ? 'down' : 'out'; if (this.standing?.get(o) && !o.alive) i.className += ' hit'; return i; }); $(id).replaceChildren(...(id === 'mine' ? [n, ...pips] : [...pips, n])); } this.standing = new Map([...mine, ...theirs].map((o) => [o, o.alive])); }
     const d8 = new Date(), two = (n) => String(n).padStart(2, '0'); set($('stamp'), `${d8.getFullYear()}-${two(d8.getMonth() + 1)}-${two(d8.getDate())} ${two({ dusk: 20, dawn: 5 }[m.sky.id] ?? d8.getHours())}:${two(d8.getMinutes())}:${two(d8.getSeconds())}`); set($('unit'), drone ? 'DRONE' : `BODYCAM ${(watched ?? me).id + 1}  ${(watched ?? me).name.toUpperCase()}`);
     $('hud').className = drone ? 'flying' : !watched && !me.alive ? 'gone' : ''; $('drone').hidden = !drone; if (drone) set($('dronetext'), !drone.alive ? 'Signal lost. The next drone is on its way.' : `${placeName(drone.x, drone.z, drone.y)}. ${keys.fire} to mark a defender.`);
     set($('place'), placeName(f.x, f.z, f.y)); if (!drone) this.body(me, watched, keys, breath && !watched, dt); else for (const id of ['harm']) $(id).style.opacity = 0;

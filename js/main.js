@@ -71,7 +71,7 @@ const GO = {
   start: () => { if (friends.active) { home(); show('room'); rooms.fill(); return; } match = new Match({ map: opts.map, mode: opts.mode, side: opts.side, skill: opts.skill, name: 'You', size: [+opts.ours, +opts.theirs] }); nextRound(); }, begin: () => (friends.active ? begin() : flair.kick(begin)), resume: () => resume(), quit: () => { if (friends.hosting) friends.finish(true); else GO.title(); },
 };
 addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b || flair.busy) return; wake(); play('ui'); if (b.classList.contains('big')) play('thunk', null, 0.4); if (b.dataset.go === 'begin' && !friends.active) hold(); // the mouse has to be asked for in the click itself
+  const b = e.target.closest('button'); if (!b || flair.kicking) return; wake(); play('ui'); if (b.classList.contains('big')) play('thunk', null, 0.4); if (b.dataset.go === 'begin' && !friends.active) hold(); // the mouse has to be asked for in the click itself
   if (b.dataset.go) GO[b.dataset.go](); else if (b.dataset.card) { opts.slot[match.side] = +b.dataset.card; save(); cards(); } else if (b.dataset.spot) places(+b.dataset.spot); else if (b.dataset.v) { opts[b.parentElement.dataset.set] = b.dataset.v; save(); marked(); if (b.parentElement.dataset.set === 'quality') view.setQuality(opts.quality); }
 });
 for (const k of ['sens', 'aimsens', 'fov', 'bright', 'volume']) $(k).addEventListener('input', (e) => { opts[k] = +e.target.value; if (k === 'volume') setVolume(opts.volume); if (k === 'bright') view.post.exposure = opts.bright; save(); });

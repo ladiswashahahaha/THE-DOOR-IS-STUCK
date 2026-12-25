@@ -84,7 +84,16 @@ def mix(*parts):
     return out
 
 
-def shots(names, dur=1.1, ratio=2.9, low=5, drive=15, **more): return [take(f, n=i, dur=dur, squash=ratio, low=low, drive=drive, fade=0.6, **more) for f, count in names for i in range(count)]
+def even(a, want=-13.5):
+    """A bang has to have the same weight every time: evens out its first fifth of a second until that is `want` decibels loud."""
+    loud = lambda x: 20 * np.log10(np.sqrt(np.mean((x[:SR // 5] / np.abs(x).max() * 0.89) ** 2)) + 1e-9); lo, hi = 1.0, 3.5
+    if loud(a) >= want: return a
+    for _ in range(9):
+        r = (lo + hi) / 2; lo, hi = (r, hi) if loud(squeeze(a, r, most=14)) < want else (lo, r)
+    return squeeze(a, hi, most=14)
+
+
+def shots(names, dur=1.1, ratio=2.9, low=5, drive=15, **more): return [take(f, n=i, dur=dur, squash=ratio, low=low, drive=drive, fade=0.6, **{'lo': 42, **more}) for f, count in names for i in range(count)]
 
 
 def loop(name, at, dur, over=1.0, **filters):
@@ -106,6 +115,7 @@ guns = {
     'hush': shots([(SAV + 'T_29', 2), (SAV + 'T_31', 2)], dur=0.6, ratio=1.7, low=3, drive=9, hi=9000), 'hush_small': shots([(PPQ + 'X_29', 6)], dur=0.4, ratio=1.5, low=3, drive=9, hi=9000),
     'snap': [take(AR + f, n=i, dur=0.045, lo=1800, squash=1.6, fade=0.7) for f, i in (('D_31', 0), ('D_31', 1), ('D_32', 0), ('D_32', 1))],
 }
+for name in ('rifle', 'lmg', 'smg', 'autopistol', 'pistol', 'revolver', 'shotgun', 'marksman'): guns[name] = [even(a, -13 if name in ('shotgun', 'marksman', 'revolver') else -14) for a in guns[name]]
 part = lambda f, n=0, dur=0.35, **k: take(f, n=n, dur=dur, squash=1.4, lo=90, **k)
 # ---------- What hands do to them ----------
 guns |= {
@@ -156,6 +166,9 @@ hits = {
     # ---------- Gear ----------
     'hiss': [mix(take(HUNDRED2 + 'sfx100v2_air_03', at=0, dur=0.28), take('oga-3/compressed-gas-leak-sfx/compressed_gas_leak_0', at=0, dur=2.0, gain=-5, hi=8000, fade=0.7))], 'spray': [take(HUNDRED2 + 'sfx100v2_air_01', at=0, dur=2.4, lo=200, fade=0.4)],
     'clink': [take(SHOP + 'workshop - ' + f, dur=0.5, hi=9000) for f in ('clink thud', 'clink1', 'clink')], 'thunk': [mix(take(METAL + 'metal_slam_01', dur=0.55), take(SHOP + 'workshop - clink thud', dur=0.5, gain=-10))],
+    'breath': [take('oga-10/breathing-tired/breathing tired', at=t, dur=d, lo=250, hi=7000, fade=0.45) for t, d in ((0.08, 0.7), (1.24, 0.75), (2.42, 0.7))],
+    'heart': [take('oga-11/heartbeat-sounds/heartbeat_slow_0', at=0, dur=0.62, drive=9, hi=600, fade=0.3)], # driven, so that small speakers have something to play
+    'kill': [mix(take(HITS + 'hit05', dur=0.2, hi=1400, low=5, gain=-1), take(METAL + 'metal_hit_01', dur=0.16, lo=900, gain=-1), take(SHOP + 'workshop - dull ping', dur=0.4, lo=1500, rate=0.8, gain=-5, delay=0.045, fade=0.8))],
     'magazine': [mix(take(SHOP + f'workshop - metal drop{n}', dur=0.55, lo=250, hi=6500, rate=r), take(SHOP + 'workshop - thuds', n=i, dur=0.3, gain=-4, hi=1500)) for i, (n, r) in enumerate(((' 2', 0.85), (' 3', 0.85), ('', 0.9)))],
     'pin': [mix(take(RPG + 'metalClick', dur=0.12, lo=500), take(METAL + k, dur=0.4, lo=1500, gain=-6, delay=0.09)) for k in ('keys_02', 'keys_04')],
     'wrap': [mix(take(HUNDRED + 'paper_04', dur=0.6, lo=300), take(RPG + 'cloth3', dur=0.45, gain=-3, delay=0.1)), mix(take(HUNDRED + 'paper_02', dur=0.5, lo=300), take(RPG + 'cloth1', dur=0.45, gain=-3, delay=0.15))],

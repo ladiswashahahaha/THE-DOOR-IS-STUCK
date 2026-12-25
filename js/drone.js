@@ -30,7 +30,7 @@ export class Drone {
   /** Whoever is nearest to the middle of the picture gets marked. */
   mark() {
     const { m } = this, e = this.eye, d = this.look(); let best = null, off = 0.2; this.wait = 0.35;
-    for (const o of m.fighters) { if (!o.alive || o.team === this.team) continue; const c = o.chest, x = c.x - e.x, y = c.y - e.y, z = c.z - e.z, far = Math.hypot(x, y, z); if (far > MARK_FAR) continue; const a = Math.acos(clamp((x * d.x + y * d.y + z * d.z) / far, -1, 1)); if (a < off + 0.25 / far && m.world.clear(e, c)) { off = a; best = o; } }
+    for (const o of m.fighters) { if (!o.alive || o.team === this.team) continue; const c = o.chest, x = c.x - e.x, y = c.y - e.y, z = c.z - e.z, far = Math.hypot(x, y, z); if (far > MARK_FAR) continue; const a = Math.acos(clamp((x * d.x + y * d.y + z * d.z) / far, -1, 1)); if (a < off + 0.25 / far && m.sees(e, c)) { off = a; best = o; } }
     if (best) { this.marks++; m.ping(this.team, best, STAYS); m.tell(this.team, best); } m.emit('mark', { d: this, f: best });
   }
   hit(by) { if (!this.alive) return; this.alive = false; this.back = 2.5; this.m.emit('droneDown', { d: this, by, at: { x: this.x, y: this.y + 0.08, z: this.z } }); }
@@ -38,7 +38,7 @@ export class Drone {
   drive(dt) {
     const { m } = this; this.think -= dt; const foes = m.fighters.filter((o) => o.team !== this.team && o.alive); let x = 0, z = 0, fire = false, want = this.yaw, pitch = this.pitch;
     if (!this.way || !this.way.length || this.think <= 0) { this.think = 9 + m.random() * 5; this.target = foes[Math.floor(m.random() * foes.length)]; const way = this.target ? m.world.path(this.x, this.z, this.target.x, this.target.z, null, this.y, this.target.y) : null; this.way = way && !way.some((p) => p.via?.type === 'window') ? way : [{ x: this.x + (m.random() - 0.5) * 4, z: this.z + (m.random() - 0.5) * 4 }]; this.stop = 0; }
-    const seen = foes.find((o) => Math.hypot(o.x - this.x, o.z - this.z) < 7 && m.world.clear(this.eye, o.chest));
+    const seen = foes.find((o) => Math.hypot(o.x - this.x, o.z - this.z) < 7 && m.sees(this.eye, o.chest));
     if (seen && (this.watch = (this.watch ?? 0) + dt) < 3.5) { const c = seen.chest, e = this.eye, dx = c.x - e.x, dz = c.z - e.z; want = Math.atan2(-dx, -dz); pitch = Math.atan2(c.y - e.y, Math.hypot(dx, dz)); fire = this.watch > 0.8 && Math.abs(gap(this.yaw, want)) < 0.1 && this.wait <= 0 && Math.floor(this.watch * 2) !== Math.floor((this.watch - dt) * 2); if (Math.hypot(dx, dz) > 3) z = -0.4; }
     else { if (!seen) this.watch = 0; const p = this.way[0]; pitch = 0.12; if (p) { const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz); if (d < 0.25) this.way.shift(); else { want = Math.atan2(-dx, -dz); z = Math.abs(gap(this.yaw, want)) < 0.5 ? -0.75 : 0; } if ((this.pace ?? 0) < 0.15 && z) { if ((this.stop += dt) > 1.2) this.way = null; } else this.stop = 0; } }
     return { x, z, yaw: this.yaw + clamp(gap(this.yaw, want), -dt * 4, dt * 4), pitch: this.pitch + clamp(pitch - this.pitch, -dt * 2, dt * 2), fire, vault: false };

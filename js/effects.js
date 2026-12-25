@@ -16,7 +16,7 @@ function pictures() {
 }
 export class Effects {
   constructor(scene, mats, house, view) {
-    pictures(); Object.assign(this, { scene, mats, house, view, group: new THREE.Group(), bits: [], puffs: [], lines: [], things: new Map(), holes: 0, tmp: new THREE.Matrix4(), q: new THREE.Quaternion(), dusts: [] }); scene.add(this.group);
+    pictures(); Object.assign(this, { scene, mats, house, view, group: new THREE.Group(), bits: [], puffs: [], clouds: [], lines: [], things: new Map(), holes: 0, tmp: new THREE.Matrix4(), q: new THREE.Quaternion(), dusts: [] }); scene.add(this.group);
     this.chunks = this.pool('chunk', 520); this.sticks = this.pool('splinter', 90); this.small = this.simple(new THREE.BoxGeometry(0.018, 0.012, 0.015), mats.get('gyp'), 500); this.shards = this.simple(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.07, 0.01, 0, 0.03, 0.08, 0.004], 3)), new THREE.MeshBasicMaterial({ color: 0x8fa9ba, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 260); this.cases = this.simple(new THREE.CylinderGeometry(0.0045, 0.0045, 0.03, 7), mats.get('brass'), 120);
     this.marks = this.simple(new THREE.PlaneGeometry(0.11, 0.11), mats.lit(new THREE.MeshStandardMaterial({ map: art.hole, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 420); this.stains = this.simple(new THREE.PlaneGeometry(0.4, 0.4), mats.lit(new THREE.MeshStandardMaterial({ map: art.spot, transparent: true, depthWrite: false, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 60);
     this.line = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.2, 1.1), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }); this.rod = new THREE.BoxGeometry(0.007, 0.007, 1);
@@ -37,8 +37,8 @@ export class Effects {
 
   // ---------- What happened ----------
   shot(e, muzzle, mine) {
-    const from = muzzle, light = this.view.flash; if (light.position.distanceTo(from) > 0 && (mine || light.intensity < 6)) { light.position.copy(from); light.intensity = mine ? 13 : 20; }
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.flash, color: new THREE.Color(5, 4, 3), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, rotation: Math.random() * 6 })); m.position.copy(from); m.scale.setScalar(mine ? 0.13 + Math.random() * 0.09 : 0.32 + Math.random() * 0.2); this.group.add(m); this.puffs.push({ m, v: { x: 0, y: 0, z: 0 }, grow: 0, life: 0.045, t: 0, alpha: 1 });
+    const from = muzzle, light = this.view.flash; if (!e.gun.quiet && light.position.distanceTo(from) > 0 && (mine || light.intensity < 6)) { light.position.copy(from); light.intensity = mine ? 13 : 20; }
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.flash, color: new THREE.Color(5, 4, 3), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, rotation: Math.random() * 6 })); m.position.copy(from); m.scale.setScalar((mine ? 0.13 + Math.random() * 0.09 : 0.32 + Math.random() * 0.2) * (e.gun.quiet ? 0.3 : 1)); this.group.add(m); this.puffs.push({ m, v: { x: 0, y: 0, z: 0 }, grow: 0, life: 0.045, t: 0, alpha: 1 });
     this.puff(from, { x: rnd(0.1), y: 0.25, z: rnd(0.1) }, 0.07, 0.7, 0.55, this.shade(from), 0.1);
     for (const [k, end] of e.ends.entries()) { if (k > 4 || (mine && Math.random() < 0.45)) continue; const b = V(end), d = b.distanceTo(from); if (d < 1.5) continue; const l = new THREE.Mesh(this.rod, this.line); l.position.copy(from).lerp(b, 0.5); l.lookAt(b); l.scale.z = d * 0.75; this.group.add(l); this.lines.push({ m: l, t: 0.045 }); }
     const y = e.f.yaw, r = { x: Math.cos(y), z: -Math.sin(y) }; this.throw(this.cases, { x: e.from.x + r.x * 0.12, y: e.from.y - 0.12, z: e.from.z + r.z * 0.12 }, { x: r.x, y: 0.5, z: r.z }, 1.9, e.gun.pellets > 1 ? 2 : 1);
@@ -66,7 +66,30 @@ export class Effects {
   planks(e, n) { const o = e.wall.opening, x = o.axis === 'x', w = o.b - o.a, lo = (o.y ?? 0) + (o.type === 'window' ? o.y0 : 0.3), hi = (o.y ?? 0) + o.y1; for (let k = 0; k < n; k++) { const u = (Math.random() - 0.5) * w; this.throw(this.sticks, e.at ? { x: e.at.x + rnd(0.15), y: e.at.y + rnd(0.15), z: e.at.z + rnd(0.15) } : { x: x ? o.x + u : e.wall.at, y: lo + Math.random() * (hi - lo), z: x ? e.wall.at : o.z + u }, { x: e.dir.x + rnd(0.2), y: 0.15, z: e.dir.z + rnd(0.2) }, 1.9, 0.8 + Math.random() * 1.2); } this.puff(e.at ?? { x: o.x, y: lo + 0.4, z: o.z }, { x: e.dir.x * 0.4, y: 0.15, z: e.dir.z * 0.4 }, 0.25, 0.9, 1.1, this.shade(o), 0.2); }
   door(e) { this.house.dropDoor(e.door, e.dir); const o = e.door.opening; for (let k = 0; k < 14; k++) this.throw(this.sticks, { x: o.x + rnd(0.3), y: 0.4 + Math.random() * 1.5, z: o.z + rnd(0.3) }, { x: e.dir.x, y: 0.2, z: e.dir.z }, 2.5, 0.4 + Math.random() * 0.5); for (let k = 0; k < 5; k++) this.puff({ x: o.x + e.dir.x * k * 0.35, y: 0.15, z: o.z + e.dir.z * k * 0.35 }, { x: rnd(0.4), y: 0.12, z: rnd(0.4) }, 0.4, 1, 1.6, this.shade(o), 0.25); }
   flesh(e) { this.puff(e.at, { x: e.dir.x * 0.6, y: 0, z: e.dir.z * 0.6 }, 0.09, 1.1, 0.4, new THREE.Color(0.1, 0.008, 0.008), 0.6); const w = this.view.world, h = w.ray(e.at.x + e.dir.x * 0.3, e.at.y, e.at.z + e.dir.z * 0.3, e.dir.x, e.dir.y - 0.12, e.dir.z, 2.2); if (h && h.kind === 'wall') this.decal(this.stains, { x: e.at.x + e.dir.x * (h.t + 0.3), y: e.at.y + (e.dir.y - 0.12) * h.t, z: e.at.z + e.dir.z * (h.t + 0.3) }, { x: h.nx, y: 0, z: h.nz }, 0.5 + Math.random() * 0.6); }
-  horn(e) { for (let k = 0; k < 7; k++) this.puff(e.at, { x: rnd(1.8), y: rnd(0.5), z: rnd(1.8) }, 0.25, 2.2, 0.7, new THREE.Color(0.5, 0.5, 0.5), 0.3); this.view.flash.position.set(e.at.x, e.at.y + 0.4, e.at.z); this.view.flash.intensity = 26; }
+  /** Smoke or powder: big soft puffs that fill the room and stop at the walls. */
+  cloud({ c }) {
+    const list = [], w = this.view.world, floor = c.y ?? 0, light = this.shade(c).multiplyScalar(c.white ? 0.85 : 0.48); light.add(new THREE.Color(0.02, 0.022, 0.026));
+    for (let k = 0; k < 34; k++) {
+      const a = k * 2.4, want = c.r * Math.sqrt((k + 0.5) / 34) * 0.92, h = w.ray(c.x, floor + 1.1, c.z, Math.cos(a), 0, Math.sin(a), want + 0.3), far = h ? Math.max(0, h.t - 0.35) : want, shade = 0.6 + Math.random() * 0.75;
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.puff, color: light.clone().multiplyScalar(shade), transparent: true, opacity: 0, depthWrite: false, rotation: Math.random() * 6 }));
+      m.position.set(c.x, floor + 0.3, c.z); this.group.add(m); list.push({ m, x: c.x + Math.cos(a) * far, y: floor + 0.35 + ((k * 7) % 10) * 0.19, z: c.z + Math.sin(a) * far, size: 2.1 + Math.random() * 1.1, spin: rnd(0.12), phase: Math.random() * 6 });
+    }
+    this.clouds.push({ c, list });
+  }
+  drift(dt) {
+    for (const q of this.clouds) {
+      const t = q.c.age, out = 1 - Math.exp(-t * 2.2), k = Math.min(1, t / 0.6) * Math.min(1, Math.max(0, q.c.life - t) / 2);
+      for (const p of q.list) { const o = p.m, e = this.view.camera.position, near = Math.hypot(o.position.x - e.x, o.position.z - e.z); o.position.set(q.c.x + (p.x - q.c.x) * out + Math.sin(t * 0.5 + p.phase) * 0.12, (q.c.y ?? 0) + 0.3 + (p.y - (q.c.y ?? 0) - 0.3) * out + Math.sin(t * 0.7 + p.phase) * 0.06, q.c.z + (p.z - q.c.z) * out + Math.cos(t * 0.4 + p.phase) * 0.12); o.scale.setScalar(p.size * (0.3 + 0.7 * out)); o.material.rotation += p.spin * dt; o.material.opacity = k * 0.95 * Math.min(1, 0.35 + near * 0.6); }
+      if (t >= q.c.life) { q.gone = true; for (const p of q.list) { this.group.remove(p.m); p.m.material.dispose(); } }
+    }
+    this.clouds = this.clouds.filter((q) => !q.gone);
+  }
+  burst({ at }) {
+    const l = this.view.flash; l.position.set(at.x, at.y + 0.5, at.z); l.intensity = 130; const c = this.shade(at);
+    for (let k = 0; k < 60; k++) this.throw(k % 5 ? this.small : this.chunks, at, { x: rnd(), y: 0.3 + Math.random(), z: rnd() }, 2 + Math.random() * 6, 0.5 + Math.random());
+    for (let k = 0; k < 16; k++) this.puff({ x: at.x + rnd(0.3), y: at.y + Math.random() * 0.8, z: at.z + rnd(0.3) }, { x: rnd(2.2), y: Math.random() * 0.8, z: rnd(2.2) }, 0.5, 1.6, 1.6 + Math.random() * 1.6, c, 0.45); this.settle(at, 1.4);
+  }
+  flash(e) { for (let k = 0; k < 7; k++) this.puff(e.at, { x: rnd(1.8), y: rnd(0.5), z: rnd(1.8) }, 0.25, 2.2, 0.7, new THREE.Color(0.5, 0.5, 0.5), 0.3); this.view.flash.position.set(e.at.x, e.at.y + 0.4, e.at.z); this.view.flash.intensity = 26; }
 
   // ---------- Every frame ----------
   draw(dt) {
@@ -82,11 +105,12 @@ export class Effects {
     if (this.bits.length > 200) this.bits = this.bits.filter((b) => !b.done);
     for (const p of this.puffs) { p.t += dt; p.m.position.x += p.v.x * dt; p.m.position.y += p.v.y * dt; p.m.position.z += p.v.z * dt; p.v.x *= 1 - 1.6 * dt; p.v.z *= 1 - 1.6 * dt; p.m.scale.addScalar(p.grow * dt * Math.max(0.15, 1 - p.t / p.life)); p.m.material.opacity = p.alpha * Math.max(0, 1 - p.t / p.life); if (p.t >= p.life) { this.group.remove(p.m); p.m.material.dispose(); } }
     this.puffs = this.puffs.filter((p) => p.t < p.life);
+    this.drift(dt);
     for (const l of this.lines) if ((l.t -= dt) <= 0) this.group.remove(l.m); this.lines = this.lines.filter((l) => l.t > 0);
     const c = this.view.camera.position; void c; this.dust.position.set(Math.sin(this.view.look.time * 0.07) * 0.3, Math.sin(this.view.look.time * 0.11) * 0.1, Math.cos(this.view.look.time * 0.05) * 0.3);
-    // charges, horns, bricks and gnomes
+    // charges, grenades, and whatever is lying on the floor
     const match = this.view.match, now = new Set([...match.charges, ...match.thrown, ...match.placed]);
-    for (const t of now) { let o = this.things.get(t); if (!o) { o = this.house.model(t.wall ? 'charge' : t.kind === 'horn' ? 'horn' : t.kind === 'bricks' ? 'bricks' : 'gnomecam'); this.group.add(o); this.things.set(t, o); if (t.wall) { o.position.set(t.x + t.nx * 0.01, t.y, t.z + t.nz * 0.01); o.rotation.y = Math.atan2(t.nx, t.nz); } else if (t.kind !== 'horn') { o.position.set(t.x, 0.012, t.z); o.rotation.y = t.yaw + Math.PI; } } if (t.kind === 'horn') { o.position.set(t.x, t.y, t.z); o.rotation.x += t.vz * dt * 3; o.rotation.z -= t.vx * dt * 3; } }
+    for (const t of now) { let o = this.things.get(t); if (!o) { o = this.house.model(t.wall ? 'charge' : t.kind === 'camera' ? 'gnomecam' : t.kind); this.group.add(o); this.things.set(t, o); if (t.wall) { o.position.set(t.x + t.nx * 0.01, t.y, t.z + t.nz * 0.01); o.rotation.y = Math.atan2(t.nx, t.nz); } else if (match.placed.includes(t)) { o.position.set(t.x, (t.y ?? 0) + 0.012, t.z); o.rotation.y = t.yaw + Math.PI; } } if (match.thrown.includes(t)) { o.position.set(t.x, t.y, t.z); o.rotation.x += t.vz * dt * 3; o.rotation.z -= t.vx * dt * 3; } }
     for (const [t, o] of this.things) if (!now.has(t)) { this.group.remove(o); this.things.delete(t); }
   }
   dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.isInstancedMesh) { o.dispose(); } }); }

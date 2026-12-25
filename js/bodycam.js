@@ -20,7 +20,7 @@ export class Arms {
     this.wind = clamp(this.wind + (f.running ? dt / 6 : -dt / 5), 0, 1); this.gasp = Math.max(0, this.gasp - dt); this.holding = steady && ads > 0.6 && speed < 0.6 && this.gasp <= 0; this.air = clamp(this.air + (this.holding ? -dt / 3.6 : dt / 4), 0, 1); if (this.air <= 0) this.gasp = 2.2;
     this.sum += gap(this.last, yaw); this.last = yaw; pull(s.x, this.sum, stiff, 0.66, dt); pull(s.y, pitch, stiff, 0.68, dt); if (Math.abs(this.sum - s.x.x) > most) s.x.x = this.sum - Math.sign(this.sum - s.x.x) * most; if (Math.abs(pitch - s.y.x) > most) s.y.x = pitch - Math.sign(pitch - s.y.x) * most;
     pull(s.kickX, 0, 9, 0.5, dt); pull(s.kickY, 0, 9, 0.55, dt); this.stride += dt * speed * 2.75;
-    const move = Math.min(1, speed / 2.8), size = (0.0115 - ads * 0.0055) * (1 - 0.35 * f.low) * (1 - 0.6 * f.flat) * (1 + move * 1.2 + this.wind * 2.2 + (f.hp < 50 ? 0.7 : 0) + (this.gasp > 0 ? 1 : 0)) * (this.holding ? 0.16 : 1), t = this.t, foot = 0.0065 * move * (1 - ads * 0.35);
+    const move = Math.min(1, speed / 2.8), size = (f.stats.sway ?? 1) * (0.0115 - ads * 0.0055) * (1 - 0.35 * f.low) * (1 - 0.6 * f.flat) * (1 + move * 1.2 + this.wind * 2.2 + (f.hp < 50 ? 0.7 : 0) + (this.gasp > 0 ? 1 : 0)) * (this.holding ? 0.16 : 1), t = this.t, foot = 0.0065 * move * (1 - ads * 0.35);
     const x = drift(t * 1.1, 3) * size + Math.cos(this.stride) * foot, y = drift(t * 1.25, 8) * size + Math.sin(t * (1.6 + this.wind * 2.4)) * size * 0.55 + Math.cos(this.stride * 2 + 0.8) * foot * 0.8;
     this.yaw = yaw + (s.x.x - this.sum) + x + s.kickX.x; this.pitch = clamp(s.y.x + y + s.kickY.x, -1.5, 1.5); const up = this.climb * (1 - Math.exp(-14 * dt)); this.climb -= up; return up;
   }

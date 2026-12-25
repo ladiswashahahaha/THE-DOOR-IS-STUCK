@@ -2,6 +2,8 @@
 // is, bodies give a little when hit, and whoever goes down falls like a body falls. No recorded animations.
 import * as THREE from 'three';
 import { cloneRig } from 'three';
+import { FIT, assemble } from './gear.js';
+import { GUNS } from './ops.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), UP = V(0, 1, 0);
 const mix = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, gap = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -12,9 +14,6 @@ const LIMB = {}; for (const s of ['L', 'R']) { const seg = (a, b, pole) => ({ di
 // in the gun's own space: where the wrists are, and which way the forearms come in
 const GRIP = { L: V(-0.058, -0.088, -0.4), R: V(0.032, -0.15, -0.115) }, ARM_IN = { L: V(0.14, 0.125, -0.272).normalize(), R: V(-0.117, 0.148, -0.215).normalize() };
 
-export function gunModel(models, id, mag = true) {
-  const g = new THREE.Group(); for (const n of ['gun_' + id, ...(mag ? ['mag_' + id] : [])]) { const m = models[n].clone(true); m.name = n; g.add(m); } return g;
-}
 const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), t1 = V(), t2 = V(), t3 = V(), t4 = V(), q1 = Q(), q2 = Q(), e1 = new THREE.Euler();
 /** The turn that lays one direction, and roughly a second one, onto two others. */
 function basis(m, dir, pole) { t3.copy(dir).normalize(); t4.copy(pole).addScaledVector(t3, -pole.dot(t3)); if (t4.lengthSq() < 1e-6) t4.set(t3.y, -t3.x, 0.001); t4.normalize(); return m.makeBasis(t3, t4, t1.crossVectors(t3, t4)); }
@@ -26,7 +25,7 @@ export class People {
     for (const f of match.fighters) {
       const side = f.team === 'attack' ? 'attack' : 'defend', rig = cloneRig(models[side === 'attack' ? 'attacker' : 'defender']), bones = {}, root = new THREE.Group(); root.add(rig); this.group.add(root);
       rig.traverse((o) => { if (o.isBone) bones[o.name.replace(/_\d+$/, '')] = o; if (o.isMesh) { o.frustumCulled = false; o.castShadow = o.receiveShadow = true; } });
-      const guns = f.guns.map((g) => { const m = gunModel(models, g.id); m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } }); root.add(m); return m; });
+      const guns = f.guns.map((g) => { const m = assemble(models, g); m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } }); root.add(m); return m; });
       const gloves = {}; for (const s of ['L', 'R']) { gloves[s] = new THREE.Group(); gloves[s].add(models[`glove${s}_${side}`].clone(true)); gloves[s].traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } }); root.add(gloves[s]); }
       const p = { f, root, bones, guns, gloves, turn: f.yaw, phase: Math.random(), low: 0, flat: 0, vx: 0, vz: 0, raise: 0.5, run: 0, kick: 0, away: 0, flinch: { x: 0, z: 0, vx: 0, vz: 0 }, feet: {}, seed: Math.random() * 50, pushed: null, rag: null, wasYaw: f.yaw };
       for (const s of ['L', 'R']) { const a = this.rest(p, s, f.yaw); p.feet[s] = { ...a, yaw: f.yaw, y: 0, pitch: 0, from: null, t: 1 }; }
@@ -109,14 +108,14 @@ export class People {
     const j = this.trunk(p, at, qp, qs, qc, qh);
     for (const s of ['L', 'R']) { const F = feet[s], leg = this.reach(p, 'leg' + s, j['thigh' + s], F.at, V((s === 'L' ? 1 : -1) * (0.12 + low * 0.35) + Math.sin(F.yaw) * 0.7, 0.05, 1).lerp(t2.set(s === 'L' ? 1 : -1, -0.15, 0.15), pr), qp, p.bones['thigh' + s], p.bones['shin' + s]); p.bones['foot' + s].quaternion.copy(leg.q.invert().multiply(e(F.pitch, F.yaw + (s === 'L' ? 0.1 : -0.16), 0))); }
     // the gun: at the shoulder, across the chest when running, hanging when the hands are needed
-    const s = f.stats, id = f.guns[f.gun].id, gun = p.guns[f.gun], small = s.name && id === 'pistol', head = j.head, ready = 1 - p.raise, off = V(-0.075, 0, 0).applyQuaternion(e(0, twist, 0));
+    const s = f.stats, id = f.guns[f.gun].id, gun = p.guns[f.gun], small = GUNS[id].slot === 'side', head = j.head, ready = 1 - p.raise, off = V(-0.075, 0, 0).applyQuaternion(e(0, twist, 0));
     const gp = V(head.x + off.x, head.y - 0.045 - ready * 0.12, head.z + off.z + 0.02), qg = e(-pitch + ready * 0.3 - p.kick * 0.045 + fl.x * 0.5, twist + ready * 0.12 + Math.sin(time * 0.9) * 0.012, -f.lean * 0.3 + fl.z * 0.4), front = V(0, 0, 1).applyQuaternion(qg); gp.addScaledVector(front, (small ? 0.12 : 0.045) - p.kick * 0.035);
     if (p.run > 0.01) { const swing = Math.sin(p.phase * 2 * Math.PI) * 0.05; gp.lerp(t1.set(j.chest.x - 0.13 + Math.sin(twist) * 0.12, j.chest.y + 0.07 + beat * 0.012, j.chest.z + 0.2 * Math.cos(twist)), p.run); qg.slerp(e(0.62 + swing, twist + 0.75 + swing, 0.25), p.run); }
     if (p.away > 0.01) { gp.lerp(t1.set(j.chest.x - 0.1, j.chest.y - 0.1, j.chest.z + 0.17), p.away); qg.slerp(e(1.05, twist + 0.6, 0.3), p.away); }
     const t = f.reload > 0 ? 1 - f.reload / s.reload : -1, dip = t >= 0 ? smooth(t / 0.15) * smooth((1 - t) / 0.14) : 0; if (dip) { qg.multiply(e(0.12 * dip, 0, 0.42 * dip)); gp.y -= dip * 0.03; }
     gun.position.copy(gp); gun.quaternion.copy(qg).multiply(e(0, Math.PI, 0)); gun.updateMatrix();
-    const hands = {}, pistol = id === 'pistol' ? V(0.004, -0.052, 0.265) : V(0, 0, 0);
-    for (const h of ['L', 'R']) { const g = p.gloves[h]; g.quaternion.copy(gun.quaternion); g.position.copy(h === 'L' ? pistol : t1.set(0, 0, 0)).applyMatrix4(gun.matrix); hands[h] = GRIP[h].clone().applyQuaternion(g.quaternion).add(g.position); }
+    const hands = {}, offhand = V(...FIT[id].off);
+    for (const h of ['L', 'R']) { const g = p.gloves[h]; g.quaternion.copy(gun.quaternion); g.position.copy(h === 'L' ? offhand : t1.set(0, 0, 0)).applyMatrix4(gun.matrix); hands[h] = GRIP[h].clone().applyQuaternion(g.quaternion).add(g.position); }
     const mag = gun.children.find((o) => o.name.startsWith('mag_')); if (mag && !mag.userData.home) mag.userData.home = mag.position.clone();
     const send = (h, to, w) => { const g = p.gloves[h], by = to.clone().sub(hands[h]).multiplyScalar(w); g.position.add(by); hands[h].add(by); };
     if (t >= 0) { // old magazine out, down to the pouch, new one in

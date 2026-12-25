@@ -1,6 +1,6 @@
 // The last seconds before you went down, kept as they happened and played back from the killer's chest camera. No graphics
 // and no sound here: ending.js shows it. What is kept is a copy of every person, many times a second, and what happened.
-export const REPLAY = { before: 5, after: 1.3 }; // seconds shown before and after you go down
+export const REPLAY = { before: 5, after: 1.3, quick: [2.2, 0.8] }; // seconds shown before and after you go down. quick: when you are back in no time (skirmish.js)
 
 const SMOOTH = ['x', 'y', 'z', 'pitch', 'low', 'flat', 'lean', 'vx', 'vz', 'ads', 'reload', 'wait', 'pace', 'stun'], TURNS = ['yaw', 'lie'];
 const plain = (o) => o !== null && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype;
@@ -24,7 +24,7 @@ export class Recorder {
     while (this.frames[0].t < m.time - REPLAY.before - 0.5) this.frames.shift();
   }
   /** Somebody went down, or was finished on the floor: this is the part to keep. at: when. */
-  mark(f, by, at = f.fellAt) { this.clip = { from: at - REPLAY.before, to: at + REPLAY.after, at, victim: f, by }; this.kept = null; }
+  mark(f, by, at = f.fellAt) { this.clip = { from: at - (this.quick ? REPLAY.quick[0] : REPLAY.before), to: at + (this.quick ? REPLAY.quick[1] : REPLAY.after), at, victim: f, by }; this.kept = null; }
   /** Is there anything to show, seen by whoever did it? */
   get worth() { const c = this.clip; if (!this.full || !c.by || c.by === c.victim) return false; const k = this.kept.findIndex((q) => q.t >= c.at); return k > 0 && this.kept[k - 1].fighters.some((q) => q.src === c.by && q.flat.alive); }
 }

@@ -1,6 +1,7 @@
 // What makes the menus feel like something: the front door that gets kicked in, the score between rounds, the results, and
 // small sounds. The look itself is in style.css. Nothing in here decides anything about a match.
 import { play } from './sound.js';
+import { numbers } from './modes.js';
 
 const $ = (id) => document.getElementById(id), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -54,7 +55,7 @@ export class Flair {
   /** Before a round. */
   brief(match, wins) {
     this.follow(match); this.kills = 0; $('pick').style.setProperty('--shot', `url(${picture(match.map.id)})`); $('pick').dataset.side = match.side;
-    $('standing').replaceChildren(el('b', 'us', match.score[0]), el('b', 'them', match.score[1]), squares(this.rounds, wins, true));
+    $('standing').replaceChildren(el('b', 'us', numbers(match)[0]), el('b', 'them', numbers(match)[1]), squares(this.rounds, wins, true));
   }
   /** Somebody went down: counted for the results. */
   downed(e, match) { this.follow(match); if (match.player && e.by === match.player && e.f.team !== e.by.team && e.f.team !== 'civil') this.kills++; }
@@ -62,12 +63,12 @@ export class Flair {
   finish(e, match, wins) {
     this.follow(match); this.rounds.push({ mine: e.mine, why: e.why, side: match.side, kills: this.kills }); const b = $('banner'), last = Math.max(...match.score) >= wins;
     b.className = e.mine ? 'won' : 'lost'; b.querySelector('h2').textContent = last ? (e.mine ? 'Match won' : 'Match lost') : e.mine ? 'Round won' : 'Round lost'; b.querySelector('p').textContent = e.why;
-    b.querySelector('div').replaceChildren(el('b', `us${e.mine ? ' up' : ''}`, match.score[0]), squares(this.rounds, wins, false), el('b', `them${e.mine ? '' : ' up'}`, match.score[1])); b.hidden = false; play('slam', null, 0.45, 0.12);
+    b.querySelector('div').replaceChildren(el('b', `us${e.mine ? ' up' : ''}`, numbers(match)[0]), squares(this.rounds, wins, false), el('b', `them${e.mine ? '' : ' up'}`, numbers(match)[1])); b.hidden = false; play('slam', null, 0.45, 0.12);
   }
   /** The match is over. */
   results(match, tally) {
     this.follow(match); const won = match.score[0] > match.score[1], o = $('over'); o.className = won ? 'won' : 'lost'; o.style.setProperty('--shot', `url(${picture(match.map.id)})`); $('overtitle').textContent = won ? 'You win' : 'You lose';
-    $('overscore').replaceChildren(el('b', 'us', match.score[0]), el('b', 'them', match.score[1])); $('overtext').textContent = `You took out ${tally.kills} and went down ${tally.deaths} ${tally.deaths === 1 ? 'time' : 'times'}.`;
+    $('overscore').replaceChildren(el('b', 'us', numbers(match)[0]), el('b', 'them', numbers(match)[1])); $('overtext').textContent = `You took out ${tally.kills} and went down ${tally.deaths} ${tally.deaths === 1 ? 'time' : 'times'}.`;
     $('overrounds').replaceChildren(...this.rounds.map((r, k) => { const li = el('li', r.mine ? 'won' : 'lost', el('b', '', r.mine ? 'Won' : 'Lost'), el('span', '', r.side === 'attack' ? 'Attacking' : 'Defending'), el('span', 'why', r.why), el('span', 'kills', r.kills ? `You took out ${r.kills}` : '')); li.style.setProperty('--n', k); return li; }));
     play('slam', null, 0.6, 0.1);
   }

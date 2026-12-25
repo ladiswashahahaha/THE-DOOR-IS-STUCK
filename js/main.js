@@ -147,7 +147,7 @@ function happened(m, me) {
     case 'hurt': if (e.f === seen) { play('hurt'); hud.harm(e.f.hurtFrom, seen); view.look.hurt = Math.min(0.6, view.look.hurt + e.n / 110); cam.jolt(1.1 + e.n / 40, (Math.random() - 0.5) * 5, 0.3); if (e.f === me) pad.rumble(0.8, 0.12); } break;
     case 'down': if (m === match) { hud.fell(e); if (me && e.by === me && e.f.team !== me.team) { hud.killed(e.spot ?? e.f.chest); play('kill'); } } play('fall', at(e.f)); break;
     case 'up': if (e.f === me) { low = flat = soft = false; tilt = 0; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.look.dead = 0; } break;
-    case 'grab': play('rope', e.f === me ? null : at(e.f, 0.4)); break; case 'drag': play('rope', e.f === me ? null : at(e.f, 0.2), 0.8); break;
+    case 'grab': play('grab', e.f === me ? null : at(e.f, 0.4)); break; case 'drag': play('haul', e.mate === me ? null : at(e.mate, 0.1)); break;
     case 'rope': if (e.f === me) { low = flat = false; } play('rope', e.f === me ? null : at(e.f)); break;
     case 'step': if (e.f !== me || e.loud) play(e.wall ? 'tile' : floorSound(e.f), e.f === me ? null : at(e.f, 0.1), e.f === me ? 0.45 * Math.min(1, e.loud / 6) : e.loud / 7); break;
     case 'windup': play('scuff', e.f === me ? null : at(e.f, 0.1)); break;

@@ -4,14 +4,14 @@ import * as THREE from 'three';
 // Where things go on each gun, in its own space: x right, y up, z backwards. sight: foot of the sight. eye: height you look along.
 // near: how far the gun comes back when you aim. hip: where it sits otherwise. end: tip of the barrel. under: where a grip hangs. side: where a laser sits.
 export const FIT = {
-  rifle: { sight: [0.036, -0.36], hip: [0.115, -0.145, -0.03], near: 0.1, end: [0.002, -0.785], under: [-0.024, -0.645], laser: [0, 0.036, -0.61], off: [0, 0, 0] },
-  smg: { sight: [0.036, -0.34], hip: [0.115, -0.145, -0.05], near: 0.08, end: [0.002, -0.72], under: [-0.028, -0.61], laser: [0, 0.036, -0.475], off: [0, 0, 0.03] },
-  shotgun: { sight: [0.0335, -0.32], hip: [0.115, -0.15, -0.03], near: 0.09, end: [0.012, -0.88], under: [-0.042, -0.54], laser: [0, 0.0335, -0.41], off: [0, -0.005, -0.02] },
-  marksman: { sight: [0.038, -0.35], hip: [0.115, -0.15, 0], near: 0.09, end: [0.002, -0.965], under: [-0.022, -0.69], laser: [0, 0.038, -0.7], off: [0, 0, -0.02] },
-  lmg: { sight: [0.044, -0.34], hip: [0.12, -0.16, -0.02], near: 0.09, end: [0.006, -0.86], under: [-0.029, -0.66], laser: [0.036, -0.012, -0.6], off: [0, -0.004, -0.02] },
-  pistol: { iron: 0.025, hip: [0.08, -0.13, -0.1], near: -0.08, end: [0.002, -0.467], off: [0.004, -0.052, 0.265] },
-  revolver: { iron: 0.032, hip: [0.08, -0.13, -0.1], near: -0.08, end: [0.006, -0.496], off: [0.004, -0.052, 0.265] },
-  autopistol: { iron: 0.028, hip: [0.08, -0.13, -0.1], near: -0.08, end: [0.003, -0.518], off: [0.004, -0.052, 0.265] },
+  rifle: { sight: [0.036, -0.36], hip: [0.085, -0.118, -0.09], near: 0.1, end: [0.002, -0.785], under: [-0.024, -0.645], laser: [0, 0.036, -0.61], off: [0, 0, 0] },
+  smg: { sight: [0.036, -0.34], hip: [0.085, -0.118, -0.11], near: 0.08, end: [0.002, -0.72], under: [-0.028, -0.61], laser: [0, 0.036, -0.475], off: [0, 0, 0.03] },
+  shotgun: { sight: [0.0335, -0.32], hip: [0.085, -0.123, -0.09], near: 0.09, end: [0.012, -0.88], under: [-0.042, -0.54], laser: [0, 0.0335, -0.41], off: [0, -0.005, -0.02] },
+  marksman: { sight: [0.038, -0.35], hip: [0.085, -0.123, -0.06], near: 0.09, end: [0.002, -0.965], under: [-0.022, -0.69], laser: [0, 0.038, -0.7], off: [0, 0, -0.02] },
+  lmg: { sight: [0.044, -0.34], hip: [0.09, -0.133, -0.08], near: 0.09, end: [0.006, -0.86], under: [-0.029, -0.66], laser: [0.036, -0.012, -0.6], off: [0, -0.004, -0.02] },
+  pistol: { iron: 0.025, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.002, -0.467], off: [0.004, -0.052, 0.265] },
+  revolver: { iron: 0.032, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.006, -0.496], off: [0.004, -0.052, 0.265] },
+  autopistol: { iron: 0.028, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.003, -0.518], off: [0.004, -0.052, 0.265] },
 };
 const EYE = { dot: 0.033, holo: 0.0345, scope: 0.047 }, LONG = { none: 0, suppressor: 0.133, brake: 0.04 };
 /** The height of the line of sight above the gun's own middle. */

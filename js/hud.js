@@ -2,11 +2,12 @@
 import * as THREE from 'three';
 import { ABILITIES, RULES, TEAM_NAMES } from './ops.js';
 import { placeName } from './map.js';
+import { bent, spread } from './post.js';
 
 const $ = (id) => document.getElementById(id), set = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
 export class Hud {
-  constructor(camera) { this.camera = camera; this.v = new THREE.Vector3(); this.hitTime = 0; this.harmTime = 0; this.noteTime = 0; this.labels = new Map(); }
+  constructor(camera) { this.camera = camera; this.v = new THREE.Vector3(); this.hitTime = 0; this.harmTime = 0; this.noteTime = 0; this.labels = new Map(); this.fish = 1; }
   start(match) { this.match = match; $('feed').replaceChildren(); $('marks').replaceChildren(); this.labels.clear(); this.pips = ''; this.noteTime = 0; $('note').style.opacity = 0; }
   note(text, time = 2) { set($('note'), text); $('note').style.opacity = 1; this.noteTime = time; }
   hit(kill) { this.hitTime = kill ? 0.4 : 0.16; $('hit').className = kill ? 'kill' : ''; }
@@ -17,30 +18,38 @@ export class Hud {
   }
   /** Puts a label where something is in the world. */
   mark(key, cls, text, x, y, z, now) {
-    const v = this.v.set(x, y, z).project(this.camera); let d = this.labels.get(key); if (!d) { d = el(cls, text); $('marks').append(d); this.labels.set(key, d); } d.seen = now; set(d, text);
-    const behind = v.z > 1, W = innerWidth, H = innerHeight; let sx = (v.x * (behind ? -1 : 1) * 0.5 + 0.5) * W, sy = behind ? H * 0.86 : (-v.y * 0.5 + 0.5) * H; if (cls !== 'goal' && (behind || sx < 0 || sx > W)) { d.hidden = true; return; } d.hidden = false; sx = Math.max(60, Math.min(W - 60, sx)); sy = Math.max(110, Math.min(H - 130, sy)); if (behind) sx = sx < W / 2 ? 60 : W - 60; d.style.left = sx + 'px'; d.style.top = sy + 'px'; const near = Math.hypot(sx - W / 2, sy - H / 2); d.style.opacity = near < 70 ? 0.25 : '';
+    const v = bent(this.v.set(x, y, z).project(this.camera), this.camera, this.fish); let d = this.labels.get(key); if (!d) { d = el(cls, text); $('marks').append(d); this.labels.set(key, d); } d.seen = now; set(d, text);
+    const behind = v.z > 1, W = innerWidth, H = innerHeight; let sx = (v.x * (behind ? -1 : 1) * 0.5 + 0.5) * W, sy = behind ? H * 0.86 : (-v.y * 0.5 + 0.5) * H; if (cls !== 'goal' && (behind || sx < 0 || sx > W)) { d.hidden = true; return; } d.hidden = false; sx = Math.max(60, Math.min(W - 60, sx)); sy = Math.max(110, Math.min(H - 130, sy)); if (behind) sx = sx < W / 2 ? 60 : W - 60; d.style.left = sx + 'px'; d.style.top = sy + 'px'; if (cls === 'mate') { if (this.taken.some((t) => Math.abs(t.x - sx) < 56 && Math.abs(t.y - sy) < 18)) { d.hidden = true; return; } this.taken.push({ x: sx, y: sy }); } const near = Math.hypot(sx - W / 2, sy - H / 2); d.style.opacity = near < 70 ? 0.25 : '';
   }
-  draw(dt, me, watched, keys) {
-    const m = this.match, f = watched ?? me, now = (this.now = (this.now ?? 0) + 1); if (!f) return;
+  /** drone: the one you are driving, if you are. aim: where the gun points, when the camera hasn't caught up. */
+  draw(dt, me, watched, keys, { drone = null, aim = null } = {}) {
+    const m = this.match, f = drone ?? watched ?? me, now = (this.now = (this.now ?? 0) + 1); if (!f) return; this.taken = [];
     const c = Math.max(0, m.phase === 'end' ? 0 : m.clock); set($('time'), m.phase === 'action' && m.clock <= 0 ? '0:00' : `${Math.floor(Math.ceil(c) / 60)}:${String(Math.ceil(c) % 60).padStart(2, '0')}`); $('clock').className = m.phase === 'action' && c < 20 ? 'late' : ''; set($('phase'), m.phase === 'prep' ? 'Get ready' : m.phase === 'action' ? TEAM_NAMES[m.side] : '');
     const mine = m.team(m.side), theirs = m.team(m.other(m.side)), key = [...mine, ...theirs].map((o) => +o.alive).join('') + m.score; if (key !== this.pips) { this.pips = key; for (const [id, l, s] of [['mine', mine, m.score[0]], ['theirs', theirs, m.score[1]]]) { const n = document.createElement('strong'); n.textContent = s; const pips = l.map((o) => { const i = document.createElement('i'); if (!o.alive) i.className = 'out'; return i; }); $(id).replaceChildren(...(id === 'mine' ? [n, ...pips] : [...pips, n])); } }
-    set($('place'), placeName(f.x, f.z)); const h = $('health'); set(h.firstElementChild, String(Math.ceil(f.hp))); h.lastElementChild.firstElementChild.style.width = (f.hp / f.max) * 100 + '%'; h.className = f.hp <= f.max * 0.35 ? 'low' : '';
+    const d8 = new Date(), two = (n) => String(n).padStart(2, '0'); set($('stamp'), `${d8.getFullYear()}-${two(d8.getMonth() + 1)}-${two(d8.getDate())} ${two(d8.getHours())}:${two(d8.getMinutes())}:${two(d8.getSeconds())}`); set($('unit'), drone ? 'DRONE' : `BODYCAM ${(watched ?? me).id + 1}  ${(watched ?? me).name.toUpperCase()}`);
+    $('hud').className = drone ? 'flying' : !watched && !me.alive ? 'gone' : ''; $('drone').hidden = !drone; if (drone) set($('dronetext'), !drone.alive ? 'Signal lost. The next drone is on its way.' : `${placeName(drone.x, drone.z, drone.y)}. ${keys.fire} to mark a defender.`);
+    set($('place'), placeName(f.x, f.z)); if (!drone) this.body(me, watched, keys, aim, dt); else for (const id of ['cross', 'hit', 'harm']) $(id).style.opacity = 0;
+    if (drone) { $('cross').style.opacity = drone.alive ? 0.7 : 0; $('cross').style.transform = ''; const [a, b, l, r] = $('cross').children; a.style.top = '-15px'; b.style.top = '8px'; l.style.left = '-15px'; r.style.left = '8px'; }
+    if (this.noteTime > 0 && (this.noteTime -= dt) <= 0) $('note').style.opacity = 0;
+    const dl = $('dial'); dl.hidden = !(m.dial > 0); if (m.dial > 0) { set(dl.firstElementChild, m.dialBy ? (m.side === 'attack' ? 'Turning it down' : 'Someone is touching the thermostat') : 'Thermostat'); dl.lastElementChild.firstElementChild.style.width = m.dial * 100 + '%'; }
+    this.mark('goal', 'goal', `Thermostat ${Math.round(Math.hypot(m.site.x - f.x, m.site.z - f.z))} m`, m.site.x, 1.95, m.site.z, now); for (const o of mine) if (o !== f && o.alive) this.mark(o, 'mate', o.name, o.x, o.eye.y + 0.36, o.z, now); for (const q of m.pings) if (q.team === m.side) this.mark(q, 'ping', q.f.alive ? 'Seen here' : '', q.x, q.y, q.z, now);
+    for (const [key2, d] of this.labels) if (d.seen !== now) { d.remove(); this.labels.delete(key2); }
+    const wa = $('watching'); wa.hidden = !watched || !!drone; if (watched) { const t = watched.name; if (wa.dataset.t !== t) { wa.dataset.t = t; const sm = document.createElement('small'); sm.textContent = `You are out. ${keys.fire} for the next one.`; wa.replaceChildren(`Watching ${t}`, sm); } }
+  }
+  /** Everything about the person whose camera this is. */
+  body(me, watched, keys, aim, dt) {
+    const m = this.match, f = watched ?? me, h = $('health'); set(h.firstElementChild, String(Math.ceil(f.hp))); h.lastElementChild.firstElementChild.style.width = (f.hp / f.max) * 100 + '%'; h.className = f.hp <= f.max * 0.35 ? 'low' : '';
     const g = f.guns[f.gun], s = f.stats; set($('ammo').firstElementChild, String(g.ammo)); set($('ammo').lastElementChild, String(g.spare)); $('ammo').className = g.ammo <= s.clip * 0.25 ? 'low' : ''; set($('gun'), f.reload > 0 ? 'Reloading' : s.name); set($('gadget'), `${ABILITIES[f.gadget].name} × ${f.gadgets}`); $('gadget').className = f.gadgets ? '' : 'none';
     // crosshair opens as your aim gets worse
+    if (aim) { const a = bent(this.v.set(aim.x, aim.y, aim.z), this.camera, this.fish); $('cross').style.transform = $('hit').style.transform = `translate(${((a.x * innerWidth) / 2).toFixed(1)}px, ${((-a.y * innerHeight) / 2).toFixed(1)}px)`; }
     const cross = $('cross'), show = !watched && f.alive && f.ads < 0.5 && !f.running && m.phase !== 'end'; cross.style.opacity = show ? 0.9 : 0;
-    if (show) { const w = (s.pellets > 1 ? s.spread : s.spread + (Math.hypot(f.vx, f.vz) / 4.5) * 0.03 + f.bloom * 0.012), px = (w / Math.tan((this.camera.fov * Math.PI) / 360)) * (innerHeight / 2) * 0.8, [a, b, l, r] = cross.children; a.style.top = -px - 9 + 'px'; b.style.top = px + 2 + 'px'; l.style.left = -px - 9 + 'px'; r.style.left = px + 2 + 'px'; }
+    if (show) { const w = (s.pellets > 1 ? s.spread : s.spread + (Math.hypot(f.vx, f.vz) / 4.5) * 0.03 + f.bloom * 0.012), px = spread(w, this.camera, innerHeight, this.fish) * 0.8, [a, b, l, r] = cross.children; a.style.top = -px - 9 + 'px'; b.style.top = px + 2 + 'px'; l.style.left = -px - 9 + 'px'; r.style.left = px + 2 + 'px'; }
     this.hitTime -= dt; $('hit').style.opacity = this.hitTime > 0 ? Math.min(1, this.hitTime * 8) : 0;
     this.harmTime -= dt; $('harm').style.opacity = this.harmTime > 0 ? Math.min(1, this.harmTime) : 0; if (this.harmFrom && this.harmTime > 0) { const a = Math.atan2(-(this.harmFrom.x - f.x), -(this.harmFrom.z - f.z)); $('harm').style.transform = `rotate(${f.yaw - a}rad)`; }
-    if (this.noteTime > 0 && (this.noteTime -= dt) <= 0) $('note').style.opacity = 0;
     // what the use button does
     const p = $('prompt'), offer = !watched && me?.alive && !me.busy && m.phase !== 'end' ? m.offer(me) : null; let text = offer?.text ?? '', k = keys.use; if (!text && !watched && me?.alive && m.phase === 'action') { const e = me.eye, d = me.look(), hit = m.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.4); if (hit?.wall?.kind === 'door') { text = `Kick it. ${hit.wall.kicks} to go`; k = keys.melee; } else if (m.world.vaultSpot(me.x, me.z, -Math.sin(me.yaw), -Math.cos(me.yaw))) { text = 'Climb over'; k = keys.vault; } }
-    if (!text && m.phase === 'prep' && !watched) { text = me.team === 'attack' ? 'Skip the wait' : 'Skip to the fight'; k = keys.ready; }
     const pk = text ? k + text : ''; if (pk !== this.prompt) { this.prompt = pk; if (!text) p.replaceChildren(); else { const kb = document.createElement('kbd'); kb.textContent = k; p.replaceChildren(kb, text + (offer ? ' (hold)' : '')); } }
     const b = f.busy, w = $('work'); w.hidden = !b || b.kind === 'dial'; if (b && b.kind !== 'dial') { set(w.firstElementChild, { seal: 'Bolting steel to the wall', charge: 'Placing the charge', mic: 'Listening', firstaid: 'Patching up', ram: 'Swinging', wedge: 'Wedging the door', extinguisher: 'Pulling the pin' }[b.kind] ?? ''); w.lastElementChild.firstElementChild.style.width = Math.min(100, (b.t / b.time) * 100) + '%'; }
-    const dl = $('dial'); dl.hidden = m.dial <= 0; if (m.dial > 0) { set(dl.firstElementChild, m.dialBy ? (m.side === 'attack' ? 'Turning it down' : 'Someone is touching the thermostat') : 'Thermostat'); dl.lastElementChild.firstElementChild.style.width = m.dial * 100 + '%'; }
-    if (!watched || m.phase !== 'over') { this.mark('goal', 'goal', `Thermostat ${Math.round(Math.hypot(m.site.x - f.x, m.site.z - f.z))} m`, m.site.x, 1.95, m.site.z, now); for (const o of mine) if (o !== f && o.alive) this.mark(o, 'mate', o.name, o.x, o.eye.y + 0.36, o.z, now); for (const q of m.pings) if (q.team === m.side) this.mark(q, 'ping', q.f.alive ? 'Heard here' : '', q.x, q.y, q.z, now); }
-    for (const [key2, d] of this.labels) if (d.seen !== now) { d.remove(); this.labels.delete(key2); }
-    const wa = $('watching'); wa.hidden = !watched; if (watched) { const t = watched.name; if (wa.dataset.t !== t) { wa.dataset.t = t; const sm = document.createElement('small'); sm.textContent = `You are out. ${keys.fire} for the next one.`; wa.replaceChildren(`Watching ${t}`, sm); } }
   }
   board(show) {
     const b = $('board'); b.hidden = !show; if (!show || !this.match.fighters) return; const m = this.match;

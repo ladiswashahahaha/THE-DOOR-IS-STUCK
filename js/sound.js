@@ -152,6 +152,7 @@ const S = {
   pin: [0.26, 5, ['pin', 1, 0, 1, 0.04]], throw: [0.3, 5, ['cloth', 0.8, 0, 1, 0.1], ['swing', 0.8, 0.06, 1, 0.08], ['strap', 0.3, 0.1, 1, 0.1]], tape: [0.23, 5, ['wrap', 1, 0, 1, 0.06], ['cloth', 0.5, 0.35, 0.95, 0.1]],
   draw: [0.24, 4, ['cloth', 1, 0, 0.95, 0.1], ['strap', 0.5, 0.2, 1, 0.1], ['cloth', 0.8, 0.45, 1.05, 0.1], ['strap', 0.4, 0.58, 1.05, 0.1], ['safety', 0.5, 0.88, 1, 0.05]],
   grab: [0.34, 5, ['cloth', 1, 0, 0.9, 0.1], ['strap', 0.6, 0.08, 0.95, 0.1], ['haul', 0.6, 0.2, 1, 0.06]], haul: [0.38, 6, ['haul', 1, 0, 0.88, 0.07]],
+  lie: [0.42, 6, ['cloth', 0.9, 0, 0.85, 0.08], ['body', 0.55, 0.05, 1.12, 0.06], ['strap', 0.5, 0.09, 0.9, 0.1]],
   jump: [0.32, 5, ['cloth', 1, 0, 1, 0.1], ['strap', 0.4, 0.1, 1, 0.1]], land: [0.6, 9, ['land', 1, 0, 1, 0.06]], drone: [0.16, 7, ['clink', 0.6, 0, 1.5, 0.08], ['land', 0.5, 0, 1.8, 0.08]], shutter: [0.3, 5, ['shutter', 1, 0, 1, 0]], static: [0.35, 6, ['radio', 1, 0, 1, 0.05], ['radio', 0.7, 0.28, 0.9, 0.05], ['steel', 1, 0, 1, 0.05]],
 };
 // Only for you, straight from the speakers: the radio on your shoulder and the menu.
@@ -190,13 +191,6 @@ export function shot(id, quiet, at = null, floor = null) {
 }
 /** A bullet going past your head: the crack comes before the bang. at: where it was nearest. */
 export function snap(at, near) { if (!ready()) return; const p = place(at, 1.1 * (1 - near / 2.4), 8); if (p) start(p.to, 'snap', ctx.currentTime, 1, vary(0.12)); }
-// When the magazine comes out and goes in and the bolt goes home, as a part of the whole reload. They follow the hands in js/hands.js.
-const STEPS = { usual: [['cloth', 0.02, 0.35], ['out', 0.17, 1], ['in', 0.655, 1.1], ['bolt', 0.81, 1.1]], revolver: [['cloth', 0.02, 0.35], ['out', 0.15, 1], ['in', 0.42, 0.5], ['in', 0.52, 0.5], ['in', 0.62, 0.5], ['bolt', 0.8, 1.1]], shotgun: [['cloth', 0.02, 0.35], ['in', 0.1, 0.8], ['in', 0.31, 0.8], ['in', 0.52, 0.8], ['in', 0.7, 0.8], ['pump', 0.86, 1]] };
-/** Reloading. still(): is it still going on? where(): the place, or null for your own. */
-export function reload(id, time, still, where) {
-  for (const [what, t, gain] of STEPS[id] ?? STEPS.usual) setTimeout(() => { if (!still() || !ready()) return; const p = place(where(), 0.34 * gain, 6); if (p) count(start(p.to, what === 'cloth' || what === 'pump' ? what : `${id}_${what}`, ctx.currentTime, 1, vary(0.03))); }, t * time * 1000);
-}
-
 // One movement of the hands on a gun: [recording, how loud]. Those with a gun of their own begin with '_'.
 const HANDS = { cloth: ['cloth', 0.5], out: ['_out', 1], in: ['_in', 1.1], bolt: ['_bolt', 1.1], pump: ['pump', 1], open: ['_open', 1], close: ['_bolt', 1.1], eject: ['_eject', 0.9], drop: ['magazine', 0.45] };
 /** Plays one movement now. step: a name from HANDS. at: where, or null for your own. floor: what a magazine falls on ('wood', 'tile', 'soft', 'grass'). */

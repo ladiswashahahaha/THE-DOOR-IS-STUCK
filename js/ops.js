@@ -75,7 +75,7 @@ export const opsOf = (side) => Object.entries(OPS).filter(([, o]) => o.side === 
 export const TEAM_NAMES = { attack: 'Attackers', defend: 'Defenders' };
 export const NAMES = ['Gary', 'Denise', 'Colin', 'Maureen', 'Keith', 'Barb', 'Nigel', 'Linda', 'Trevor', 'Pam', 'Clive', 'Sandra'];
 
-export const RULES = { size: 5, wins: 3, prep: 30, action: 150, end: 5.5, dial: 6, plates: 2, seal: 2.6, board: 1.7, unboard: 1.1, health: 100 };
+export const RULES = { size: 5, wins: 3, prep: 30, action: 180, end: 5.5, plant: 4, defuse: 6, fuse: 45, plates: 2, seal: 2.6, board: 1.7, unboard: 1.1, health: 100 };
 export const PACE = { run: 4.5, walk: 2.85, creep: 1.45, crawl: 0.8, quiet: 1.7, aim: 1.75 };
 
 // react: seconds before they shoot at someone they just saw. miss: how far off they aim, in radians. turn: radians per second.

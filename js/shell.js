@@ -1,0 +1,99 @@
+// Draws what a building is made of besides its walls: floors with holes in them, stairs, railings, balconies, the roof, and
+// the furniture that is put together from boxes here instead of being a model.
+import { HIGH, STEPS, STOREY } from './map.js';
+import { cut } from './maps/build.js';
+
+const hash = (a, b = 0, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
+const FLOORS = { tile: ['tile', 1.2], wood: ['floor', 1.6], concrete: ['concrete', 2.4], carpet: ['carpet', 1.1] };
+const T = STOREY - HIGH;
+
+export function flat(h, mat, p, y, per, up = true) {
+  const { x0, x1, z0, z1 } = p;
+  if (up) h.quad(mat, [x0, y, z1], [x1, y, z1], [x1, y, z0], [x0, y, z0], [0, 1, 0], [x0 / per, -z1 / per, x1 / per, -z1 / per, x1 / per, -z0 / per, x0 / per, -z0 / per]);
+  else h.quad(mat, [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, -1, 0], [x0 / per, z0 / per, x1 / per, z0 / per, x1 / per, z1 / per, x0 / per, z1 / per]);
+}
+/** A bar from one point to another. */
+function beam(h, mat, a, b, w, t) {
+  const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, sx = (-dz / l) * w / 2, sz = (dx / l) * w / 2, p = (q, s, v) => [q[0] + s * sx, q[1] + v * t, q[2] + s * sz], n = [sx / (w / 2), 0, sz / (w / 2)], k = Math.hypot(l, b[1] - a[1]) / 0.7, uv = [0, 0, k, 0, k, 0.1, 0, 0.1];
+  h.quad(mat, p(a, 1, 0), p(b, 1, 0), p(b, 1, 1), p(a, 1, 1), n, uv); h.quad(mat, p(b, -1, 0), p(a, -1, 0), p(a, -1, 1), p(b, -1, 1), n.map((v) => -v), uv);
+  h.quad(mat, p(a, 1, 1), p(b, 1, 1), p(b, -1, 1), p(a, -1, 1), [0, 1, 0], uv); h.quad(mat, p(a, -1, 0), p(b, -1, 0), p(b, 1, 0), p(a, 1, 0), [0, -1, 0], uv);
+  void sx;
+}
+
+export function shell(h, world) {
+  const { map } = world, inHole = (level, x, z) => (map.holes[level] ?? []).some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+  for (const r of map.rooms) {
+    const [mat, per] = FLOORS[r.floor];
+    for (const p of cut(r, map.holes[r.level])) flat(h, mat, p, r.y, per);
+    for (const p of cut(r, map.holes[r.level + 1] ?? [])) flat(h, 'ceil', p, r.y + HIGH, 1.2, false);
+  }
+  // the cut edge of a floor, round every hole
+  map.holes.forEach((list, level) => { const y = map.levels[level].y; for (const q of list) for (const [axis, at, from, to, s] of [['x', q.z0, q.x0, q.x1, 1], ['x', q.z1, q.x0, q.x1, -1], ['z', q.x0, q.z0, q.z1, 1], ['z', q.x1, q.z0, q.z1, -1]]) for (let u = from; u < to - 0.01; u += 0.5) {
+    const e = Math.min(to, u + 0.5), m = (u + e) / 2; if (axis === 'x' ? inHole(level, m, at - s * 0.1) : inHole(level, at - s * 0.1, m)) continue; const mat = y > 0 ? 'trim' : 'concrete';
+    if (axis === 'x') h.box(mat, u, y - T, Math.min(at, at + s * 0.02), e, y + 0.004, Math.max(at, at + s * 0.02), 1); else h.box(mat, Math.min(at, at + s * 0.02), y - T, u, Math.max(at, at + s * 0.02), y + 0.004, e, 1);
+  } });
+  // between one storey's outside wall and the next
+  for (const w of world.walls) if (w.ext && w.kind === 'wall') { const o = w.t / 2 + 0.03, y = w.y + HIGH, mat = w.y < 0 ? 'concrete' : 'trim', e = 0.15; if (w.axis === 'x') h.box(mat, w.from - e, y - 0.02, w.at - o, w.to + e, y + T - (w.y < 0 ? 0.03 : 0), w.at + o, 1); else h.box(mat, w.at - o, y - 0.02, w.from - e, w.at + o, y + T - (w.y < 0 ? 0.03 : 0), w.to + e, 1); }
+  for (const c of world.corners) h.box({ block: 'concrete', siding: 'siding', siding2: 'w_panel' }[c.skin] ?? 'brick', c.x - 0.152, c.y, c.z - 0.152, c.x + 0.152, c.y + HIGH + 0.02, c.z + 0.152, 1.1, 'd');
+  for (const d of map.decks) { const wood = d.z1 - d.z0 < 12, y = d.y; h.box(wood ? 'gunmetal' : 'concrete', d.x0, y - 0.25, d.z0, d.x1, y - 0.03, d.z1, 1.2, wood ? '' : 'd'); flat(h, wood ? 'pineold' : 'concrete', d, y, wood ? 0.9 : 2); h.box('trim', d.x0 - 0.02, y - 0.2, d.z0 - 0.02, d.x1 + 0.02, y - 0.002, d.z0 + 0.02, 1); h.box('trim', d.x0 - 0.02, y - 0.2, d.z1 - 0.02, d.x1 + 0.02, y - 0.002, d.z1 + 0.02, 1); h.box('trim', d.x0 - 0.02, y - 0.2, d.z0, d.x0 + 0.02, y - 0.002, d.z1, 1); h.box('trim', d.x1 - 0.02, y - 0.2, d.z0, d.x1 + 0.02, y - 0.002, d.z1, 1);
+    const ground = (x, z) => !map.rooms.some((r) => r.level === d.level - 1 && x > r.x0 - 0.3 && x < r.x1 + 0.3 && z > r.z0 - 0.3 && z < r.z1 + 0.3); for (const x of [d.x0 + 0.08, d.x1 - 0.08]) for (let z = d.z0 + 0.08; z <= d.z1; z += Math.max(2, d.z1 - d.z0 - 0.16)) if (ground(x, z) && !map.stairs.some((s) => x > s.x0 - 0.05 && x < s.x1 + 0.05 && z > s.z0 - 0.05 && z < s.z1 + 0.05)) h.box('gunmetal', x - 0.05, 0, z - 0.05, x + 0.05, y - 0.25, z + 0.05, 0.5); }
+  for (const s of map.stairs) stairs(h, world, s);
+  for (const r of map.rails) rail(h, r);
+}
+function stairs(h, world, s) {
+  const along = s.up === 'e' || s.up === 'w', on = s.up === 'e' || s.up === 's', from = along ? s.x0 : s.z0, to = along ? s.x1 : s.z1, len = (to - from) / STEPS, a = along ? s.z0 : s.x0, b = along ? s.z1 : s.x1, rise = STOREY / STEPS;
+  const [body, tread] = s.outside ? (s.thin ? ['gunmetal', 'gunmetal'] : ['concrete', 'concrete']) : s.y < 0 ? ['concrete', 'pineold'] : ['trim', 'walnut'], box = (m, u0, y0, v0, u1, y1, v1, per = 0.8) => (along ? h.box(m, u0, y0, v0, u1, y1, v1, per) : h.box(m, v0, y0, u0, v1, y1, u1, per));
+  for (let k = 0; k < STEPS; k++) {
+    const u = on ? from + k * len : to - (k + 1) * len, top = s.y + (k + 1) * rise - (k === STEPS - 1 ? 0.004 : 0), low = s.thin ? top - 0.4 : s.y;
+    box(body, u, low, a + 0.01, u + len, top - 0.035, b - 0.01); box(tread, u - (on ? 0.025 : 0), top - 0.035, a, u + len + (on ? 0 : 0.025), top, b, 0.7);
+  }
+  // a banister where there is no wall beside it
+  const mid = (from + to) / 2, wall = (v) => world.walls.some((w) => w.kind === 'wall' && w.level === s.level && w.axis === (along ? 'x' : 'z') && Math.abs(w.at - v) < 0.2 && mid > w.from && mid < w.to), metal = s.outside || s.y < 0, bar = metal ? 'gunmetal' : 'trim', hand = metal ? 'gunmetal' : 'walnut';
+  if (s.pit) return;
+  for (const [v, n] of [[a, 1], [b, -1]]) {
+    if (wall(v)) continue; const q = v + n * 0.05, at = (t) => (on ? from + t * (to - from) : to - t * (to - from)), P = (t, y) => (along ? [at(t), s.y + t * STOREY + y, q] : [q, s.y + t * STOREY + y, at(t)]);
+    beam(h, hand, P(0.02, 0.98), P(0.99, 0.98), 0.07, 0.05);
+    for (let k = 0; k < STEPS; k++) for (const t of metal ? [0.5] : [0.25, 0.75]) { const f = (k + t) / STEPS, p = P(f, 0); h.box(bar, p[0] - 0.016, s.y + (k + 1) * rise, p[2] - 0.016, p[0] + 0.016, p[1] + 0.99, p[2] + 0.016, 0.6, 'ud'); }
+    const e = P(0.02, 0); h.box(hand, e[0] - 0.045, s.y, e[2] - 0.045, e[0] + 0.045, s.y + 1.12, e[2] + 0.045, 0.6, 'd');
+  }
+}
+function rail(h, r) {
+  const x = r.axis === 'x', from = x ? r.x0 : r.z0, to = x ? r.x1 : r.z1, m = x ? (r.z0 + r.z1) / 2 : (r.x0 + r.x1) / 2, metal = r.outside || r.y0 <= 0, box = (mat, u0, y0, v0, u1, y1, v1) => (x ? h.box(mat, u0, r.y0 + y0, m + v0, u1, r.y0 + y1, m + v1, 0.7) : h.box(mat, m + v0, r.y0 + y0, u0, m + v1, r.y0 + y1, u1, 0.7));
+  box(metal ? 'gunmetal' : 'walnut', from, 0.95, -0.035, to, 1.0, 0.035); box(metal ? 'gunmetal' : 'trim', from, 0.06, -0.014, to, 0.1, 0.014);
+  const gap = metal ? 0.16 : 0.13, n = Math.max(1, Math.round((to - from) / gap)); for (let k = 0; k <= n; k++) { const u = from + 0.02 + ((to - from - 0.04) * k) / n, thick = k % 12 === 0 || k === n ? 0.032 : 0.011; box(metal ? 'gunmetal' : 'trim', u - thick, k % 12 && k !== n ? 0.1 : 0, -thick, u + thick, 0.96, thick); }
+}
+
+/** The roof. Hip: slopes on four sides. Flat: with a low wall round it, and the machines nobody services. */
+export function roof(h, map, slope) {
+  const r = map.roof, y = map.top;
+  if (r.kind === 'flat') {
+    h.box('concrete', r.x0, y + T, r.z0, r.x1, y + T + 0.06, r.z1, 2.4, 'd'); const o = 0.2, mat = map.outer === 'siding2' ? 'w_panel' : 'brick';
+    for (const [x0, z0, x1, z1] of [[r.x0 - o, r.z0 - o, r.x1 + o, r.z0 + 0.1], [r.x0 - o, r.z1 - 0.1, r.x1 + o, r.z1 + o], [r.x0 - o, r.z0, r.x0 + 0.1, r.z1], [r.x1 - 0.1, r.z0, r.x1 + o, r.z1]]) { h.box(mat, x0, y, z0, x1, y + 0.85, z1, 1.2); h.box('trim', x0 - 0.04, y + 0.85, z0 - 0.04, x1 + 0.04, y + 0.92, z1 + 0.04, 1); }
+    for (const [x, z] of [[0.3, 0.4], [0.62, 0.55]]) { const X = r.x0 + (r.x1 - r.x0) * x, Z = r.z0 + (r.z1 - r.z0) * z; h.box('steel', X - 1, y + 0.3, Z - 0.7, X + 1, y + 1.5, Z + 0.7, 0.8, 'd'); }
+    return;
+  }
+  const o = 0.55, x0 = r.x0 - o, x1 = r.x1 + o, z0 = r.z0 - o, z1 = r.z1 + o, y0 = y + 0.12, top = y0 + r.high, half = (z1 - z0) / 2 - 1, zm = (z0 + z1) / 2, r0 = x0 + half, r1 = x1 - half;
+  const A = [x0, y0, z1], B = [x1, y0, z1], C = [x1, y0, z0], D = [x0, y0, z0], E = [r0, top, zm], F = [r1, top, zm];
+  slope(A, B, F, E, 'x'); slope(C, D, E, F, 'x'); slope(B, C, F, F, 'z'); slope(D, A, E, E, 'z');
+  h.box('trim', x0, y, z0, x1, y0, z1, 1, 'u'); h.box('trim', x0 - 0.02, y, z1, x1 + 0.02, y0 + 0.08, z1 + 0.09); h.box('trim', x0 - 0.02, y, z0 - 0.09, x1 + 0.02, y0 + 0.08, z0); h.box('trim', x1, y, z0, x1 + 0.09, y0 + 0.08, z1); h.box('trim', x0 - 0.09, y, z0, x0, y0 + 0.08, z1);
+  if (r.chimney) { const [x, z] = r.chimney; h.box('brick', x - 0.45, y + 1, z - 0.5, x + 0.45, top + 1, z + 0.5, 1.1, 'd'); h.box('concrete', x - 0.52, top + 0.95, z - 0.57, x + 0.52, top + 1.05, z + 0.57, 1); }
+}
+
+// ---------- Furniture made of boxes. Middle of the floor under it is 0, its front looks to +z. ----------
+const books = (h, x0, x1, y, z0, z1, seed) => { let x = x0, k = 0; while (x < x1 - 0.03) { const w = 0.022 + hash(k, seed) * 0.035, t = 0.2 + hash(k, seed, 2) * 0.09; if (hash(k, seed, 5) < 0.06) x += 0.09; else h.box(['book1', 'book2', 'book3', 'walnut'][Math.floor(hash(k, seed, 3) * 4)], x, y, z0 + 0.02 * hash(k, seed, 4), Math.min(x1, x + w - 0.003), y + t, z1 - 0.02 * hash(k, seed, 7), 0.3, 'd'); x += w; k++; } };
+export const MADE = {
+  rack(h) { for (const x of [-1.28, 1.24]) for (const z of [-0.44, 0.4]) h.box('bluesteel', x, 0, z, x + 0.05, 2.3, z + 0.05, 0.5, 'd'); for (const [n, y] of [0.12, 0.95, 1.7].entries()) { h.box('steel', -1.28, y - 0.04, -0.44, 1.28, y, 0.44, 0.8); for (const z of [-0.45, 0.41]) h.box('gnomered', -1.28, y - 0.1, z, 1.28, y - 0.02, z + 0.04, 0.6); let x = -1.2; for (let k = 0; x < 1.0; k++) { const w = 0.35 + hash(k, n) * 0.35, t = 0.3 + hash(k, n, 1) * 0.28; if (x + w > 1.22) break; if (hash(k, n, 2) > 0.14) h.box('cardboard', x, y, -0.36 + hash(k, n, 3) * 0.08, x + w - 0.04, y + t, 0.34 - hash(k, n, 4) * 0.1, 1.2, 'd'); x += w; } } },
+  reception(h) { h.box('walnut', -1.36, 0.06, -0.26, 1.36, 1.04, 0.3, 0.8, 'ud'); h.box('rubber', -1.3, 0, -0.22, 1.3, 0.08, 0.25, 1); for (let x = -1.2; x < 1.2; x += 0.4) h.box('pine', x, 0.16, 0.3, x + 0.32, 0.92, 0.315, 0.6, 'n'); h.box('white', -1.4, 1.04, -0.35, 1.4, 1.09, 0.35, 0.8); h.box('brass', -0.5, 1.09, 0.05, -0.38, 1.13, 0.17, 0.3); h.box('bedding', 0.3, 1.09, -0.1, 0.62, 1.1, 0.12, 0.5); },
+  pillar(h) { h.box('concrete', -0.25, 0, -0.25, 0.25, 2.7, 0.25, 1.6, 'ud'); h.box('hivis', -0.253, 0.7, -0.253, 0.253, 0.95, 0.253, 0.4, 'ud'); },
+  screen(h) { h.box('sofa', -0.88, 0.12, -0.025, 0.88, 1.46, 0.025, 0.4); h.box('steel', -0.9, 0.1, -0.035, 0.9, 0.13, 0.035, 0.6); h.box('steel', -0.9, 1.46, -0.035, 0.9, 1.5, 0.035, 0.6); for (const x of [-0.9, 0.87]) h.box('steel', x, 0, -0.035, x + 0.03, 1.5, 0.035, 0.6); },
+  pool(h) { h.box('walnut', -1.3, 0.55, -0.72, 1.3, 0.84, 0.72, 0.8); h.box('sofa', -1.16, 0.84, -0.58, 1.16, 0.846, 0.58, 0.4, 'd'); for (const [a, b, c, d] of [[-1.3, -0.72, 1.3, -0.6], [-1.3, 0.6, 1.3, 0.72], [-1.3, -0.6, -1.18, 0.6], [1.18, -0.6, 1.3, 0.6]]) h.box('walnut', a, 0.84, b, c, 0.885, d, 0.7, 'd'); for (const x of [-1.15, 1]) for (const z of [-0.6, 0.45]) h.box('walnut', x, 0, z, x + 0.15, 0.56, z + 0.15, 0.6, 'ud'); for (let k = 0; k < 9; k++) { const x = -0.8 + hash(k, 4) * 1.7, z = -0.45 + hash(k, 9) * 0.9; h.box(['brickred', 'brickyellow', 'brickblue', 'white', 'glassdark'][k % 5], x, 0.846, z, x + 0.045, 0.89, z + 0.045, 0.3, 'd'); } h.box('pine', -0.6, 0.888, 0.2, 0.7, 0.905, 0.22, 0.6); },
+  crate(h) { h.box('pine', -0.52, 0.03, -0.52, 0.52, 1.07, 0.52, 0.6); for (const s of [-1, 1]) for (const [a, b, y0, y1] of [[-0.55, 0.55, 0, 0.12], [-0.55, 0.55, 0.98, 1.1], [-0.55, -0.43, 0.12, 0.98], [0.43, 0.55, 0.12, 0.98]]) { const n0 = s > 0 ? 0.52 : -0.55, n1 = n0 + 0.03; h.box('pineold', a, y0, n0, b, y1, n1, 0.5); h.box('pineold', n0, y0, a, n1, y1, b, 0.5); } },
+  locker(h) { h.box('bluesteel', -0.6, 0, -0.25, 0.6, 1.9, 0.235, 0.8, 'd'); for (const k of [-1, 0, 1]) { const x = k * 0.4; h.box('mint', x - 0.19, 0.08, 0.235, x + 0.19, 1.84, 0.25, 0.8, 'n'); for (let y = 1.5; y < 1.72; y += 0.06) h.box('rubber', x - 0.1, y, 0.25, x + 0.1, y + 0.018, 0.252, 1, 'n'); h.box('steel', x + 0.12, 0.95, 0.25, x + 0.15, 1.1, 0.268, 0.3, 'n'); } },
+  vending(h) { h.box('redenamel', -0.475, 0.06, -0.4, 0.475, 1.9, 0.37, 0.8); h.box('rubber', -0.45, 0, -0.38, 0.45, 0.07, 0.34, 1); h.box('screen', -0.42, 0.55, 0.37, 0.2, 1.72, 0.385, 1, 'n'); for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) h.box(['brickred', 'brickyellow', 'brickblue', 'gnomeblue', 'white'][(r * 3 + c) % 5], -0.38 + c * 0.115, 0.62 + r * 0.21, 0.385, -0.31 + c * 0.115, 0.74 + r * 0.21, 0.392, 0.3, 'n'); h.box('display', 0.26, 1.35, 0.37, 0.42, 1.43, 0.386, 1, 'n'); h.box('steel', 0.26, 1.0, 0.37, 0.42, 1.28, 0.384, 0.4, 'n'); h.box('rubber', -0.38, 0.2, 0.37, 0.2, 0.42, 0.38, 1, 'n'); h.box('white', -0.44, 1.76, 0.37, 0.44, 1.87, 0.384, 1, 'n'); },
+  boiler(h) { h.box('enamel', -0.4, 0.12, -0.4, 0.4, 1.7, 0.4, 0.8); h.box('steel', -0.44, 0, -0.44, 0.44, 0.12, 0.44, 0.6); h.box('steel', -0.42, 1.0, -0.42, 0.42, 1.05, 0.42, 0.6); for (const [x, z] of [[-0.2, -0.2], [0.18, -0.24], [0, 0.1]]) h.box('brass', x - 0.03, 1.7, z - 0.03, x + 0.03, 2.7, z + 0.03, 0.4, 'ud'); h.box('screen', -0.16, 1.2, 0.4, 0.16, 1.45, 0.415, 1, 'n'); h.box('display', -0.1, 1.3, 0.415, 0.02, 1.36, 0.42, 1, 'n'); h.box('redenamel', -0.1, 0.62, 0.4, 0.1, 0.82, 0.44, 0.4, 'n'); },
+  worktop(h) { h.box('pine', -1.2, 0.85, -0.4, 1.2, 0.92, 0.4, 0.6); for (const x of [-1.12, 1.06]) for (const z of [-0.34, 0.28]) h.box('bluesteel', x, 0, z, x + 0.06, 0.85, z + 0.06, 0.5, 'ud'); h.box('steel', -1.1, 0.25, -0.32, 1.1, 0.28, 0.32, 0.6); for (let k = 0; k < 9; k++) { const x = -1.05 + k * 0.24 + hash(k, 2) * 0.08, z = -0.25 + hash(k, 6) * 0.35, t = 0.08 + hash(k, 8) * 0.12; h.box(['gnomered', 'bluecer', 'terracotta', 'steel', 'gnomeblue', 'cardboard'][Math.floor(hash(k, 3) * 6)], x, 0.92, z, x + 0.09, 0.92 + t, z + 0.09, 0.4, 'd'); } for (let k = 0; k < 4; k++) h.box('cardboard', -1 + k * 0.52, 0.28, -0.25, -0.62 + k * 0.52, 0.5 + hash(k, 5) * 0.2, 0.2, 1, 'd'); },
+  piano(h) { h.box('walnut', -0.75, 0, -0.32, 0.75, 1.25, 0.02, 0.8, 'd'); h.box('walnut', -0.75, 0.6, 0.02, 0.75, 0.72, 0.32, 0.8); for (const x of [-0.73, 0.66]) h.box('walnut', x, 0, 0.24, x + 0.07, 0.6, 0.31, 0.5, 'ud'); h.box('white', -0.66, 0.72, 0.1, 0.66, 0.735, 0.29, 0.6, 'd'); for (let k = 0; k < 36; k++) if (![2, 6].includes(k % 7)) h.box('glassdark', -0.64 + k * 0.036, 0.735, 0.1, -0.622 + k * 0.036, 0.75, 0.21, 1, 'd'); h.box('bedding', -0.2, 0.9, 0.02, 0.2, 1.16, 0.03, 0.4); },
+  stack(h) { for (const x of [-1.1, -0.02, 1.06]) h.box('walnut', x, 0, -0.31, x + 0.04, 2.2, 0.31, 0.7, 'd'); h.box('walnut', -1.08, 0, -0.01, 1.08, 2.18, 0.01, 0.7, 'd'); h.box('walnut', -1.1, 2.14, -0.31, 1.1, 2.2, 0.31, 0.7); for (const [n, y] of [0.08, 0.5, 0.92, 1.34, 1.76].entries()) { h.box('walnut', -1.08, y - 0.03, -0.3, 1.08, y, 0.3, 0.7); for (const [m, a, b] of [[0, -1.05, -0.03], [1, 0.03, 1.05]]) { books(h, a, b, y, 0.05, 0.27, n * 4 + m); books(h, a, b, y, -0.27, -0.05, n * 4 + m + 50); } } },
+  plinth(h) { h.box('white', -0.57, 0.05, -0.57, 0.57, 0.46, 0.57, 0.8, 'd'); h.box('trim', -0.6, 0, -0.6, 0.6, 0.06, 0.6, 0.8, 'd'); h.box('trim', -0.6, 0.46, -0.6, 0.6, 0.5, 0.6, 0.8); },
+  pallet(h) { for (const z of [-0.5, -0.05, 0.4]) h.box('pineold', -0.6, 0, z, 0.6, 0.1, z + 0.1, 0.5); for (let x = -0.6; x < 0.55; x += 0.2) h.box('pineold', x, 0.1, -0.5, x + 0.15, 0.125, 0.5, 0.5); for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) for (let z = 0; z < 2; z++) { const j = hash(x, y, z) * 0.03; h.box('cardboard', -0.56 + x * 0.57 + j, 0.125 + y * 0.56, -0.47 + z * 0.48, -0.02 + x * 0.57 + j, 0.67 + y * 0.56, -0.01 + z * 0.48, 1.1, 'd'); } h.box('hivis', -0.575, 0.6, -0.485, 0.575, 0.64, 0.485, 0.5, 'ud'); },
+};

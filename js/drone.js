@@ -1,15 +1,15 @@
-// The attackers' drones: toy trucks with a camera taped on. They scout during the setup, come in through the pet flap in
-// a door, and a mark puts a defender on the whole team's screens for a while. No graphics in here.
+// The attackers' drones: toy trucks with a camera taped on. They scout during the setup, come in through
+// the steel slots low in the walls, and a mark puts a defender on the whole team's screens for a while. No graphics in here.
 const R = 0.11, TALL = 0.16, EYE = 0.15, SPEED = 3.3, MARK_FAR = 24, STAYS = 7;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), gap = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export class Drone {
   constructor(m, f) { Object.assign(this, { m, f, team: f.team, alive: true, back: 0, vx: 0, vz: 0, vy: 0, pitch: 0, roll: 0, spun: 0, wait: 0, marks: 0, was: {}, way: null, think: 0, target: null }); this.n = m.drones.length; this.place(); }
-  /** In front of an outside door, on the side of the attackers. */
+  /** In front of an outside slot, on the side of the attackers. */
   place() {
-    const { m, f } = this, who = this.n, near = m.world.openings.filter((o) => o.ext && o.type === 'door' && Math.abs(o.y ?? 0) < 0.5).sort((a, b) => Math.hypot(a.x - m.gate.x, a.z - m.gate.z) - Math.hypot(b.x - m.gate.x, b.z - m.gate.z)), o = near[Math.min(near.length - 1, who % 2)];
+    const { m, f } = this, who = this.n, near = m.world.openings.filter((o) => o.ext && o.type === 'slot' && Math.abs(o.y ?? 0) < 0.5).sort((a, b) => Math.hypot(a.x - m.gate.x, a.z - m.gate.z) - Math.hypot(b.x - m.gate.x, b.z - m.gate.z)), o = near[Math.min(near.length - 1, who % 2)];
     if (!o) { Object.assign(this, { x: f.x, z: f.z, y: f.y, yaw: f.yaw }); return; }
-    const x = o.axis === 'x', at = o.at ?? (x ? o.z : o.x), out = Math.sign(at - (x ? m.world.middle?.z ?? 8 : m.world.middle?.x ?? 12)) || 1, side = who === 2 ? 0.35 : 0;
+    const x = o.axis === 'x', at = o.at ?? (x ? o.z : o.x), out = o.out || 1, side = who === 2 ? 0.35 : 0;
     Object.assign(this, x ? { x: o.x + side, z: at + out * (who === 2 ? 2.1 : 1.5), yaw: out > 0 ? 0 : Math.PI } : { x: at + out * (who === 2 ? 2.1 : 1.5), z: o.z + side, yaw: out > 0 ? Math.PI / 2 : -Math.PI / 2 }); this.y = this.floor(m.gate.y ?? 0); this.vx = this.vz = this.vy = this.pitch = 0;
   }
   floor(y) { return this.m.world.floorAt?.(this.x, this.z, y) ?? 0; }
@@ -25,8 +25,8 @@ export class Drone {
     const went = Math.hypot(this.x - ox, this.z - oz); this.pace = dt ? went / dt : 0; this.spun += (went * Math.sign(-(this.vx * s + this.vz * c)) || 0) / 0.042; if (this.pace > 0.6 && (this.hum = (this.hum ?? 0) - dt) <= 0) { this.hum = 0.5; m.noises.push({ x: this.x, z: this.z, y: this.y, r: 5, team: this.team, by: this.f, at: m.time }); }
     if (i.fire && !this.was.fire && this.wait <= 0) this.mark(); this.was = { ...i };
   }
-  /** Walls, as far as they matter to something this low. Shut doors have a flap in them. */
-  settle() { const w = this.m.world, shut = w.walls.filter((d) => d.kind === 'door' && !d.open && Math.abs((d.axis === 'x' ? this.x : this.z) - (d.from + d.to) / 2) < 0.75 && Math.abs((d.axis === 'x' ? this.z : this.x) - d.at) < 0.6); for (const d of shut) d.open = true; w.settle(this, this.y - 0.2, TALL + 0.2, R); for (const d of shut) d.open = false; }
+  /** Walls, as far as they matter to something this low. */
+  settle() { this.m.world.settle(this, this.y - 0.2, TALL + 0.2, R); }
   /** Whoever is nearest to the middle of the picture gets marked. */
   mark() {
     const { m } = this, e = this.eye, d = this.look(); let best = null, off = 0.2; this.wait = 0.35;
@@ -37,7 +37,7 @@ export class Drone {
   /** A bot at the controls: goes looking for defenders, room by room. */
   drive(dt) {
     const { m } = this; this.think -= dt; const foes = m.fighters.filter((o) => o.team !== this.team && o.alive); let x = 0, z = 0, fire = false, want = this.yaw, pitch = this.pitch;
-    if (!this.way || !this.way.length || this.think <= 0) { this.think = 9 + m.random() * 5; this.target = foes[Math.floor(m.random() * foes.length)]; const way = this.target ? m.world.path(this.x, this.z, this.target.x, this.target.z, null, this.y, this.target.y) : null; this.way = way && !way.some((p) => p.via?.type === 'window') ? way : [{ x: this.x + (m.random() - 0.5) * 4, z: this.z + (m.random() - 0.5) * 4 }]; this.stop = 0; }
+    if (!this.way || !this.way.length || this.think <= 0) { this.think = 9 + m.random() * 5; this.target = foes[Math.floor(m.random() * foes.length)]; const way = this.target ? m.world.path(this.x, this.z, this.target.x, this.target.z, null, this.y, this.target.y, true) : null; this.way = way ?? [{ x: this.x + (m.random() - 0.5) * 4, z: this.z + (m.random() - 0.5) * 4 }]; this.stop = 0; }
     const seen = foes.find((o) => Math.hypot(o.x - this.x, o.z - this.z) < 7 && m.sees(this.eye, o.chest));
     if (seen && (this.watch = (this.watch ?? 0) + dt) < 3.5) { const c = seen.chest, e = this.eye, dx = c.x - e.x, dz = c.z - e.z; want = Math.atan2(-dx, -dz); pitch = Math.atan2(c.y - e.y, Math.hypot(dx, dz)); fire = this.watch > 0.8 && Math.abs(gap(this.yaw, want)) < 0.1 && this.wait <= 0 && Math.floor(this.watch * 2) !== Math.floor((this.watch - dt) * 2); if (Math.hypot(dx, dz) > 3) z = -0.4; }
     else { if (!seen) this.watch = 0; const p = this.way[0]; pitch = 0.12; if (p) { const dx = p.x - this.x, dz = p.z - this.z, d = Math.hypot(dx, dz); if (d < 0.25) this.way.shift(); else { want = Math.atan2(-dx, -dz); z = Math.abs(gap(this.yaw, want)) < 0.5 ? -0.75 : 0; } if ((this.pace ?? 0) < 0.15 && z) { if ((this.stop += dt) > 1.2) this.way = null; } else this.stop = 0; } }

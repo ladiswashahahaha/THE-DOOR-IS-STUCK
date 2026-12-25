@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>THE DOOR IS STUCK</title>
+<meta name="claude:search" content="THE DOOR IS STUCK is a first-person tactical shooter that runs in the browser: five against five with bots, in a suburban bungalow at night. Attackers must break in and turn down the thermostat; defenders must stop them. Walls can be shot through and blown open, doors kicked down. Similar to siege-style FPS games.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A slow, serious five-against-five with bots about a thermostat.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.min.js" } }</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="The game"></canvas>
+
+<div id="hud" hidden>
+  <div id="top">
+    <div id="mine" class="pips"></div>
+    <div id="clock"><b id="time">0:00</b><span id="phase"></span></div>
+    <div id="theirs" class="pips"></div>
+  </div>
+  <div id="feed"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i></div><div id="hit"></div>
+  <div id="marks"></div><div id="harm"></div>
+  <div id="note"></div>
+  <div id="prompt"></div>
+  <div id="work"><span></span><div><i></i></div></div>
+  <div id="dial"><span>Thermostat</span><div><i></i></div></div>
+  <div id="left"><div id="place"></div><div id="health"><b>100</b><div><i></i></div></div></div>
+  <div id="right"><div id="gadget"></div><div id="ammo"><b>30</b><span>120</span></div><div id="gun"></div></div>
+  <div id="watching" hidden></div>
+</div>
+<div id="banner" hidden><h2></h2><p></p></div>
+<div id="board" hidden></div>
+
+<main id="menu">
+  <section id="loading"><h1>THE DOOR<br>IS STUCK</h1><div class="bar"><i></i></div><p id="loadtext">Unlocking the house</p></section>
+  <section id="title" hidden>
+    <h1>THE DOOR<br>IS STUCK</h1>
+    <p class="lead">Five people want to turn down the thermostat. Five people would rather they didn't.</p>
+    <nav><button data-go="play" class="big">Play 5v5 with bots</button><button data-go="settings">Settings</button><button data-go="help">How to play</button></nav>
+  </section>
+  <section id="setup" hidden>
+    <h2>New match</h2>
+    <div class="row"><span>Start as</span><div class="pick" data-set="side"><button data-v="attack">Attackers</button><button data-v="defend">Defenders</button></div></div>
+    <div class="row"><span>Bots</span><div class="pick" data-set="skill"><button data-v="easy">Relaxed</button><button data-v="normal">Serious</button><button data-v="hard">Deadly serious</button></div></div>
+    <p class="small">First to 3 rounds. The teams swap jobs every round.</p>
+    <nav class="flat"><button data-go="start" class="big">Start</button><button data-go="title">Back</button></nav>
+  </section>
+  <section id="pick" hidden>
+    <p class="over" id="roundline"></p><h2 id="job"></h2><p class="lead" id="jobtext"></p>
+    <div id="ops"></div>
+    <nav class="flat"><button data-go="begin" class="big">Go in</button></nav>
+  </section>
+  <section id="settings" hidden>
+    <h2>Settings</h2>
+    <div class="row"><span>Picture</span><div class="pick" data-set="quality"><button data-v="low">Fast</button><button data-v="medium">Balanced</button><button data-v="high">Beautiful</button></div></div>
+    <label class="row"><span>Mouse speed</span><input id="sens" type="range" min="0.2" max="3" step="0.05"></label>
+    <label class="row"><span>Speed while aiming</span><input id="aimsens" type="range" min="0.3" max="1.5" step="0.05"></label>
+    <label class="row"><span>Field of view</span><input id="fov" type="range" min="60" max="100" step="1"></label>
+    <label class="row"><span>Brightness</span><input id="bright" type="range" min="0.6" max="2.2" step="0.05"></label>
+    <label class="row"><span>Volume</span><input id="volume" type="range" min="0" max="1" step="0.02"></label>
+    <div class="row"><span>Crouch</span><div class="pick" data-set="crouch"><button data-v="hold">Hold</button><button data-v="toggle">Toggle</button></div></div>
+    <nav class="flat"><button data-go="back">Done</button></nav>
+  </section>
+  <section id="help" hidden>
+    <h2>How to play</h2>
+    <p><b>Attackers</b> find the thermostat and hold F on it for six seconds, or take out every defender. <b>Defenders</b> keep them off it until the time runs out.</p>
+    <p>Shut doors are stuck. Kick them down. Thin walls can be shot through, kicked in or blown open. Brick and steel can't, except by a breaching charge on steel.</p>
+    <table><tbody>
+      <tr><th></th><th>Keyboard and mouse</th><th>Controller</th></tr>
+      <tr><td>Move, sprint</td><td>W A S D, Shift</td><td>Left stick, click it</td></tr>
+      <tr><td>Fire, aim</td><td>Left, right mouse</td><td>Right, left trigger</td></tr>
+      <tr><td>Lean</td><td>Q, E</td><td>Arrows left, right</td></tr>
+      <tr><td>Crouch</td><td>C or Ctrl</td><td>B / Circle</td></tr>
+      <tr><td>Climb through windows</td><td>Space</td><td>A / Cross</td></tr>
+      <tr><td>Kick doors and walls</td><td>V</td><td>Click right stick</td></tr>
+      <tr><td>Use, bolt steel to walls</td><td>Hold F</td><td>Hold left bumper</td></tr>
+      <tr><td>Gadget</td><td>G</td><td>Right bumper</td></tr>
+      <tr><td>Reload, other gun</td><td>R, 1 2 or wheel</td><td>X / Square, Y / Triangle</td></tr>
+      <tr><td>Skip the preparation</td><td>Enter</td><td>Arrow up</td></tr>
+    </tbody></table>
+    <nav class="flat"><button data-go="back">Done</button></nav>
+  </section>
+  <section id="pause" hidden>
+    <h2>Paused</h2>
+    <nav><button data-go="resume" class="big">Carry on</button><button data-go="settings">Settings</button><button data-go="help">How to play</button><button data-go="quit">Leave the match</button></nav>
+  </section>
+  <section id="over" hidden><p class="over">Match over</p><h2 id="overtitle"></h2><p class="lead" id="overtext"></p><nav class="flat"><button data-go="start" class="big">Play again</button><button data-go="title">Main menu</button></nav></section>
+  <section id="broken" hidden><h2>This browser can't draw the house</h2><p class="lead" id="brokentext"></p></section>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

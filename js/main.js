@@ -1,0 +1,167 @@
+// Ties it together: menus, keys, mouse and controller, the loop, and turning what happens in a match into sights and sounds.
+import * as THREE from 'three';
+import { View } from './view.js';
+import { Match, IDLE } from './match.js';
+import { OPS, RULES, TEAM_NAMES, opsOf } from './ops.js';
+import { roomAt, ROOMS } from './map.js';
+import { Hud } from './hud.js';
+import { Pad, PAD, PAUSE, buttonName, turnSpeed } from './pad.js';
+import { Assist } from './assist.js';
+import { listen, play, setVolume, wake } from './sound.js';
+
+const $ = (id) => document.getElementById(id), canvas = $('view'), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const saved = (() => { try { return JSON.parse(localStorage.getItem('stuck') ?? '{}'); } catch { return {}; } })();
+const opts = { quality: null, sens: 1, aimsens: 0.85, fov: 78, bright: 1.25, volume: 0.7, crouch: 'hold', side: 'attack', skill: 'normal', attack: 'hinges', defend: 'plasters', ...saved };
+for (const s of ['attack', 'defend']) if (!OPS[opts[s]]) opts[s] = opsOf(s)[0].id;
+const save = () => { try { localStorage.setItem('stuck', JSON.stringify(opts)); } catch { /* private window: fine */ } };
+
+let view, hud, match = null, screen = 'loading', back = 'title', playing = false, demo = null, watched = null, last = 0, yaw = 0, pitch = 0, slowFrames = 0, frames = 0, stairs = 0, locked = false;
+const pad = new Pad(() => navigator.getGamepads?.() ?? []), assist = new Assist(); let thumbs = false;
+
+// ---------- Screens ----------
+function show(id) {
+  screen = id; for (const s of $('menu').children) s.hidden = s.id !== id; $('menu').className = id === 'play' ? 'play' : id === 'loading' || id === 'broken' ? 'solid' : ''; $('hud').hidden = id !== 'play'; if (id !== 'play') { $('banner').hidden = true; $('board').hidden = true; }
+  if (id === 'settings') for (const k of ['sens', 'aimsens', 'fov', 'bright', 'volume']) $(k).value = opts[k];
+  marked(); if (thumbs && id !== 'play') buttons()[0]?.focus();
+}
+const buttons = () => [...document.querySelectorAll(`#${screen} button, #${screen} input`)].filter((b) => b.offsetParent);
+function marked() { for (const p of document.querySelectorAll('.pick')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
+const GO = {
+  play: () => show('setup'), title: () => { match = null; playing = false; free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => show(back),
+  start: () => { match = new Match({ side: opts.side, skill: opts.skill, name: 'You' }); nextRound(); }, begin: () => begin(), resume: () => resume(), quit: () => GO.title(),
+};
+addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return; wake(); play('ui');
+  if (b.dataset.go) GO[b.dataset.go](); else if (b.dataset.op) { opts[match.side] = b.dataset.op; save(); cards(); } else if (b.dataset.v) { opts[b.parentElement.dataset.set] = b.dataset.v; save(); marked(); if (b.parentElement.dataset.set === 'quality') view.setQuality(opts.quality); }
+});
+for (const k of ['sens', 'aimsens', 'fov', 'bright', 'volume']) $(k).addEventListener('input', (e) => { opts[k] = +e.target.value; if (k === 'volume') setVolume(opts.volume); if (k === 'bright') view.post.exposure = opts.bright; save(); });
+
+function nextRound() {
+  const site = match.prepare(); playing = false; free(); const a = match.side === 'attack';
+  $('roundline').textContent = `Round ${match.round}, ${match.score[0]} to ${match.score[1]}`; $('job').textContent = a ? 'You are attacking' : 'You are defending';
+  $('jobtext').textContent = a ? `The thermostat is in the ${site.name}. Get in, hold F on it for ${RULES.dial} seconds, and don't get shot.` : `The thermostat is in the ${site.name}. Nobody touches it. You can bolt steel over ${RULES.plates} walls before they arrive.`;
+  cards(); show('pick');
+}
+function cards() {
+  $('ops').replaceChildren(...opsOf(match.side).map((o) => { const b = document.createElement('button'); b.dataset.op = o.id; b.className = opts[match.side] === o.id ? 'on' : ''; b.setAttribute('aria-pressed', b.className === 'on'); for (const [t, x] of [['b', o.name], ['small', o.role], ['em', `${o.gadgetName} × ${o.count}`], ['p', o.tip], ['small', { rifle: 'Rifle', smg: 'Submachine gun', shotgun: 'Shotgun' }[o.gun]]]) { const e = document.createElement(t); e.textContent = x; b.append(e); } return b; }));
+  if (thumbs) $('ops').querySelector('.on')?.focus();
+}
+function begin() {
+  demo = null; match.begin(opts[match.side]); view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
+  hud.note(match.side === 'attack' ? `Thermostat: ${match.site.name}` : `Defend the ${match.site.name}`, 4);
+}
+/** Behind the menu the bots play on their own. */
+function attract() { demo = new Match({ player: false, skill: 'normal' }); demo.prepare(); demo.begin(); demo.shotTime = 0; view.start(demo); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); }
+
+// ---------- The mouse ----------
+function hold() { if (thumbs) return; try { const p = canvas.requestPointerLock?.({ unadjustedMovement: true }); p?.catch?.((e) => { if (e?.name === 'NotSupportedError') canvas.requestPointerLock()?.catch?.(() => {}); }); } catch { /* the click-to-play note covers it */ } canvas.focus(); }
+function free() { if (document.pointerLockElement) document.exitPointerLock(); }
+function resume() { playing = true; clearKeys(); show('play'); hold(); }
+function pause() { if (!playing || screen !== 'play') return; playing = false; clearKeys(); free(); show('pause'); }
+document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === canvas; if (was && !locked && playing && !thumbs) pause(); });
+canvas.addEventListener('mousedown', () => { if (screen === 'play' && !locked) hold(); });
+addEventListener('mousemove', (e) => {
+  if (!playing || !locked) return; thumbs = false; if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return; // browsers sometimes jump
+  const f = match.player, k = 0.0021 * opts.sens * slow(f); yaw -= e.movementX * k; pitch = clamp(pitch - e.movementY * k, -1.5, 1.5);
+});
+const slow = (f) => { const z = 1 + (f.stats.zoom - 1) * f.ads; return (1 + (opts.aimsens - 1) * f.ads) / z; };
+addEventListener('blur', () => { clearKeys(); pause(); }); addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('resize', () => view?.resize());
+
+// ---------- Keys ----------
+const down = new Set(), taps = new Set(); let low = false;
+const KEYS = { KeyW: 'ahead', ArrowUp: 'ahead', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyC: 'crouch', ControlLeft: 'crouch', KeyQ: 'leanleft', KeyE: 'leanright', KeyF: 'use', KeyG: 'gadget', KeyV: 'melee', KeyR: 'reload', Space: 'vault', Digit1: 'gun1', Digit2: 'gun2', Tab: 'score', Enter: 'ready', Mouse0: 'fire', Mouse2: 'aim', Mouse1: 'gadget', Mouse3: 'melee' };
+function press(what) { if (!what) return; if (!down.has(what)) taps.add(what); down.add(what); if (what === 'crouch' && (opts.crouch === 'toggle' || thumbs)) low = !low; if (what === 'run') low = false; }
+function clearKeys() { down.clear(); taps.clear(); assist.reset(); }
+addEventListener('keydown', (e) => {
+  if (screen !== 'play') { if (e.code === 'Escape') { if (screen === 'pause') resume(); else if (['settings', 'help'].includes(screen)) GO.back(); else if (screen === 'setup') GO.title(); } return; }
+  if (e.code === 'Escape' || e.code === 'KeyP') { pause(); return; } if (KEYS[e.code]) { e.preventDefault(); if (!e.repeat) { thumbs = false; press(KEYS[e.code]); } }
+});
+addEventListener('keyup', (e) => { if (KEYS[e.code]) down.delete(KEYS[e.code]); });
+addEventListener('mousedown', (e) => { if (screen === 'play' && locked) { e.preventDefault(); press(KEYS['Mouse' + e.button]); } }); addEventListener('mouseup', (e) => { down.delete(KEYS['Mouse' + e.button]); });
+addEventListener('wheel', () => { if (screen === 'play') taps.add('swap'); }, { passive: true });
+/** What the player is doing right now. Quick taps between two frames still count. */
+function input(stickL) {
+  const f = match.player, on = (k) => down.has(k) || taps.has(k); let x = on('right') - on('left'), z = on('back') - on('ahead'); if (stickL && (stickL.x || stickL.y)) { x = stickL.x; z = stickL.y; }
+  const swap = on('swap') || (taps.has('gun1') && f.gun !== 0) || (taps.has('gun2') && f.gun !== 1), i = { ...IDLE, x, z, yaw, pitch, run: on('run') || stairs > 0, crouch: opts.crouch === 'toggle' || thumbs ? low : on('crouch'), lean: on('leanright') - on('leanleft'), fire: on('fire'), aim: on('aim'), reload: on('reload'), use: on('use'), melee: on('melee'), gadget: on('gadget'), swap, vault: on('vault') };
+  return i;
+}
+function thumbsIn(dt) {
+  const p = pad.read(); if (p.used) thumbs = true; if (!thumbs) return null;
+  if (screen !== 'play') {
+    const step = pad.steps(p, dt), list = buttons(), at = list.indexOf(document.activeElement), a = document.activeElement;
+    if (step) { if (a?.type === 'range' && (step === 'left' || step === 'right')) { if (step === 'left') a.stepDown(2); else a.stepUp(2); a.dispatchEvent(new Event('input')); } else list[clamp(at + (step === 'down' || step === 'right' ? 1 : -1), 0, list.length - 1)]?.focus(); }
+    if (p.down.includes(0)) (at >= 0 ? a : list[0])?.click(); if (p.down.includes(1) || (p.down.includes(PAUSE) && screen === 'pause')) { if (screen === 'pause') resume(); else if (['settings', 'help'].includes(screen)) GO.back(); else if (screen === 'setup') GO.title(); } return null;
+  }
+  for (const n of p.down) { if (n === PAUSE) { pause(); return null; } if (PAD[n] === 'run') stairs = 1; press(PAD[n]); } for (const n of p.up) down.delete(PAD[n]);
+  if (Math.hypot(p.left.x, p.left.y) < 0.6 || p.left.y > 0) stairs = 0; const f = match.player; if (!f.alive) return p.left;
+  const t = turnSpeed(p.right), k = slow(f) * opts.sens, e = f.eye, help = assist.step(dt, { targets: match.team(match.other(match.side), true).map((o) => ({ key: o, at: o.chest, size: 0.32 })), eye: e, yaw, pitch, clear: (at) => match.world.clear(e, at), zoom: 1 + (f.stats.zoom - 1) * f.ads, strength: 0.7, active: Math.hypot(p.right.x, p.right.y) > 0 || Math.hypot(p.left.x, p.left.y) > 0 });
+  yaw += -t.yaw * k * assist.slow * dt + help.yaw; pitch = clamp(pitch - t.pitch * k * assist.slow * dt + help.pitch, -1.5, 1.5); return p.left;
+}
+const names = () => { const n = (w) => buttonName(w, pad.brand); return thumbs ? { use: n('use'), melee: n('melee'), vault: n('vault'), ready: n('ready'), fire: n('fire') } : { use: 'F', melee: 'V', vault: 'Space', ready: 'Enter', fire: 'Click' }; };
+
+// ---------- What happened ----------
+const floorSound = (f) => { const r = roomAt(f.x, f.z); return !r ? 'grass' : { wood: 'wood', tile: 'tile', concrete: 'tile', carpet: 'soft' }[r.floor]; }, at = (f, y = 1.2) => ({ x: f.x, y, z: f.z }), muzzle = new THREE.Vector3(); let lastHole = 0;
+function happened(m, me) {
+  const E = view.effects, seen = watched ?? me; for (const e of m.events) switch (e.type) {
+    case 'shot': { const mine = e.f === me && !watched; if (mine) view.hands.muzzle(muzzle); else { const l = e.f.look(), q = e.from; muzzle.set(q.x + l.x * 0.75, q.y + l.y * 0.75 - 0.13, q.z + l.z * 0.75); } E.shot(e, muzzle, mine); view.people.kick(e.f); play(e.gun.sound, mine ? null : at(e.f, 1.4)); if (mine) { view.hands.fired(e.gun); pitch = clamp(pitch + e.gun.kick * (e.f.ads > 0.5 ? 0.8 : 1), -1.5, 1.5); yaw += (Math.random() - 0.5) * e.gun.kick * 0.9; pad.rumble(e.gun.pellets > 1 ? 0.9 : 0.35, 0.07); } break; }
+    case 'impact': E.impact(e); if (performance.now() - lastHole > 25) { lastHole = performance.now(); play(e.hit.cell === 2 ? 'steel' : e.soft ? 'plaster' : 'hard', e.at, e.melee ? 1.6 : 1); } break;
+    case 'wall': E.wall(e); { const w = e.wall, c = e.at ?? null; if (e.big) { play('crash', c ?? at({ x: (w.x0 + w.x1) / 2, z: (w.z0 + w.z1) / 2 })); if (c) view.field.touch(c.x, c.z); } else if ((w.hits = (w.hits ?? 0) + 1) % 8 === 0) view.field.touch(w.axis === 'x' ? clamp(me?.x ?? 0, w.x0, w.x1) : w.at, w.axis === 'x' ? w.at : clamp(me?.z ?? 0, w.z0, w.z1)); } break;
+    case 'flesh': E.flesh(e); play('flesh', e.at); break;
+    case 'hurt': if (e.f === seen) { play('ow'); hud.harm(e.f.hurtFrom, seen); view.look.hurt = Math.min(0.75, view.look.hurt + e.n / 90); if (e.f === me) pad.rumble(0.8, 0.12); } if (e.by === me && me && e.f !== me) { hud.hit(e.f.hp <= 0); play(e.head ? 'head' : 'hit'); } break;
+    case 'down': hud.fell(e); play('fall', at(e.f)); if (e.f === me) { view.look.dead = 1; } break;
+    case 'step': if (e.f !== me || e.loud) play(floorSound(e.f), e.f === me ? null : at(e.f, 0.1), e.f === me ? 0.45 * Math.min(1, e.loud / 6) : e.loud / 7); break;
+    case 'swing': play('swing', e.f === me ? null : at(e.f)); break; case 'stuck': play('stuck', at(e.door.opening)); if (e.f === me) hud.note('THE DOOR IS STUCK', 0.9); break;
+    case 'door': E.door(e); play('door', at(e.door.opening)); view.field.touch(e.door.opening.x, e.door.opening.z); break; case 'glass': E.glass(e); play('glass', at(e.pane.opening, 1.5)); break;
+    case 'boom': E.boom(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.z - e.at.z); shake = Math.max(shake, clamp(1.4 - d / 9, 0, 1)); if (d < 8) pad.rumble(1, 0.4); } break;
+    case 'horn': E.horn(e); play('horn', e.at); break; case 'beep': play('beep', at(e.at)); break; case 'clink': play('clink', e.at); break; case 'planted': play('thunk', at(e.f)); if (e.f === me) hud.note('Stand back', 1.4); break;
+    case 'busy': if (e.kind === 'seal') play('drill', e.f === me ? null : at(e.f)); if (e.kind === 'tin') play('tin', e.f === me ? null : at(e.f)); if (e.kind === 'dial') play('tick', at(e.f)); break; case 'sealed': play('thunk', at(e.f)); break;
+    case 'gadget': if (e.f === me) view.hands.toolUsed(e.kind); if (e.kind === 'bricks') play('bricks', at(e.f, 0.1)); if (e.kind === 'gnome') play('gnome', at(e.f, 0.3)); if (e.kind === 'glass' && e.f === me) hud.note(m.pings.some((p) => p.team === me.team) ? 'You hear someone' : 'Nothing', 1.6); break;
+    case 'ouch': play('bricks', at(e.f, 0.1)); play('ow', at(e.f)); if (e.f === me) hud.note('Toy bricks', 1.2); break; case 'gnomeSaw': if (m.side === e.p.team) play('gnome', null, 0.6); break; case 'gnomeDown': play('clink', at(e.p, 0.2)); break;
+    case 'nope': if (e.f === me) hud.note(e.text, 1.4); break; case 'empty': case 'dry': if (e.f === me) play('dry'); break; case 'reload': play('reload', e.f === me ? null : at(e.f)); break; case 'swap': if (e.f === me) play('swap'); break;
+    case 'vault': play('jump', e.f === me ? null : at(e.f)); break; case 'land': play('land', e.f === me ? null : at(e.f, 0.1)); break;
+    case 'go': if (!demo) { play('go'); hud.note(m.side === 'attack' ? 'Go' : 'They are coming', 1.8); } break;
+    case 'finish': if (!demo) { play(e.mine ? 'win' : 'lose'); const b = $('banner'); b.hidden = false; b.firstElementChild.textContent = e.mine ? 'Round won' : 'Round lost'; b.firstElementChild.className = e.mine ? '' : 'bad'; b.lastElementChild.textContent = `${e.why}. ${m.score[0]} to ${m.score[1]}.`; } break;
+  }
+  m.events.length = 0;
+}
+// ---------- The loop ----------
+let shake = 0, wasYaw = 0, wasPitch = 0, bob = 0, dolly = 0; const chase = new THREE.Vector3();
+function eye(f, dt, own) {
+  const c = view.camera, e = f.eye, ads = f.ads * f.ads * (3 - 2 * f.ads), z = 1 + (f.stats.zoom - 1) * ads, base = (opts.fov * Math.PI) / 180, fov = (2 * Math.atan(Math.tan(base / 2) / z) * 180) / Math.PI + (f.running ? 3 : 0);
+  bob += dt * Math.hypot(f.vx, f.vz) * 2.75; const w = Math.min(1, Math.hypot(f.vx, f.vz) / 4) * (1 - ads * 0.8); shake = Math.max(0, shake - dt * 1.6); const s = shake * shake * 0.05 + f.stun * 0.004;
+  c.position.set(e.x, e.y + Math.abs(Math.sin(bob)) * 0.022 * w, e.z); c.rotation.set((own ? pitch : f.pitch) + (Math.random() - 0.5) * s, (own ? yaw : f.yaw) + (Math.random() - 0.5) * s, -f.lean * 0.16 + Math.cos(bob) * 0.0035 * w + (Math.random() - 0.5) * s); if (Math.abs(c.fov - fov) > 0.02) { c.fov += (fov - c.fov) * (1 - Math.exp(-20 * dt)); c.updateProjectionMatrix(); }
+}
+function follow(f, dt) { // over the shoulder of whoever you watch
+  const c = view.camera, y = f.yaw, e = { x: f.x, y: 1.75 - f.low * 0.5, z: f.z }, d = { x: Math.sin(y) * 1.0 + Math.cos(y) * 0.32, y: 0.12, z: Math.cos(y) * 1.0 - Math.sin(y) * 0.32 }, l = Math.hypot(d.x, d.y, d.z), h = match.world.ray(e.x, e.y, e.z, d.x / l, d.y / l, d.z / l, 1.9), r = Math.max(0.15, (h ? h.t : 1.9) - 0.18);
+  chase.set(e.x + (d.x / l) * r, e.y + (d.y / l) * r, e.z + (d.z / l) * r); if (c.position.distanceTo(chase) > 5) c.position.copy(chase); c.position.lerp(chase, 1 - Math.exp(-12 * dt)); const a = Math.atan2(Math.sin(y - c.rotation.y), Math.cos(y - c.rotation.y)); c.rotation.set(c.rotation.x + (f.pitch * 0.6 - 0.1 - c.rotation.x) * (1 - Math.exp(-8 * dt)), c.rotation.y + a * (1 - Math.exp(-8 * dt)), 0); if (c.fov !== opts.fov) { c.fov = opts.fov; c.updateProjectionMatrix(); }
+}
+const VIEWS = [[8.75, 1.45, 5.3, -0.8, -0.08, -0.05], [23.3, 1.5, 0.7, 2.25, -0.07, 0.05], [0.8, 1.5, 5.1, -0.85, -0.08, -0.04], [30.6, 1.6, 4.6, 1.35, 0.03, 0.04], [17.3, 1.5, 15.3, 0.75, -0.08, 0.05]];
+function attractStep(dt) {
+  demo.step(Math.min(dt, 0.04)); happened(demo, null); if (['done', 'over'].includes(demo.phase)) { attract(); return; }
+  dolly += dt; const n = Math.floor(dolly / 11) % VIEWS.length, t = (dolly % 11) / 11, [x, y, z, a, p, drift] = VIEWS[n], c = view.camera; c.position.set(x + Math.cos(a) * drift * t * 6, y, z - Math.sin(a) * drift * t * 6); c.rotation.set(p, a + drift * t, 0); if (c.fov !== 62) { c.fov = 62; c.updateProjectionMatrix(); }
+}
+function frame(time) {
+  requestAnimationFrame(frame); const dt = Math.min(0.1, (time - last) / 1000 || 0.016); last = time; const left = thumbsIn(dt);
+  if (screen === 'play' && playing) {
+    const me = match.player; let i = input(left); const n = Math.max(1, Math.ceil(dt / (1 / 60))); if (taps.has('ready') && match.phase === 'prep') { match.skipPrep(); i = { ...i, yaw, pitch }; }
+    for (let k = 0; k < n; k++) match.step(dt / n, i);
+    if (!me.alive) { const mates = match.team(match.side, true); if (match.time - me.diedAt > 1.6 && mates.length && match.phase !== 'end') { if (!watched || !watched.alive || taps.has('fire')) { watched = mates[(mates.indexOf(watched) + 1) % mates.length]; view.look.dead = 0; } } else if (watched && !watched.alive) watched = mates[0] ?? watched; }
+    taps.clear(); happened(match, me); view.people.hidden = watched ? null : me;
+    if (watched) follow(watched, dt); else if (me.alive) eye(me, dt, true); else { const c = view.camera, k = 1 - Math.exp(-5 * dt); c.position.y += (0.28 - c.position.y) * k; c.rotation.z += (0.9 - c.rotation.z) * k; }
+    const f = watched ?? me, L = view.look; L.stun = clamp(f.stun / 2.2, 0, 1); L.hurt = Math.max(f.alive ? clamp((40 - f.hp) / 90, 0, 0.35) : 0.3, L.hurt - dt * 0.7);
+    view.hands.draw(dt, { x: yaw - wasYaw, y: pitch - wasPitch }, !watched, match.time); wasYaw = yaw; wasPitch = pitch; const c = view.camera; listen(c.position.x, c.position.y, c.position.z, c.rotation.y, match.world, f.stun); hud.draw(dt, me, watched, names()); hud.board(down.has('score'));
+    if (match.phase === 'done') { $('banner').hidden = true; nextRound(); } else if (match.phase === 'over') { playing = false; free(); const won = match.score[0] > match.score[1], t = match.tally.you ?? { kills: 0, deaths: 0 }; $('overtitle').textContent = won ? 'You win' : 'You lose'; $('overtext').textContent = `${match.score[0]} to ${match.score[1]}. You took out ${t.kills} and went down ${t.deaths} ${t.deaths === 1 ? 'time' : 'times'}.`; show('over'); }
+  } else if (demo) attractStep(dt);
+  if (view.house) view.draw(playing || demo ? dt : 0);
+  // too slow for this computer? Step the picture down by itself, unless the player chose it.
+  if (!opts.quality && document.visibilityState === 'visible' && !window.keepQuality) { frames++; if (dt > 0.03) slowFrames++; if (frames >= 90) { if (slowFrames > 55 && view.qid !== 'low') view.setQuality(view.qid === 'high' ? 'medium' : 'low'); frames = slowFrames = 0; } }
+}
+// ---------- Start ----------
+try {
+  const test = document.createElement('canvas').getContext('webgl2'); if (!test) throw new Error('It needs WebGL 2. Try a recent Chrome, Edge, Firefox or Safari, and turn on hardware acceleration in its settings.'); test.getExtension('WEBGL_lose_context')?.loseContext();
+  view = new View(canvas); if (opts.quality) view.setQuality(opts.quality); view.post.exposure = opts.bright; setVolume(opts.volume); hud = new Hud(view.camera);
+  const lines = ['Unlocking the house', 'Polishing the gnomes', 'Setting the thermostat', 'Checking the door. It is stuck']; await view.load((k) => { $('loading').querySelector('i').style.width = k * 100 + '%'; $('loadtext').textContent = lines[Math.min(3, Math.floor(k * 4))]; });
+  if (!opts.quality) opts.quality = null; attract(); show('title'); requestAnimationFrame(frame);
+} catch (e) { console.error(e); show('broken'); $('brokentext').textContent = /WebGL/.test(e.message) ? e.message : `Something went wrong while loading (${e.message}). Reload the page to try again.`; }
+if (new URLSearchParams(location.search).has('test')) Object.assign(window, { game: { get match() { return match; }, get view() { return view; }, get screen() { return screen; }, get demo() { return demo; }, press, down, opts, turn: (a, b) => { yaw = a; pitch = b; }, GO, names } });
+void ROOMS; void TEAM_NAMES; void OPS;

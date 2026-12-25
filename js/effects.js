@@ -1,0 +1,92 @@
+// Muzzle flashes, holes, dust, flying plaster, splinters of glass, and the things people leave lying around.
+import * as THREE from 'three';
+import { HIGH, roomAt } from './map.js';
+import { Heap } from './house.js';
+
+const V = (o) => new THREE.Vector3(o.x, o.y, o.z), rnd = (a = 1) => (Math.random() - 0.5) * 2 * a, UP = new THREE.Vector3(0, 0, 1);
+function dab(draw, n = 128) { const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+const art = {};
+function pictures() {
+  if (art.puff) return art;
+  art.puff = dab((g, n) => { for (let k = 0; k < 46; k++) { const a = Math.random() * 6.3, r = Math.random() ** 0.7 * n * 0.26, x = n / 2 + Math.cos(a) * r, y = n / 2 + Math.sin(a) * r, s = n * (0.08 + Math.random() * 0.13), q = g.createRadialGradient(x, y, 0, x, y, s); q.addColorStop(0, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, n, n); } });
+  art.flash = dab((g, n) => { const q = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n * 0.3); q.addColorStop(0, 'rgba(255,250,225,1)'); q.addColorStop(0.35, 'rgba(255,190,95,.8)'); q.addColorStop(1, 'rgba(255,90,20,0)'); g.fillStyle = q; g.fillRect(0, 0, n, n); g.globalCompositeOperation = 'lighter'; for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283 + Math.random() * 0.5, l = n * (0.28 + Math.random() * 0.2); g.fillStyle = 'rgba(255,175,80,.5)'; g.beginPath(); g.moveTo(n / 2 + Math.cos(a + 1.5) * 4, n / 2 + Math.sin(a + 1.5) * 4); g.lineTo(n / 2 + Math.cos(a) * l, n / 2 + Math.sin(a) * l); g.lineTo(n / 2 - Math.cos(a + 1.5) * 4, n / 2 - Math.sin(a + 1.5) * 4); g.fill(); } });
+  art.hole = dab((g, n) => { let q = g.createRadialGradient(n / 2, n / 2, 2, n / 2, n / 2, n * 0.46); q.addColorStop(0, 'rgba(190,182,168,.75)'); q.addColorStop(0.45, 'rgba(150,143,130,.4)'); q.addColorStop(1, 'rgba(120,115,105,0)'); g.fillStyle = q; g.fillRect(0, 0, n, n); g.fillStyle = 'rgba(12,10,9,.96)'; g.beginPath(); for (let k = 0; k < 11; k++) { const a = (k / 11) * 6.283, r = n * (0.11 + Math.random() * 0.06); g.lineTo(n / 2 + Math.cos(a) * r, n / 2 + Math.sin(a) * r); } g.fill(); });
+  art.spot = dab((g, n) => { for (let k = 0; k < 40; k++) { const a = Math.random() * 6.3, r = Math.random() ** 1.6 * n * 0.42; g.fillStyle = `rgba(52,5,5,${0.5 + Math.random() * 0.4})`; g.beginPath(); g.arc(n / 2 + Math.cos(a) * r, n / 2 + Math.sin(a) * r, n * 0.11 * (1 - r / (n * 0.46)) + 1, 0, 7); g.fill(); } });
+  return art;
+}
+export class Effects {
+  constructor(scene, mats, house, view) {
+    pictures(); Object.assign(this, { scene, mats, house, view, group: new THREE.Group(), bits: [], puffs: [], lines: [], things: new Map(), holes: 0, tmp: new THREE.Matrix4(), q: new THREE.Quaternion(), dusts: [] }); scene.add(this.group);
+    this.chunks = this.pool('chunk', 520); this.sticks = this.pool('splinter', 90); this.small = this.simple(new THREE.BoxGeometry(0.018, 0.012, 0.015), mats.get('gyp'), 500); this.shards = this.simple(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.07, 0.01, 0, 0.03, 0.08, 0.004], 3)), new THREE.MeshBasicMaterial({ color: 0x8fa9ba, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 260); this.cases = this.simple(new THREE.CylinderGeometry(0.0045, 0.0045, 0.03, 7), mats.get('brass'), 120);
+    this.marks = this.simple(new THREE.PlaneGeometry(0.11, 0.11), mats.lit(new THREE.MeshStandardMaterial({ map: art.hole, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 420); this.stains = this.simple(new THREE.PlaneGeometry(0.4, 0.4), mats.lit(new THREE.MeshStandardMaterial({ map: art.spot, transparent: true, depthWrite: false, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 60);
+    this.line = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.2, 1.1), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }); this.rod = new THREE.BoxGeometry(0.007, 0.007, 1);
+    this.motes();
+  }
+  simple(geo, mat, count) { if (!geo.attributes.normal) geo.computeVertexNormals(); const m = new THREE.InstancedMesh(geo, mat, count); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; this.group.add(m); let n = 0; return { m, next: () => { const i = n++ % count; m.count = Math.max(m.count, i + 1); return i; }, set: (i, mx) => { m.setMatrixAt(i, mx); m.instanceMatrix.needsUpdate = true; } }; }
+  pool(name, count) { const src = []; this.view.models[name].updateMatrixWorld(true); this.view.models[name].traverse((o) => { if (o.isMesh) src.push(o); }); return this.simple(src[0].geometry.clone().applyMatrix4(src[0].matrixWorld), src[0].material, count); }
+  motes() { const n = 420, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) p.set([Math.random() * 24, Math.random() * HIGH, Math.random() * 16], i * 3); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); this.dust = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffd9a8, size: 0.008, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending })); this.group.add(this.dust); }
+
+  // ---------- Small things that fly ----------
+  throw(pool, at, dir, speed, size = 1, more = {}) { if (this.bits.length > 420) this.bits.shift(); this.bits.push({ pool, i: pool.next(), x: at.x, y: at.y, z: at.z, vx: dir.x * speed + rnd(0.8), vy: dir.y * speed + Math.random() * 1.8, vz: dir.z * speed + rnd(0.8), r: new THREE.Euler(rnd(3), rnd(3), rnd(3)), sx: rnd(9), sy: rnd(9), size, ...more }); }
+  puff(at, v, size, grow, life, colour, alpha = 0.5) {
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.puff, color: colour, transparent: true, opacity: alpha, depthWrite: false, rotation: Math.random() * 6 })); m.position.set(at.x, at.y, at.z); m.scale.setScalar(size); this.group.add(m); this.puffs.push({ m, v, grow, life, t: 0, alpha });
+    if (this.puffs.length > 70) { const o = this.puffs.shift(); this.group.remove(o.m); o.m.material.dispose(); }
+  }
+  shade(at) { const r = roomAt(at.x, at.z), k = r ? 0.5 : 0.09; return r ? new THREE.Color(r.glow[0] * k, r.glow[1] * k, r.glow[2] * k) : new THREE.Color(0.07, 0.09, 0.13); }
+  decal(pool, at, n, size) { this.q.setFromUnitVectors(UP, new THREE.Vector3(n.x, n.y, n.z)); const spin = new THREE.Quaternion().setFromAxisAngle(UP, Math.random() * 6.3); this.tmp.compose(new THREE.Vector3(at.x + n.x * 0.004, at.y + n.y * 0.004, at.z + n.z * 0.004), this.q.multiply(spin), new THREE.Vector3(size, size, size)); pool.set(pool.next(), this.tmp); }
+
+  // ---------- What happened ----------
+  shot(e, muzzle, mine) {
+    const from = muzzle, light = this.view.flash; if (light.position.distanceTo(from) > 0 && (mine || light.intensity < 6)) { light.position.copy(from); light.intensity = mine ? 13 : 20; }
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.flash, color: new THREE.Color(5, 4, 3), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, rotation: Math.random() * 6 })); m.position.copy(from); m.scale.setScalar(mine ? 0.13 + Math.random() * 0.09 : 0.32 + Math.random() * 0.2); this.group.add(m); this.puffs.push({ m, v: { x: 0, y: 0, z: 0 }, grow: 0, life: 0.045, t: 0, alpha: 1 });
+    this.puff(from, { x: rnd(0.1), y: 0.25, z: rnd(0.1) }, 0.07, 0.7, 0.55, this.shade(from), 0.1);
+    for (const [k, end] of e.ends.entries()) { if (k > 4 || (mine && Math.random() < 0.45)) continue; const b = V(end), d = b.distanceTo(from); if (d < 1.5) continue; const l = new THREE.Mesh(this.rod, this.line); l.position.copy(from).lerp(b, 0.5); l.lookAt(b); l.scale.z = d * 0.75; this.group.add(l); this.lines.push({ m: l, t: 0.045 }); }
+    const y = e.f.yaw, r = { x: Math.cos(y), z: -Math.sin(y) }; this.throw(this.cases, { x: e.from.x + r.x * 0.12, y: e.from.y - 0.12, z: e.from.z + r.z * 0.12 }, { x: r.x, y: 0.5, z: r.z }, 1.9, e.gun.pellets > 1 ? 2 : 1);
+  }
+  impact(e) {
+    const { at, n, hit } = e, c = this.shade(at), far = Math.hypot(at.x - this.view.camera.position.x, at.z - this.view.camera.position.z); if (far > 30) return;
+    this.puff(at, { x: n.x * 0.5, y: 0.25, z: n.z * 0.5 }, 0.09, 0.9, 0.7, c, 0.35);
+    if (e.soft) { for (let k = 0; k < 4; k++) this.throw(this.small, at, n, 1.4 + Math.random() * 1.5, 0.6 + Math.random()); if (Math.random() < 0.4) this.throw(this.chunks, at, n, 1.4, 0.3 + Math.random() * 0.3); }
+    else { if (hit.kind !== 'box' || !hit.box.prop || !['tree', 'hedge', 'planter'].includes(hit.box.prop.kind)) if (hit.kind !== 'box' || !hit.box.prop || Math.max(hit.box.x1 - hit.box.x0, hit.box.z1 - hit.box.z0) > 1.1) this.decal(this.marks, at, n, 0.7 + Math.random() * 0.4); for (let k = 0; k < 2; k++) this.throw(this.small, at, n, 1.5, 0.5); if (hit.cell === 2 || hit.kind === 'box') { const l = this.view.flash; if (l.intensity < 2) { l.position.set(at.x + n.x * 0.1, at.y, at.z + n.z * 0.1); l.intensity = 2; } } }
+  }
+  wall(e) { this.house.stuff(e.wall); if (e.big && e.at) { const n = { x: e.dir.x, y: 0.1, z: e.dir.z }; for (let k = 0; k < 12; k++) this.throw(this.chunks, { x: e.at.x + rnd(0.2), y: e.at.y + rnd(0.2), z: e.at.z + rnd(0.2) }, n, 1.8 + Math.random() * 1.5, 0.6 + Math.random() * 0.8); this.puff(e.at, { x: n.x * 0.6, y: 0.1, z: n.z * 0.6 }, 0.3, 1.1, 1.2, this.shade(e.at), 0.4); this.settle(e.at, 0.9); } }
+  settle(at, size) { // plaster dust on the floor
+    const m = new THREE.Mesh(this.flat ??= new THREE.PlaneGeometry(1, 1), this.mats.get('dust')); m.rotation.set(-Math.PI / 2, 0, Math.random() * 6); m.position.set(at.x, 0.016 + this.dusts.length * 0.0004, at.z); m.scale.setScalar(size * 2); m.receiveShadow = true; this.group.add(m); this.dusts.push(m); if (this.dusts.length > 26) this.group.remove(this.dusts.shift());
+  }
+  boom(e) {
+    const { at, n } = e, l = this.view.flash; l.position.set(at.x + n.x * 0.4, 1.3, at.z + n.z * 0.4); l.intensity = 150;
+    for (let k = 0; k < 90; k++) { const s = Math.random() < 0.8 ? -1 : 1, p = { x: at.x + (n.z ? rnd(0.6) : 0), y: 0.2 + Math.random() * 1.9, z: at.z + (n.x ? rnd(0.6) : 0) }; this.throw(k % 6 === 0 ? this.sticks : this.chunks, p, { x: n.x * s, y: 0.25, z: n.z * s }, 2 + Math.random() * 6, 0.5 + Math.random() * 1.5); }
+    for (let k = 0; k < 60; k++) this.throw(this.small, { x: at.x, y: 0.3 + Math.random() * 1.7, z: at.z }, { x: -n.x + rnd(0.5), y: 0.4, z: -n.z + rnd(0.5) }, 3 + Math.random() * 4, 1 + Math.random());
+    const c = this.shade({ x: at.x - n.x, z: at.z - n.z }); for (let k = 0; k < 16; k++) this.puff({ x: at.x + rnd(0.4), y: 0.4 + Math.random() * 1.6, z: at.z + rnd(0.4) }, { x: -n.x * Math.random() * 1.6 + rnd(0.5), y: rnd(0.2), z: -n.z * Math.random() * 1.6 + rnd(0.5) }, 0.7, 1.5, 2.4 + Math.random() * 2, c, 0.42);
+    this.settle({ x: at.x - n.x * 0.9, z: at.z - n.z * 0.9 }, 1.5); this.settle({ x: at.x + n.x * 0.6, z: at.z + n.z * 0.6 }, 1); this.things.get(this.near(at))?.removeFromParent();
+  }
+  near(at) { for (const k of this.things.keys()) if (k.wall && Math.hypot(k.x - at.x, k.z - at.z) < 0.3) return k; return null; }
+  glass(e) { const o = e.pane.opening, w = o.b - o.a, g = this.house.glass[e.pane.id]; if (g) g.visible = false; for (let k = 0; k < 46; k++) { const u = o.a + Math.random() * w, y = o.y0 + 0.05 + Math.random() * (o.y1 - o.y0 - 0.1); this.throw(this.shards, o.axis === 'x' ? { x: u, y, z: o.at } : { x: o.at, y, z: u }, { x: rnd(1), y: 0, z: rnd(1) }, 1.1, 0.6 + Math.random() * 1.6); } }
+  door(e) { this.house.dropDoor(e.door, e.dir); const o = e.door.opening; for (let k = 0; k < 14; k++) this.throw(this.sticks, { x: o.x + rnd(0.3), y: 0.4 + Math.random() * 1.5, z: o.z + rnd(0.3) }, { x: e.dir.x, y: 0.2, z: e.dir.z }, 2.5, 0.4 + Math.random() * 0.5); for (let k = 0; k < 5; k++) this.puff({ x: o.x + e.dir.x * k * 0.35, y: 0.15, z: o.z + e.dir.z * k * 0.35 }, { x: rnd(0.4), y: 0.12, z: rnd(0.4) }, 0.4, 1, 1.6, this.shade(o), 0.25); }
+  flesh(e) { this.puff(e.at, { x: e.dir.x * 0.6, y: 0, z: e.dir.z * 0.6 }, 0.09, 1.1, 0.4, new THREE.Color(0.1, 0.008, 0.008), 0.6); const w = this.view.world, h = w.ray(e.at.x + e.dir.x * 0.3, e.at.y, e.at.z + e.dir.z * 0.3, e.dir.x, e.dir.y - 0.12, e.dir.z, 2.2); if (h && h.kind === 'wall') this.decal(this.stains, { x: e.at.x + e.dir.x * (h.t + 0.3), y: e.at.y + (e.dir.y - 0.12) * h.t, z: e.at.z + e.dir.z * (h.t + 0.3) }, { x: h.nx, y: 0, z: h.nz }, 0.5 + Math.random() * 0.6); }
+  horn(e) { for (let k = 0; k < 7; k++) this.puff(e.at, { x: rnd(1.8), y: rnd(0.5), z: rnd(1.8) }, 0.25, 2.2, 0.7, new THREE.Color(0.5, 0.5, 0.5), 0.3); this.view.flash.position.set(e.at.x, e.at.y + 0.4, e.at.z); this.view.flash.intensity = 26; }
+
+  // ---------- Every frame ----------
+  draw(dt) {
+    const m = this.tmp, e = new THREE.Vector3(), s = new THREE.Vector3();
+    for (const b of this.bits) {
+      if (!b.rest) {
+        b.vy -= 11 * dt; const ox = b.x, oz = b.z; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.r.x += b.sx * dt; b.r.y += b.sy * dt;
+        if ((this.view.tick + b.i) % 3 === 0) { const d = Math.hypot(b.vx, b.vz); if (d > 0.4) { const h = this.view.world.ray(ox, Math.max(0.03, b.y), oz, b.vx / d, 0, b.vz / d, d * dt * 3 + 0.03); if (h && !(h.kind === 'wall' && h.t < 0.01)) { b.vx *= -0.25; b.vz *= -0.25; b.x = ox; b.z = oz; } } }
+        if (b.y < 0.012) { b.y = 0.012; if (Math.abs(b.vy) < 0.9) { b.rest = true; b.r.x = b.pool === this.cases ? Math.PI / 2 : b.pool === this.chunks ? 0 : b.r.x; b.r.x += rnd(0.1); if (b.pool === this.chunks) { b.r.set(-Math.PI / 2 + rnd(0.12), 0, b.r.z); b.r.order = 'XYZ'; } } b.vy *= -0.28; b.vx *= 0.55; b.vz *= 0.55; b.sx *= 0.5; b.sy *= 0.5; }
+      } else if (b.done) continue; else b.done = true;
+      m.compose(e.set(b.x, b.y, b.z), this.q.setFromEuler(b.r), s.setScalar(b.size)); b.pool.set(b.i, m);
+    }
+    if (this.bits.length > 200) this.bits = this.bits.filter((b) => !b.done);
+    for (const p of this.puffs) { p.t += dt; p.m.position.x += p.v.x * dt; p.m.position.y += p.v.y * dt; p.m.position.z += p.v.z * dt; p.v.x *= 1 - 1.6 * dt; p.v.z *= 1 - 1.6 * dt; p.m.scale.addScalar(p.grow * dt * Math.max(0.15, 1 - p.t / p.life)); p.m.material.opacity = p.alpha * Math.max(0, 1 - p.t / p.life); if (p.t >= p.life) { this.group.remove(p.m); p.m.material.dispose(); } }
+    this.puffs = this.puffs.filter((p) => p.t < p.life);
+    for (const l of this.lines) if ((l.t -= dt) <= 0) this.group.remove(l.m); this.lines = this.lines.filter((l) => l.t > 0);
+    const c = this.view.camera.position; void c; this.dust.position.set(Math.sin(this.view.look.time * 0.07) * 0.3, Math.sin(this.view.look.time * 0.11) * 0.1, Math.cos(this.view.look.time * 0.05) * 0.3);
+    // charges, horns, bricks and gnomes
+    const match = this.view.match, now = new Set([...match.charges, ...match.thrown, ...match.placed]);
+    for (const t of now) { let o = this.things.get(t); if (!o) { o = this.house.model(t.wall ? 'charge' : t.kind === 'horn' ? 'horn' : t.kind === 'bricks' ? 'bricks' : 'gnomecam'); this.group.add(o); this.things.set(t, o); if (t.wall) { o.position.set(t.x + t.nx * 0.01, t.y, t.z + t.nz * 0.01); o.rotation.y = Math.atan2(t.nx, t.nz); } else if (t.kind !== 'horn') { o.position.set(t.x, 0.012, t.z); o.rotation.y = t.yaw + Math.PI; } } if (t.kind === 'horn') { o.position.set(t.x, t.y, t.z); o.rotation.x += t.vz * dt * 3; o.rotation.z -= t.vx * dt * 3; } }
+    for (const [t, o] of this.things) if (!now.has(t)) { this.group.remove(o); this.things.delete(t); }
+  }
+  dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.isInstancedMesh) { o.dispose(); } }); }
+}
+void Heap;

@@ -32,7 +32,7 @@ export class Fighter {
   }
   get stats() { return this.guns[this.gun].s; }
   get tall() { return this.flat > 0.5 ? FLAT : TALL + (LOW - TALL) * this.low; }
-  get eye() { const s = EYE + (EYE_LOW - EYE) * this.low, h = s + (EYE_FLAT - s) * this.flat - (this.vault ? Math.sin(Math.PI * Math.min(1, this.vault.t)) * 0.5 : 0), k = this.lean; return { x: this.x + Math.cos(this.yaw) * k * 0.36, y: this.y + h - Math.abs(k) * 0.07, z: this.z - Math.sin(this.yaw) * k * 0.36 }; }
+  get eye() { const s = EYE + (EYE_LOW - EYE) * this.low * this.low * (3 - 2 * this.low), h = s + (EYE_FLAT - s) * this.flat - (this.vault ? Math.sin(Math.PI * Math.min(1, this.vault.t)) * 0.5 : 0), k = this.lean; return { x: this.x + Math.cos(this.yaw) * k * 0.36, y: this.y + h - Math.abs(k) * 0.07, z: this.z - Math.sin(this.yaw) * k * 0.36 }; }
   /** Where they look and shoot from. */
   get sight() { const e = this.eye; if (!this.bot) e.y += CAM - EYE + (CAM_LOW - EYE_LOW - CAM + EYE) * this.low - (CAM - EYE + (CAM_LOW - EYE_LOW - CAM + EYE) * this.low) * this.flat; return e; }
   get chest() { const s = 1.25 - 0.5 * this.low, h = s + (0.2 - s) * this.flat, k = this.lean, b = 0.28 * this.flat; return { x: this.x + Math.cos(this.yaw) * k * 0.2 + Math.sin(this.lie) * b, y: this.y + h, z: this.z - Math.sin(this.yaw) * k * 0.2 + Math.cos(this.lie) * b }; }
@@ -155,7 +155,7 @@ export class Match {
     f.low = clamp(f.low + dt * (wantLow ? 4 : -3.4), 0, 1);
     const lean = holding || f.flat > 0.3 ? 0 : i.lean, want = clamp(lean, -1, 1); // no leaning into a wall
     let room = want; if (want) { const e = f.eye, s = Math.sign(want), hit = w.ray(f.x, e.y, f.z, Math.cos(f.yaw) * s, 0, -Math.sin(f.yaw) * s, 0.55); if (hit) room = s * Math.min(Math.abs(want), Math.max(0, (hit.t - 0.17) / 0.36)); }
-    f.lean += clamp(room - f.lean, -dt * 6, dt * 6);
+    f.lean += clamp((room - f.lean) * dt * 9, -dt * 4, dt * 4); if (Math.abs(room - f.lean) < 0.004) f.lean = room;
     const forward = -i.z, running = i.run && forward > 0.4 && f.low < 0.3 && !f.flat && !i.aim && !i.fire && f.reload <= 0 && !f.busy;
     f.running = running;
     let speed = f.flat > 0.02 ? PACE.crawl : f.low > 0.5 ? PACE.creep : running ? PACE.run : PACE.walk;

@@ -8,7 +8,7 @@ import { ABILITIES, NAMES, OPS, PACE, RULES, SKILLS, opsOf } from './ops.js';
 import { body, clean, tune } from './loadout.js';
 import { Brain, joinIn, planRound } from './bots.js';
 import { Drone } from './drone.js';
-import { GUARDS, MODES, foes, goalDone, goalOffer, goalPlace, hurtHostage, judgeGoal, newGoal, stepGoal, takeHostage } from './modes.js';
+import { GUARDS, MODES, foes, goalDone, goalOffer, goalPlace, hurtHostage, judgeGoal, newGoal, stepGoal, takeHostage, winsOf } from './modes.js';
 import { BLEED, bleedOut, care, finish, getUp, goDown, grab, lies, rayFallen } from './bleed.js';
 
 const EYE = 1.62, EYE_LOW = 1.0, CAM = 1.46, CAM_LOW = 0.94, EYE_FLAT = 0.36; // a player looks through the camera on their chest
@@ -72,7 +72,7 @@ export class Match {
   /** pick: the player's loadout, or the name of a ready-made one. spot: which of starts() they begin at, or null for any. picks: the same for the others, by id: { kit, spot }. */
   begin(pick, spot = null, picks = {}) {
     useMap(this.map.id); this.world = new World(); this.brief = briefing(this.world);
-    Object.assign(this, { job: null, phase: 'prep', clock: RULES.prep, over: null, device: null, falling: [], fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], known: { attack: new Map(), defend: new Map() }, roundTime: 0 });
+    Object.assign(this, { job: null, phase: 'prep', clock: MODES[this.mode].prep ?? RULES.prep, over: null, device: null, falling: [], fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], known: { attack: new Map(), defend: new Map() }, roundTime: 0 });
     const taken = this.people.map((p) => p.name), names = NAMES.filter((n) => !taken.includes(n)).sort(() => this.random() - 0.5), want = { ...picks, [this.me]: { kit: pick, spot } }; let id = 0;
     for (const team of ['attack', 'defend']) {
       const mine = team === this.side, n = this.size[mine ? 0 : 1], here = this.people.filter((p) => p.mine === mine).slice(0, n), pool = opsOf(team).map((o) => o.id).sort(() => this.random() - 0.5), has = new Set(here.map((p) => (OPS[want[p.id]?.kit ?? opsOf(team)[0].id] ?? want[p.id].kit).ability)), bots = []; // the bots bring what you don't, and no two of them the same
@@ -93,10 +93,14 @@ export class Match {
     for (const f of defenders) { if (f.bot) f.home = homes.shift(); const s = free[f.home].shift() ?? free.flat()[0]; Object.assign(f, { x: s.x, z: s.z, y: s.y, yaw: this.openTo(s) }); }
     for (const f of this.fighters) { this.world.settle(f, f.y, TALL); if (f.bot) f.brain = new Brain(f, this); }
     if (seat) takeHostage(this, Fighter, seat);
-    planRound(this); const pilots = [...attackers].sort((a, b) => a.bot - b.bot);
+    planRound(this); const pilots = this.quick ? [] : [...attackers].sort((a, b) => a.bot - b.bot);
     for (const f of pilots.slice(0, Math.max(3, pilots.filter((p) => !p.bot).length))) this.drones.push(new Drone(this, f));
     this.emit('round', {});
   }
+  /** Nobody is out for long: no bleeding out, and no drones first (skirmish.js). */
+  get quick() { return this.mode === 'skirmish'; }
+  /** Somebody is back in the round, somewhere else: a bot starts thinking afresh. */
+  fresh(f) { if (f.bot) { f.brain = new Brain(f, this); joinIn(this, f); } }
   /** Somebody left in the middle of a round: a bot carries on in their place. */
   takeOver(f) { if (!f || f.bot) return; Object.assign(f, { bot: true, person: null, remote: null, brain: new Brain(f, this) }); f.brain.pitch = f.pitch; joinIn(this, f); }
   team(t, alive = false) { return this.fighters.filter((f) => f.team === t && (!alive || f.alive)); }
@@ -115,9 +119,9 @@ export class Match {
     for (const d of this.falling) if (!d.down && this.time >= d.t) { d.down = true; this.noises.push({ ...d.at, r: d.soft ? 6 : 14, team: d.f?.team, by: d.f, at: this.time }); this.emit('slam', { at: d.at, soft: d.soft }); }
     this.gadgets(dt);
     this.noises = this.noises.filter((n) => this.time - n.at < 1.5); this.pings = this.pings.filter((p) => this.time - p.at < p.stays);
-    if (this.phase === 'prep' && this.clock <= 0) { this.phase = 'action'; this.clock = RULES.action; this.emit('go', {}); }
+    if (this.phase === 'prep' && this.clock <= 0) { this.phase = 'action'; this.clock = MODES[this.mode].time ?? RULES.action; this.emit('go', {}); }
     if (this.goal && this.phase !== 'end') stepGoal(this, dt); if (this.phase === 'action') this.judge(dt);
-    if (this.phase === 'end' && this.clock <= 0) this.phase = Math.max(...this.score) >= RULES.wins ? 'over' : 'done';
+    if (this.phase === 'end' && this.clock <= 0) this.phase = Math.max(...this.score) >= winsOf(this) ? 'over' : 'done';
   }
   /** A way for a bot or a drone (who), without holding up the picture: one search at a time, a few thousand squares a step. Returns the way, null if there is none, or undefined while it isn't known yet. Keep asking. what: what World.search() wants. */
   route(who, what) {
@@ -141,7 +145,7 @@ export class Match {
     try { return todo(); } finally { for (const [o, p] of back) { PLACE.forEach((q, n) => { o[q] = p[n]; }); if (!o.alive) o.y = this.world.floorAt(o.x, o.z, o.y); } this.drones.forEach((d, k) => { if (d.alive) [d.x, d.y, d.z] = drones[k]; }); }
   }
   /** The round has only just started and somebody is still on their way in from outside, without a shot fired: bots inside leave them be. */
-  arriving(o) { return this.phase === 'action' && this.clock > RULES.action - RULES.calm && o.team === 'attack' && !roomAt(o.x, o.z, o.y) && !this.noises.some((n) => n.by === o && n.r > 20); }
+  arriving(o) { return !this.quick && this.phase === 'action' && this.clock > RULES.action - RULES.calm && o.team === 'attack' && !roomAt(o.x, o.z, o.y) && !this.noises.some((n) => n.by === o && n.r > 20); }
   /** Which way there is the most room to look. */
   openTo(p) { let best = 0, far = 0; const turn = this.random(); for (let k = 0; k < 16; k++) { const a = ((k + turn) / 16) * 2 * Math.PI, d = facing(a), t = this.world.ray(p.x, p.y + 1.4, p.z, d.x, 0, d.z, 14)?.t ?? 14; if (t > far) { far = t; best = a; } } return best; }
   /** Runs the rest of the setup at once. Only for tests: in the game nobody can skip it. */

@@ -1,6 +1,7 @@
 // What somebody has done so far, kept in their browser: experience, the rank that goes with it, statistics, and which finishes
 // they have earned. It listens to what happens in a match and changes nothing about it. No graphics, no page elements.
-import { GUNS, RULES, SKILLS } from './ops.js';
+import { winsOf } from './modes.js';
+import { GUNS, SKILLS } from './ops.js';
 import { SKINS } from './skins.js';
 
 /** What is worth how much. */
@@ -70,7 +71,7 @@ export class Career {
   }
   /** The round is over: now it counts. */
   settle(match, won) {
-    const { sums, guns, farthest } = this.now, { game } = this, attack = match.player.team === 'attack', last = Math.max(...match.score) >= RULES.wins; this.match = null;
+    const { sums, guns, farthest } = this.now, { game } = this, attack = match.player.team === 'attack', last = Math.max(...match.score) >= winsOf(match); this.match = null;
     this.count('rounds'); this.count(attack ? 'attacked' : 'defended'); if (won) { this.count('roundWins'); this.count(attack ? 'taken' : 'held'); }
     if (last) { this.count('matches'); if (match.score[0] > match.score[1]) { this.count('wins'); if (this.skill === 'yeezy' && this.bots) this.count('yeezy'); } }
     const r = this.read(), had = Object.keys(SKINS).filter((id) => this.has(id)); let gained = 0; // read again: another tab may have written meanwhile

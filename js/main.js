@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { View } from './view.js';
 import { Match, IDLE } from './match.js';
 import { RULES, SKILLS } from './ops.js';
-import { MODES, foes, goalText } from './modes.js';
+import { MODES, foes, goalText, winsOf } from './modes.js';
 import { Range } from './range.js';
 import { KitScreen } from './kitscreen.js';
 import { floorPlan } from './plan.js';
@@ -65,7 +65,7 @@ function show(id) {
   marked(); if (thumbs && id !== 'play') buttons()[0]?.focus();
 }
 const buttons = () => [...document.querySelectorAll(`#${screen} button, #${screen} input`)].filter((b) => b.offsetParent);
-function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } if (!Object.hasOwn(MODES, opts.mode)) opts.mode = 'alarm'; $('modeabout').textContent = MODES[opts.mode].about; $('skillabout').textContent = (SKILLS[opts.skill] ?? SKILLS.normal).about; flair.setup(opts, MAPS, SKILLS); }
+function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } if (!Object.hasOwn(MODES, opts.mode)) opts.mode = 'alarm'; $('modeabout').textContent = MODES[opts.mode].about; $('modehow').textContent = MODES[opts.mode].how ?? `First to ${RULES.wins} rounds. The teams swap jobs every round.`; $('skillabout').textContent = (SKILLS[opts.skill] ?? SKILLS.normal).about; flair.setup(opts, MAPS, SKILLS); }
 const GO = {
   kit: () => { back = screen; show('kit'); kits.open(screenSide(), back === 'pick'); if (thumbs) $('kitlist').firstChild.focus(); }, record: () => { back = screen; show('record'); }, finishes: () => { back = 'title'; kits.page = 'skin'; show('kit'); kits.open(opts.side, false); if (thumbs) $('kitopts').firstChild?.focus(); },
   range: () => { match = new Range({ side: opts.side, kit: kits.chosen(opts.side), best: opts.course ?? null, sky: opts.sky }); flair.kick(() => { match.begin(); enter(); }); }, rangekit: () => { back = 'pause'; show('kit'); kits.open(match.side, false); }, rangenew: () => { match.course = null; match.again(); view.start(match); resume(); },
@@ -84,7 +84,7 @@ function nextRound() { if (friends.active) { friends.next(); return; } match.pre
 /** What the next round is about, and what you bring. */
 function brief() {
   startAt = -1; playing = false; free(); const a = match.side === 'attack', [A, B] = match.sites;
-  flair.brief(match, RULES.wins); $('roundline').textContent = `${match.map.name}, ${match.sky.name.toLowerCase()}, round ${match.round}`; $('job').textContent = a ? 'You are attacking' : 'You are defending';
+  flair.brief(match, winsOf(match)); $('roundline').textContent = `${match.map.name}, ${match.sky.name.toLowerCase()}, round ${match.round}`; $('job').textContent = a ? 'You are attacking' : 'You are defending';
   $('jobtext').textContent = goalText(match, RULES.prep, RULES.plates) ?? (a ? `Scout with a drone first. Then leave a smoke alarm with a dying battery at A (${A.name}) or B (${B.name}), and keep them off it for ${RULES.fuse} seconds.` : `They want to leave a chirping smoke alarm at A (${A.name}) or B (${B.name}). Stop them, or take the battery out before anyone cracks. You have ${RULES.prep} seconds and steel for ${RULES.plates} walls first. Shoot their drones.`);
   cards(); places(); show('pick');
 }
@@ -196,6 +196,7 @@ function happened(m, me) {
     case 'flesh': E.flesh(e); play('flesh', e.at); view.people.hit(e.f, e.dir, 34, e.head); break;
     case 'hurt': if (e.f === seen) { play('hurt'); hud.harm(e.f.hurtFrom, seen); view.look.hurt = Math.min(0.6, view.look.hurt + e.n / 110); cam.jolt(1.1 + e.n / 40, (Math.random() - 0.5) * 5, 0.3); if (e.f === me) pad.rumble(0.8, 0.12); } break;
     case 'down': if (m === match) { hud.fell(e); if (me && e.by === me && foes(e.f, me)) { hud.killed(e.spot ?? e.f.chest); play('kill'); } flair.downed(e, m); } play('fall', at(e.f)); break;
+    case 'back': if (e.f === me) { low = flat = soft = false; tilt = 0; yaw = e.yaw; pitch = 0; watched = null; cam.reset(me); arms.reset(yaw, 0); view.look.dead = view.look.hurt = 0; view.post.fresh = true; play('draw'); } break;
     case 'up': if (e.f === me) { low = flat = soft = false; tilt = 0; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.look.dead = 0; } break;
     case 'grab': play('grab', e.f === me ? null : at(e.f, 0.4)); break; case 'drag': play('haul', e.mate === me ? null : at(e.mate, 0.1)); break;
     case 'rope': if (e.f === me) { low = flat = false; } play('rope', e.f === me ? null : at(e.f)); break;
@@ -225,7 +226,7 @@ function happened(m, me) {
     case 'vault': play('jump', e.f === me ? null : at(e.f)); break; case 'lie': if (e.f === seen) cam.jolt(-1.1, 0.3, 0.7); play('lie', e.f === me ? null : at(e.f, 0.1)); break; case 'land': if (e.f === seen) cam.jolt(-1.6, 0.4, 1.1); play('land', e.f === me ? null : at(e.f, 0.1)); break;
     case 'go': if (!demo) { play('go'); if (flying) { flying = null; whirr(null); yaw = me.yaw; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.post.fresh = true; low = flat = soft = false; tilt = 0; clearKeys(); } } break;
     case 'mark': if (e.d === flying) { play(e.f ? 'shutter' : 'ui'); } else if (e.f && m.side === e.d.team) play('spotted'); break; case 'droneDown': E.impact({ at: e.at, n: { x: 0, y: 1, z: 0 }, hit: { kind: 'floor' }, soft: false }); play(e.d === flying ? 'static' : 'steel', e.d === flying ? null : e.at); break; case 'droneUp': if (e.d === flying) { yaw = e.d.yaw; pitch = 0; } break; case 'droneHop': play('drone', e.d === flying ? null : at(e.d, 0.1)); break;
-    case 'finish': if (!demo) { play(e.mine ? 'win' : 'lose'); flair.finish(e, m, RULES.wins); } break;
+    case 'finish': if (!demo) { play(e.mine ? 'win' : 'lose'); flair.finish(e, m, winsOf(m)); } break;
   }
   m.events.length = 0; if (rebuilt) { rebuilt = false; view.start(m); cam.reset(me); arms.reset(yaw, 0); }
 }

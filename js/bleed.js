@@ -12,9 +12,9 @@ export const lies = (f) => { const c = f.bleeding?.by ? null : f.bleeding?.body?
 /** They go down. more.head: a shot to the head. */
 export function goDown(m, f, by, more = {}) {
   Object.assign(f, { hp: 0, alive: false, busy: null, rope: null, kick: null, vault: null, toss: null, change: null, load: null, reload: 0, ads: 0, running: false, fellAt: m.time, diedBy: by, how: more.how ?? '', head: !!more.head, shotFrom: by ? { x: by.x, y: by.y + 1.5, z: by.z } : null, y: m.world.floorAt(f.x, f.z, f.y) });
-  if (!more.head) f.bleeding = { t: 0, time: BLEED.time, body: null, by: null, healer: null, gone: 0 }; // body: where the drawn body lies, filled in by people.js. by: who drags them
+  if (!more.head && !m.quick) f.bleeding = { t: 0, time: BLEED.time, body: null, by: null, healer: null, gone: 0 }; // body: where the drawn body lies, filled in by people.js. by: who drags them
   m.emit('down', { f, by, ...more });
-  if (more.head) die(m, f, more);
+  if (more.head || m.quick) die(m, f, more);
 }
 /** That was it. more.finish: somebody did it to them while they lay there. */
 export function die(m, f, more = {}) { if (f.dead) return; f.dead = true; f.bleeding = null; f.diedAt = m.time; m.emit('dead', { f, head: !!more.head, by: more.by ?? f.diedBy, finish: !!more.finish }); }

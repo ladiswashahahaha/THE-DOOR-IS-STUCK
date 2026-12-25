@@ -2,9 +2,9 @@
 // into things, and finding a way through it all. No graphics in here, so the same code runs in the tests and could run an online host.
 import { CELL, HIGH, MAP, STEPS, STOREY, boxOf, levelAt, rampAt, roomAt } from './map.js';
 
-export const RADIUS = 0.27, TALL = 1.76, LOW = 1.16, STEP = 0.3, CLIMB = 0.5; // CLIMB: how much higher the floor may be a step further on
+export const RADIUS = 0.27, TALL = 1.76, LOW = 1.16, STEP = 0.3, CLIMB = 0.5, RISE = 0.3; // CLIMB: how much higher the floor may be a step further on; RISE: the same, for planning a route
 const GRID = 0.25, BIN = 2; let looks = 0; // looks: numbers every search through the bins, for all worlds together
-export const OK = 1, DOOR = 2, VAULT = 3, DUCK = 4; // what it takes to cross a square of the nav grid
+export const OK = 1, DOOR = 2, VAULT = 3, DUCK = 4, SLOT = 5; // what it takes to cross a square of the nav grid
 
 export class Wall {
   constructor(id, spec) {
@@ -281,7 +281,7 @@ export class World {
       const x = this.map.yard.x0 + (gx + 0.5) * GRID, z = this.map.yard.z0 + (gz + 0.5) * GRID;
       let kind = this.fits(x, z, y, TALL) ? OK : this.fits(x, z, y, LOW) ? DUCK : 0;
       if (!kind) for (const o of ways) {
-        if (o.level !== l) continue;
+        if (o.level !== l) continue; if (o.type === 'slot') { if (!kind && Math.abs((o.axis === 'x' ? x : z) - (o.a + o.b) / 2) <= 0.2 && Math.abs((o.axis === 'x' ? z : x) - o.at) <= o.t / 2 + 0.42) { kind = SLOT; this.via[i] = o.id; } continue; }
         const u = o.axis === 'x' ? x : z, n = Math.abs((o.axis === 'x' ? z : x) - o.at);
         if (n > o.t / 2 + 0.42 || u < o.a + 0.28 || u > o.b - 0.28) continue;
         if (o.type === 'window') { if (n <= o.t / 2 + 0.3 && this.fits(x, z, y + 0.85, 1.1, 0.2)) { kind = VAULT; this.via[i] = o.id; } }
@@ -291,7 +291,7 @@ export class World {
     }
     for (let l = 0; l < this.levels; l++) for (let gz = Math.max(1, c - 1); gz <= Math.min(this.d - 2, d + 1); gz++) for (let gx = Math.max(1, a - 1); gx <= Math.min(w - 2, b + 1); gx++) {
       const i = l * floor + gz * w + gx; let n = 0;
-      for (const j of [1, -1, w, -w, w + 1, w - 1, -w + 1, -w - 1]) if (!nav[i + j]) n++;
+      for (const j of [1, -1, w, -w, w + 1, w - 1, -w + 1, -w - 1]) if (!nav[i + j] || nav[i + j] === SLOT) n++;
       this.tight[i] = n;
     }
   }
@@ -319,15 +319,17 @@ export class World {
     const list = Array.from({ length: this.levels }, (_, l) => nodes.filter((n) => n.level === l && n.left < Infinity && l !== gl).map((n) => ({ gx: this.gx(n.x), gz: this.gz(n.z), left: n.left - n.slack })));
     list[gl].push({ gx: this.gx(g.x), gz: this.gz(g.z), left: 0 }); return list;
   }
-  /** A way from one place to another: [{ x, z, y, kind, via }], or null. danger(x, z, y): extra cost, so a squad spreads out. y and ty: the heights it starts and ends at. */
-  path(x, z, tx, tz, danger = null, y = 0, ty = 0) {
+  /** Can this square be crossed? Something small goes through slots, but can't kick doors or climb. */
+  opens(i, small) { const k = this.nav[i]; return small ? k === OK || k === DUCK || k === SLOT : k && k !== SLOT; }
+  /** A way from one place to another: [{ x, z, y, kind, via }], or null. danger(x, z, y): extra cost, so a squad spreads out. y and ty: the heights it starts and ends at. small: for a drone. */
+  path(x, z, tx, tz, danger = null, y = 0, ty = 0, small = false) {
     this.refresh();
     const start = this.stand(x, z, y), goal = this.stand(tx, tz, ty); if (start < 0 || goal < 0) return null;
     const { w, floor, nav, high, cost, from, stamp, shut, tight } = this, run = ++this.run, heap = [], keys = [], hints = this.hints(goal);
     const push = (i, k) => { let n = heap.length; heap.push(i); keys.push(k); while (n) { const p = (n - 1) >> 1; if (keys[p] <= k) break; heap[n] = heap[p]; keys[n] = keys[p]; n = p; } heap[n] = i; keys[n] = k; };
     const pop = () => { const top = heap[0], i = heap.pop(), k = keys.pop(), size = heap.length; if (size) { let n = 0; for (;;) { let c = 2 * n + 1; if (c >= size) break; if (c + 1 < size && keys[c + 1] < keys[c]) c++; if (keys[c] >= k) break; heap[n] = heap[c]; keys[n] = keys[c]; n = c; } heap[n] = i; keys[n] = k; } return top; };
     const guess = (i) => { const l = Math.floor(i / floor), k = i - l * floor, a = k % w, b = (k - a) / w; let best = Infinity; for (const n of hints[l]) { const dx = Math.abs(a - n.gx), dz = Math.abs(b - n.gz), g = n.left + Math.max(dx, dz) + 0.414 * Math.min(dx, dz); if (g < best) best = g; } return best === Infinity ? 0 : Math.max(0, best); };
-    const STEPS8 = [[1, 1], [-1, 1], [w, 1], [-w, 1], [w + 1, 1.414], [w - 1, 1.414], [-w + 1, 1.414], [-w - 1, 1.414]], EXTRA = [0, 0, 1.6, 2.4, 1.2];
+    const STEPS8 = [[1, 1], [-1, 1], [w, 1], [-w, 1], [w + 1, 1.414], [w - 1, 1.414], [-w + 1, 1.414], [-w - 1, 1.414]], EXTRA = [0, 0, 1.6, 2.4, small ? 0 : 1.2, 0];
     cost[start] = 0; stamp[start] = run; from[start] = -1; push(start, guess(start));
     while (heap.length) {
       const i = pop(); if (shut[i] === run) continue; shut[i] = run;
@@ -335,8 +337,8 @@ export class World {
       const h = high[i], k = i % floor, cx = k % w;
       for (const [s, len] of STEPS8) {
         const flat = k + s; if (flat < 0 || flat >= floor || Math.abs((flat % w) - cx) > 1) continue;
-        let j = i + s; if (!nav[j] || Math.abs(high[j] - h) > CLIMB) { // the stairs lead to another floor
-          if (len > 1) continue; const up = j + floor, dn = j - floor; j = up < nav.length && nav[up] && Math.abs(high[up] - h) <= CLIMB ? up : dn >= 0 && nav[dn] && Math.abs(high[dn] - h) <= CLIMB ? dn : -1; if (j < 0) continue;
+        let j = i + s; if (!this.opens(j, small) || Math.abs(high[j] - h) > RISE) { // the stairs lead to another floor
+          if (len > 1) continue; const up = j + floor, dn = j - floor; j = up < nav.length && this.opens(up, small) && Math.abs(high[up] - h) <= RISE ? up : dn >= 0 && this.opens(dn, small) && Math.abs(high[dn] - h) <= RISE ? dn : -1; if (j < 0) continue;
         }
         if (shut[j] === run) continue;
         if (len > 1) { const side = s > 0 ? w : -w, a = i + side, b = i + s - side; if (nav[a] !== OK || nav[b] !== OK || nav[j] !== OK) continue; } // no cutting corners
@@ -356,7 +358,7 @@ export class World {
     const add = (i) => { const s = this.spot(i); out.push({ ...s, kind: nav[i] }); };
     for (let k = 1; k < cells.length; k++) {
       const i = cells[k];
-      if (nav[i] === VAULT || nav[i] === DOOR) {
+      if (nav[i] === VAULT || nav[i] === DOOR || nav[i] === SLOT) {
         const o = this.openings[via[i]], x = o.axis === 'x', b = this.spot(last), side = Math.sign((x ? b.z : b.x) - o.at) || 1, off = o.t / 2 + 0.45;
         const at = (s, d = off) => (x ? { x: o.x, z: o.at + s * d, y: o.y } : { x: o.at + s * d, z: o.z, y: o.y });
         while (k + 1 < cells.length && via[cells[k + 1]] === via[i]) k++;
@@ -373,7 +375,7 @@ export class World {
   straight(a, b) {
     const l = Math.floor(a / this.floor); if (Math.floor(b / this.floor) !== l) return false;
     const p = this.spot(a), q = this.spot(b), n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 0.12); let h = p.y;
-    for (let k = 1; k <= n; k++) { const i = l * this.floor + this.gz(p.z + ((q.z - p.z) * k) / n) * this.w + this.gx(p.x + ((q.x - p.x) * k) / n); if (this.nav[i] !== this.nav[a] || Math.abs(this.high[i] - h) > CLIMB) return false; if (this.tight[i] > 3) return false; h = this.high[i]; }
+    for (let k = 1; k <= n; k++) { const i = l * this.floor + this.gz(p.z + ((q.z - p.z) * k) / n) * this.w + this.gx(p.x + ((q.x - p.x) * k) / n); if (this.nav[i] !== this.nav[a] || Math.abs(this.high[i] - h) > RISE) return false; if (this.tight[i] > 3) return false; h = this.high[i]; }
     return true;
   }
 }

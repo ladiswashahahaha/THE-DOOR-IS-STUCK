@@ -36,10 +36,10 @@ export class Brain {
   step(dt) {
     const { f, m } = this, k = { ...still };
     this.think -= dt; this.wayWait -= dt; this.pause -= dt; this.alarm = Math.max(0, (this.alarm ?? 0) - dt);
-    if (this.think <= 0) { this.think = 0.1 + m.random() * 0.05; this.sense(); this.listen(); }
+    if (this.think <= 0) { this.think = 0.1 + m.random() * 0.05; if (m.phase !== 'prep') { this.sense(); this.listen(); } }
     if (this.foe && this.sees) { this.seen += dt; this.lost = 0; this.last = { x: this.foe.x, y: this.foe.y, z: this.foe.z, at: m.time }; } else { this.seen = Math.max(0, this.seen - dt * 0.7); this.lost += dt; if (this.lost > 1.2) this.foe = null; }
     let goal = null; this.want = null; // want: where to look
-    if (m.phase === 'prep') goal = f.team === 'defend' ? this.settleIn(k) : null;
+    if (m.phase === 'prep') goal = f.team === 'defend' ? this.swat(k, dt) ? null : this.settleIn(k) : null;
     else goal = f.team === 'attack' ? this.attack(k) : this.defend(k);
     if (this.foe && (this.sees || this.lost < 0.6)) this.fight(k, dt, goal); else { this.burst = 0; if (goal) this.go(goal, k, dt); this.idle(k); }
     this.gear(k);
@@ -71,6 +71,13 @@ export class Brain {
       if (!this.foe && (!this.last || m.time - this.last.at > 0.8)) { const off = d * 0.12; this.last = { x: n.x + (m.random() - 0.5) * off, y: n.y, z: n.z + (m.random() - 0.5) * off, at: m.time - 0.5, heard: true }; if (d < 9) this.alarm = Math.max(this.alarm, 1.8); }
     }
     if (!this.foe) for (const [o, s] of m.known[f.team]) if (o.alive && m.time - s.at < 1.5 && far(s, f) < 11 && (!this.last || s.at > this.last.at + 0.3)) this.last = { ...s };
+  }
+
+  /** A drone on the floor during the setup gets shot, once somebody notices it. */
+  swat(k, dt) {
+    const { f, m } = this, d = m.drones.find((o) => o.alive && Math.hypot(o.x - f.x, o.z - f.z) < 5.5 && m.world.clear(f.eye, { x: o.x, y: o.y + 0.1, z: o.z })); if (!d || f.busy) { this.noticed = Math.max(0, (this.noticed ?? 0) - dt); return false; }
+    if ((this.noticed = (this.noticed ?? 0) + dt) < 1.8 + this.skill.react * 4) return false;
+    const off = 0.35 * Math.max(0, 1 - (d.pace < 0.5 ? 0.6 : 0)), at = { x: d.x + (this.err[0] * 6) * off * 3, z: d.z + (this.err[1] * 6) * off * 3, y: d.y + 0.08 }; this.want = { ...at, keen: true }; k.aim = true; if (Math.abs(gap(this.yaw, toYaw(at.x - f.x, at.z - f.z))) < 0.05 && Math.floor(m.time * 2) !== Math.floor((m.time - dt) * 2)) k.fire = m.random() < 0.6; return true;
   }
 
   // ---------- Jobs ----------
@@ -150,7 +157,7 @@ export class Brain {
     if (['plant', 'defuse'].includes(f.busy?.kind) && (!this.sees || f.busy.t > f.busy.time * 0.7)) { k.use = true; k.x = 0; k.crouch = true; return; }
     this.rest -= dt;
     const on = Math.hypot(gap(this.yaw, this.aimYaw ?? 0), this.pitch - (this.aimPitch ?? 0));
-    const calm = (f.team === 'defend' ? 0.75 : 1.1) * (f.pace > 1 ? 1.3 : 0.8) * (foe.pace > 0.6 ? 0.85 : 1.35); // whoever waits sees whoever walks first
+    const calm = ((f.team === 'defend') !== !!m.device ? 0.8 : 1) * (f.pace > 1 ? 1.3 : 0.8) * (foe.pace > 0.6 ? 0.85 : 1.35); // whoever waits sees whoever walks first
     const ready = this.seen > skill.react * calm * (1 + dist / 30) && this.rest <= 0 && f.stun <= 0.4;
     if (ready && on < 0.03 + 0.28 / Math.max(1, dist) && (this.sees || (this.lost < 0.6 && m.random() < skill.walls))) {
       const g = f.stats; k.fire = g.auto || !f.was.fire;
@@ -174,7 +181,7 @@ export class Brain {
   /** Doorways, windows and holes it can see from here, the nearest first. */
   findWatch() {
     const { f, m } = this, e = f.eye; this.watchedFrom = { x: f.x, y: f.y, z: f.z };
-    const spots = [...m.world.openings.map((o) => ({ x: o.x, y: o.y + 1.35, z: o.z })), ...m.world.stairs.flatMap((s) => { const e = s.up === 'e' || s.up === 'w', head = s.up === 'e' ? s.x1 : s.up === 'w' ? s.x0 : s.up === 's' ? s.z1 : s.z0, foot = s.up === 'e' ? s.x0 : s.up === 'w' ? s.x1 : s.up === 's' ? s.z0 : s.z1; return [[head, s.y + 4], [foot, s.y + 1.3]].map(([u, y]) => (e ? { x: u, y, z: (s.z0 + s.z1) / 2 } : { x: (s.x0 + s.x1) / 2, y, z: u })); })];
+    const spots = [...m.world.openings.filter((o) => o.type !== 'slot').map((o) => ({ x: o.x, y: o.y + 1.35, z: o.z })), ...m.world.stairs.flatMap((s) => { const e = s.up === 'e' || s.up === 'w', head = s.up === 'e' ? s.x1 : s.up === 'w' ? s.x0 : s.up === 's' ? s.z1 : s.z0, foot = s.up === 'e' ? s.x0 : s.up === 'w' ? s.x1 : s.up === 's' ? s.z0 : s.z1; return [[head, s.y + 4], [foot, s.y + 1.3]].map(([u, y]) => (e ? { x: u, y, z: (s.z0 + s.z1) / 2 } : { x: (s.x0 + s.x1) / 2, y, z: u })); })];
     this.watch = spots.map((o) => ({ ...o, far: Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z) })).filter((p) => { const k = 1 - 0.25 / p.far; return p.far > 0.8 && p.far < 14 && m.world.clear(e, { x: e.x + (p.x - e.x) * k, y: e.y + (p.y - e.y) * k, z: e.z + (p.z - e.z) * k }); }).sort((a, b) => a.far - b.far);
     if (!this.watch.length) { const d = f.look(); this.watch = [{ x: f.x - d.x * 5, y: f.y + 1.4, z: f.z - d.z * 5, far: 5 }]; }
   }
@@ -187,7 +194,7 @@ export class Brain {
     const use = () => { k.gadget = true; this.gearWait = 5; };
     if (f.gadget === 'tin' && !this.sees && this.lost > 1.5 && m.team(f.team, true).some((o) => o.hp < 55 && far(o, f) < 2.8)) use();
     if ((f.gadget === 'bricks' || f.gadget === 'gnome') && !this.foe && !k.use) { // next to a way in
-      const o = m.world.openings.find((o) => o.type !== 'garage' && !this.done.has(o.id) && Math.abs(o.y - f.y) < 1 && Math.hypot(o.x - f.x, o.z - f.z) < 2.1 && Math.hypot(o.x - f.x, o.z - f.z) > 0.7);
+      const o = m.world.openings.find((o) => o.type !== 'garage' && o.type !== 'slot' && !this.done.has(o.id) && Math.abs(o.y - f.y) < 1 && Math.hypot(o.x - f.x, o.z - f.z) < 2.1 && Math.hypot(o.x - f.x, o.z - f.z) > 0.7);
       if (o || (m.phase === 'prep' && m.clock < 3)) { if (o) this.done.add(o.id); this.want = o ? { x: o.x, z: o.z, y: o.y + 0.6 } : this.want; use(); }
     }
     if (f.gadget === 'glass' && m.phase === 'action' && this.phase === 'inside' && !this.foe && m.team('defend', true).some((o) => far(o, f) < 9)) { use(); this.gearWait = 14; }
@@ -203,7 +210,7 @@ export class Brain {
       else {
         this.wayWait = 1.6 + m.random() * 1.2; this.wayTo = { x: goal.x, y: goal.y, z: goal.z };
         const e = this.phase === 'enter' && this.staged ? this.entry : null; // its own way in is cheap, the others cost extra
-        this.way = m.world.path(f.x, f.z, goal.x, goal.z, e && f.team === 'attack' ? (x, z, y) => (this.edge(x, z, y) && Math.hypot(x - e.x, z - e.z, y - e.y) > 1.6 ? 14 : 0) : null, f.y, goal.y ?? 0);
+        this.way = m.world.path(f.x, f.z, goal.x, goal.z, e && f.team === 'attack' ? (x, z, y) => (this.edge(x, z, y) && Math.hypot(x - e.x, z - e.z, y - e.y) > 1.6 ? 14 : 0) : m.phase === 'prep' ? (x, z, y) => (roomAt(x, z, y) ? 0 : 60) : null, f.y, goal.y ?? 0);
         if (this.way?.length > 1 && Math.hypot(this.way[0].x - f.x, this.way[0].z - f.z) < 0.3) this.way.shift();
         this.act = false;
       }

@@ -259,6 +259,11 @@ export class House {
     for (const o of this.world.openings) {
       const x = o.axis === 'x', T = o.t / 2, m = o.ext && o.type === 'garage' ? 'bluesteel' : 'trim',
         Y = o.y, put = (a, b, y0, y1, n0, n1, mat = m) => (x ? h.box(mat, a, Y + y0, o.at + n0, b, Y + y1, o.at + n1, 0.8) : h.box(mat, o.at + n0, Y + y0, a, o.at + n1, Y + y1, b, 0.8));
+      if (o.type === 'slot') { // for the drones: a steel frame, screwed on both sides
+        const W = 0.07; put(o.a - 0.001, o.a + 0.012, 0, o.y1, -T, T, 'bluesteel'); put(o.b - 0.012, o.b + 0.001, 0, o.y1, -T, T, 'bluesteel'); put(o.a, o.b, o.y1 - 0.012, o.y1 + 0.001, -T, T, 'bluesteel'); put(o.a, o.b, 0, 0.006, -T, T, 'steel');
+        for (const s of [-1, 1]) { const n = (d0, d1) => [Math.min(s * (T + d0), s * (T + d1)), Math.max(s * (T + d0), s * (T + d1))], f = n(0, 0.022), g = n(0.022, 0.028); put(o.a - W, o.a, 0, o.y1 + W, ...f, 'steel'); put(o.b, o.b + W, 0, o.y1 + W, ...f, 'steel'); put(o.a, o.b, o.y1, o.y1 + W, ...f, 'steel'); for (const u of [o.a - W / 2, o.b + W / 2]) for (const y of [0.05, o.y1 + W / 2]) put(u - 0.009, u + 0.009, y - 0.009, y + 0.009, ...g, 'brass'); }
+        continue;
+      }
       if (o.type !== 'garage') { // lining, and a board round it on both sides
         const L = 0.02, C = 0.08, D = 0.018;
         put(o.a - 0.001, o.a + L, o.y0, o.y1, -T, T); put(o.b - L, o.b + 0.001, o.y0, o.y1, -T, T); put(o.a, o.b, o.y1 - L, o.y1 + 0.001, -T, T);

@@ -9,6 +9,7 @@ import { Post } from './post.js';
 import { People } from './people.js';
 import { Hands } from './hands.js';
 import { Effects } from './effects.js';
+import { Drones } from './drones.js';
 
 const MOON = new THREE.Vector3(0.55, 0.62, -0.42).normalize();
 export const QUALITY = { low: { name: 'Fast', post: 0, scale: 0.8, spots: 1, shadow: 512, moon: 1024, max: 1 }, medium: { name: 'Balanced', post: 1, scale: 1, spots: 2, shadow: 512, moon: 2048, max: 1.25 }, high: { name: 'Beautiful', post: 2, scale: 1, spots: 3, shadow: 1024, moon: 2048, max: 2 } };
@@ -24,15 +25,18 @@ export class View {
     this.spots = []; this.setQuality('high'); this.tick = 0;
   }
   async load(progress = () => {}) {
-    const bytes = await this.fetchAll(new URL('../assets/models.glb', import.meta.url).href, progress), l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder);
-    const g = await l.parseAsync(bytes, ''); this.models = {};
+    const l = new GLTFLoader(), files = ['models', 'people'], got = files.map(() => 0); l.setMeshoptDecoder(MeshoptDecoder); this.models = {};
+    const all = await Promise.all(files.map((n, i) => this.fetchAll(new URL(`../assets/${n}.glb`, import.meta.url).href, (k) => { got[i] = k; progress(got.reduce((a, b) => a + b) / files.length); }).then((b) => l.parseAsync(b, ''))));
+    for (const g of all) this.unpack(g); // the later file wins where both have a model
+    for (const m of ['floor', 'wallpaper', 'tile', 'pines', 'brick', 'siding', 'grass', 'carpet', 'concrete', 'shingle', 'rug', 'paint', 'gyp', 'ceil', 'trim', 'pine', 'pineold', 'walnut', 'insul', 'dust', 'stencil', 'portrait', 'steel']) this.mats.get(m);
+    progress(0.9); await this.mats.ready(); progress(1);
+  }
+  unpack(g) {
     g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) { o.material = this.mats.get(o.material.name); o.castShadow = o.receiveShadow = true; } });
     for (const c of [...g.scene.children]) { // packed models carry their own scale, so each gets a wrapper that can be moved about
       const name = c.name.replace(/_rig$/, ''); if (name !== c.name) { this.models[name] = c; continue; }
       const w = new THREE.Group(); w.name = name; w.add(c); this.models[name] = w;
     }
-    for (const m of ['floor', 'wallpaper', 'tile', 'pines', 'brick', 'siding', 'grass', 'carpet', 'concrete', 'shingle', 'rug', 'paint', 'gyp', 'ceil', 'trim', 'pine', 'pineold', 'walnut', 'insul', 'dust', 'stencil', 'portrait', 'steel']) this.mats.get(m);
-    progress(0.9); await this.mats.ready(); progress(1);
   }
   async fetchAll(url, progress) {
     const res = await fetch(url); if (!res.ok) throw new Error('models ' + res.status); const total = +res.headers.get('content-length') || 3.9e6, parts = []; let got = 0; const rd = res.body.getReader();
@@ -51,8 +55,10 @@ export class View {
     this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose();
     this.match = match; this.world = match.world; this.house = new House(this.scene, this.mats, this.models, this.world); this.house.sky.material.uniforms.moon.value.copy(MOON);
     { const { x, z, arm } = match.world.map.street; this.street.position.set(x + arm[0], 5.2, z + arm[1]); this.street.target.position.set(x + arm[0] * 1.6, 0, z + arm[1] * 1.6 + 0.4); }
-    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player); this.effects = new Effects(this.scene, this.mats, this.house, this); for (const s of this.spots) { s.lamp = null; s.k = 0; }
+    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player); this.effects = new Effects(this.scene, this.mats, this.house, this); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; }
   }
+  /** Whose arms and gun are in the picture: yours, or those of whoever you are watching. */
+  hold(f) { if (this.hands.f === f) return; this.hands.dispose(); this.hands = new Hands(this.camera, this.models, f); }
   lights(dt) {
     const c = this.camera.position, d = this.camera.getWorldDirection(new THREE.Vector3());
     const score = (l) => { const x = l.x - c.x, z = l.z - c.z, far = Math.hypot(x, z, (l.y - 0.4 - c.y) * 3); return far - (x * d.x + z * d.z) * 0.35; }; // the lamps on your own floor first
@@ -66,7 +72,7 @@ export class View {
   }
   draw(dt) {
     this.house.update(); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lights(dt); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
-    this.look.time = (this.look.time ?? 0) + dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
+    this.drones.draw(dt); this.look.time = (this.look.time ?? 0) + dt; this.look.dt = dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
   }
 }
 export { NIGHT };

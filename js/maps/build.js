@@ -83,7 +83,7 @@ export function build(plan) {
       }
     }
     for (const o of l.open ?? []) { // doorways, windows and so on
-      const [type, axis, at, mid, more = {}] = o, size = { door: [1, 0, 2.1], stuck: [1, 0, 2.1], arch: [2, 0, 2.3], window: [1.8, 0.9, 2.1], garage: [4, 0, 1.3] }[type] ?? fail(`no opening called ${type}`), wide = more.wide ?? size[0], a = round(mid - wide / 2), b = round(mid + wide / 2);
+      const [type, axis, at, mid, more = {}] = o, size = { door: [1, 0, 2.1], stuck: [1, 0, 2.1], arch: [2, 0, 2.3], window: [1.8, 0.9, 2.1], garage: [4, 0, 1.3], slot: [0.4, 0, 0.3] }[type] ?? fail(`no opening called ${type}`), wide = more.wide ?? size[0], a = round(mid - wide / 2), b = round(mid + wide / 2);
       const w = made.find((w) => w.axis === axis && w.at === at && a >= w.from - 1e-6 && b <= w.to + 1e-6); if (!w) fail(`floor ${level}: no wall for ${type} ${axis} ${at} at ${mid}`);
       if (w.holes.some((h) => h.a < b + 0.15 && h.b > a - 0.15)) fail(`floor ${level}: ${type} ${axis} ${at} at ${mid} overlaps another`);
       w.holes.push({ type: type === 'stuck' ? 'door' : type, stuck: type === 'stuck', a, b, y0: more.y0 ?? size[1], y1: size[2] });
@@ -122,7 +122,7 @@ export function build(plan) {
       let start = null, side = 0; const N = Math.round((to - from) / 0.1);
       for (let k = 0; k <= N; k++) {
         const u = from + (k + 0.5) * 0.1, p = (n) => (axis === 'x' ? [u, at + n] : [at + n, u]), low = floorOn(level, ...p(-0.12)), high = floorOn(level, ...p(0.12)), out = low ? 0.12 : -0.12;
-        const steps = stairs.some((s) => s.level === level - 1 && within(s, ...p(out)) && rampAt(s, ...p(out)) > y - 0.5), need = k < N && low !== high && !wallAt(axis, at, u) && !steps, s = low ? -1 : 1;
+        const steps = stairs.some((s) => within(s, ...p(out)) && (s.level === level - 1 ? rampAt(s, ...p(out)) > y - 0.5 : s.level === level && rampAt(s, ...p(out)) < y + 0.5)), need = k < N && low !== high && !wallAt(axis, at, u) && !steps, s = low ? -1 : 1;
         if (start !== null && (!need || s !== side)) { const a = round(start), b = round(from + k * 0.1), key = [axis, at, a, b].join(); if (b - a > 0.25 && !seen.has(key)) { seen.add(key); const n0 = side < 0 ? at - 0.07 : at, n1 = side < 0 ? at : at + 0.07; rails.push({ ...(axis === 'x' ? { x0: a, x1: b, z0: n0, z1: n1 } : { x0: n0, x1: n1, z0: a, z1: b }), y0: y, y1: y + 1, rail: true, axis, level, outside: !rooms.some((r) => r.level === level && within(r, ...p(low ? -0.12 : 0.12))) }); } start = null; }
         if (need && start === null) { start = from + k * 0.1; side = s; }
       }

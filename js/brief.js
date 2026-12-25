@@ -17,7 +17,7 @@ export function briefing(world) {
     return { id: s.id, anchors, charges: walls.filter((w) => w.outside), seals: walls.filter((w) => w.inside) };
   });
   const rooms = map.rooms.filter((r) => !map.sites.some((s) => s.zone.includes(r))).map((r) => { const x = (r.x0 + r.x1) / 2, z = (r.z0 + r.z1) / 2, i = world.stand(x, z, r.y); if (i < 0) return null; const p = world.spot(i); return Math.abs(p.y - r.y) < 0.1 && roomAt(p.x, p.z, p.y) === r ? { x: p.x, z: p.z, y: p.y, near: Math.min(...map.sites.map((s) => far(s, p) + Math.abs(s.y - p.y) * 3)) } : null; }).filter(Boolean).sort((a, b) => a.near - b.near).slice(0, 9);
-  const entries = []; for (const o of world.openings) if (o.ext) for (const d of [1.6, 0.8]) {
+  const entries = []; for (const o of world.openings) if (o.ext && o.type !== 'slot') for (const d of [1.6, 0.8]) {
     const n = o.out * (o.t / 2 + d), x = o.axis === 'x' ? o.x : o.x + n, z = o.axis === 'x' ? o.z + n : o.z, i = world.stand(x, z, o.y), p = i < 0 ? null : world.spot(i); if (!p || far(p, { x, z }) > 0.45 || !world.path(start.x, start.z, x, z, null, 0, o.y)) continue;
     entries.push({ x: o.x, z: o.z, y: o.y, type: o.type, id: o.id, stage: p }); break;
   }

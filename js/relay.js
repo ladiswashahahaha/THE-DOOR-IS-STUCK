@@ -6,6 +6,7 @@ import { lies } from './bleed.js';
 import { Packer } from './pack.js';
 import { ACTIONS, EVERY, FLIES, MOTION, OWN, PRIVATE, bits, foretold, readMoment } from './online.js';
 import { IDLE } from './match.js';
+import { tellGoal } from './modes.js';
 
 /** The buttons of one person far away, in a queue, so that they come out as evenly as they were pressed. */
 export class Remote {
@@ -37,7 +38,7 @@ export class Relay {
   text(v) { return JSON.stringify(this.pack.pack(v)) ?? 'null'; }
   ammo(f) { return JSON.stringify(f.guns.map((g) => [g.ammo, g.spare])); }
   worn(w) { return `[${w.id},${w.kicks},${!!w.wedged}]`; }
-  how() { const m = this.match; return JSON.stringify({ phase: m.phase, side: m.side, score: m.score, over: m.over && { team: m.over.team, why: m.over.why } }); }
+  how() { const m = this.match; return JSON.stringify({ phase: m.phase, side: m.side, score: m.score, over: m.over && { team: m.over.team, why: m.over.why }, goal: tellGoal(m.goal) }); }
   fighterOf(id) { return this.match.fighters.find((f) => f.person === id); }
   /** The round begins: who is where, with what. */
   start() {
@@ -69,7 +70,8 @@ export class Relay {
     const state = this.how(); if (state !== this.state) { this.state = state; out += `,"s":${state},"c":${m.clock.toFixed(3)}`; }
     const people = []; m.fighters.forEach((f, k) => {
       const was = this.was[k], now = []; for (const q of Object.keys(f)) if (!PRIVATE.has(q)) { const t = this.text(f[q]); if (was[q] !== t) { was[q] = t; now.push(`"${q}":${t}`); } }
-      const guns = this.ammo(f); if (was.guns !== guns) { was.guns = guns; now.push(`"guns":${guns}`); }
+      const guns = this.ammo(f), turned = now.some((t) => t.startsWith('"alive"')); if (turned) for (const q of ['gun', 'gadgets', 'plates']) if (!now.some((t) => t.startsWith(`"${q}"`))) now.push(`"${q}":${was[q]}`); // whoever it is about may have been ahead of us
+      if (was.guns !== guns || turned) { was.guns = guns; now.push(`"guns":${guns}`); }
       for (const q of ACTIONS) { const v = f[q], key = v ? `${P.tag(v)}${q === 'rope' ? `,${v.lo},${v.hi}` : ''}` : ''; if ((was[q] ?? '') !== key) { was[q] = key; now.push(`"${q}":${v ? JSON.stringify(P.inside(v.plan ? { v } : v)) : null}`); } }
       { const b = f.bleeding, key = b ? `${P.tag(b)},${b.time},${b.by?.id},${b.healer?.id}` : ''; if ((was.bleeding ?? '') !== key) { was.bleeding = key; now.push(`"bleeding":${b ? JSON.stringify(P.inside({ t: b.t, time: b.time, by: b.by, healer: b.healer, gone: 0 })) : null}`); } }
       if (now.length) people.push(`[${k},{${now}}]`);

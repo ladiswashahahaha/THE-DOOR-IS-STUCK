@@ -27,7 +27,7 @@ export class Flair {
   loading(k) { this.door.style.setProperty('--k', k); }
   /** Two kicks and it gives. inside: called while the door is still shut, to get what is behind it ready. */
   async kick(inside, loud = true) {
-    if (this.busy) return; this.busy = true;
+    if (this.kicking) return; if (this.busy) { inside(); return; } this.busy = this.kicking = true; // nothing can be pressed meanwhile
     try {
       if (calm.matches) { inside(); this.pose('gone'); return; }
       this.pose(loud ? 'shut over' : 'shut'); this.door.style.setProperty('--k', 1); await wait(loud ? 170 : 60);
@@ -35,7 +35,7 @@ export class Flair {
       inside(); // building the house takes a moment, and the door hides it
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); if (loud) play('burst', null, 0.8); this.pose(loud ? 'burst over' : 'open');
       if (loud) { await wait(720); this.pose('gone'); }
-    } catch (e) { this.pose('gone'); throw e; } finally { this.busy = false; }
+    } catch (e) { this.pose('gone'); throw e; } finally { this.busy = this.kicking = false; }
   }
   /** With friends everybody goes in at the same moment, so there is no time for kicks: the door is shut, and then it isn't. */
   burst(inside) {
@@ -57,7 +57,7 @@ export class Flair {
     $('standing').replaceChildren(el('b', 'us', match.score[0]), el('b', 'them', match.score[1]), squares(this.rounds, wins, true));
   }
   /** Somebody went down: counted for the results. */
-  downed(e, match) { this.follow(match); if (match.player && e.by === match.player && e.f.team !== e.by.team) this.kills++; }
+  downed(e, match) { this.follow(match); if (match.player && e.by === match.player && e.f.team !== e.by.team && e.f.team !== 'civil') this.kills++; }
   /** A round is over. */
   finish(e, match, wins) {
     this.follow(match); this.rounds.push({ mine: e.mine, why: e.why, side: match.side, kills: this.kills }); const b = $('banner'), last = Math.max(...match.score) >= wins;

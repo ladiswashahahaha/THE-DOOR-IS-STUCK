@@ -52,6 +52,7 @@ function haul(m, f, b, dt) {
   const o = b.by, job = o.busy; if (!o.alive || job?.kind !== 'drag' || job.mate !== f) { b.by = null; return; }
   const d = ahead(o), dx = o.x + d.x * 0.62 - f.x, dz = o.z + d.z * 0.62 - f.z, l = Math.hypot(dx, dz), go = Math.min(l, 2.1 * dt, l * (1 - Math.exp(-9 * dt)) + 1e-4), was = { x: f.x, z: f.z };
   if (l > 0.02) { f.x += (dx / l) * go; f.z += (dz / l) * go; } m.world.settle(f, f.y, FLAT, 0.2); f.y = m.world.floorAt(f.x, f.z, f.y); Object.assign(job.at, { x: f.x, y: f.y + 0.3, z: f.z });
+  for (const p of b.body ?? []) { p.x += f.x - was.x; p.z += f.z - was.z; } // where nobody is drawing them: online, while the host looks at another tab
   b.gone += Math.hypot(f.x - was.x, f.z - was.z); if (b.gone > 0.55) { b.gone = 0; m.noise(o, 5); m.emit('drag', { f: o, mate: f }); }
   if (apart(o, f) > 1.7) { o.busy = null; b.by = null; m.emit('letgo', { f: o }); }
 }
@@ -78,7 +79,7 @@ const toYaw = (dx, dz) => Math.atan2(-dx, -dz), off = (a, b) => Math.abs(Math.at
 function shelter(m, brain, mate) {
   const from = mate.shotFrom, at = lies(mate); if (!from || !mate.diedBy?.alive || !m.world.clear(from, { x: at.x, y: at.y + 0.5, z: at.z })) return null; const list = [];
   for (let k = 0; k < 12; k++) for (const r of [2, 3.2, 4.6]) { const a = (k / 12) * 6.283, p = brain.free(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r, at.y); if (Math.abs(p.y - at.y) < 0.4 && !m.world.clear(from, { x: p.x, y: p.y + 0.6, z: p.z })) list.push({ p, far: apart(p, at) }); }
-  for (const { p } of list.sort((a, b) => a.far - b.far).slice(0, 3)) { const way = m.world.path(brain.f.x, brain.f.z, p.x, p.z, null, at.y, p.y); if (way?.length && way.length < 40 && !way.some((q) => q.via)) return p; }
+  for (const { p } of list.sort((a, b) => a.far - b.far).slice(0, 3)) { const way = m.world.path(brain.f.x, brain.f.z, p.x, p.z, null, at.y, p.y, false, 60); if (way?.length && way.length < 40 && !way.some((q) => q.via)) return p; }
   return null;
 }
 /** Helps a teammate on the floor. Returns undefined when there is nobody to help, otherwise where to go (null: stay put). */

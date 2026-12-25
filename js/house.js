@@ -1,4 +1,4 @@
-// Draws the house: walls that come apart, frames, floors, furniture, the garden and the night around it.
+// Draws the house: walls that come apart, frames, floors, furniture, the garden and the street around it.
 import * as THREE from 'three';
 import { CELL, HIGH, STOREY } from './map.js';
 import { SIZES, cut } from './maps/build.js';
@@ -37,7 +37,7 @@ export class Heap {
     for (const [m, g] of Object.entries(this.of)) {
       if (!g.i.length) continue;
       const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(g.p, 3)); b.setAttribute('normal', new THREE.Float32BufferAttribute(g.n, 3)); b.setAttribute('uv', new THREE.Float32BufferAttribute(g.u, 2)); b.setIndex(g.i);
-      const mesh = new THREE.Mesh(b, mats.get(m)); mesh.castShadow = more.cast ?? true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; parent.add(mesh);
+      const mesh = new THREE.Mesh(b, mats.get(m)); mesh.userData.part = m; mesh.castShadow = more.cast ?? true; mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; parent.add(mesh);
     }
     return parent;
   }
@@ -72,23 +72,27 @@ export class House {
   // ---------- Walls ----------
   mergeWalls() {
     for (const c of [...this.walls.children]) { c.geometry.dispose(); this.walls.remove(c); }
-    const all = new Heap(); for (const w of this.world.walls) if (!w.open && !this.loose.has(w)) all.add(this.cached(w));
+    const all = new Heap(); this.places = new Map(); // where in the big meshes each wall is
+    for (const w of this.world.walls) if (!w.open && !this.loose.has(w)) { const h = this.cached(w); this.places.set(w, Object.entries(h.of).map(([m, g]) => [m, all.part(m).i.length, g.i.length])); all.add(h); }
     all.meshes(this.mats, this.walls);
+  }
+  /** Takes one wall out of the big meshes, because it is drawn by itself from now on. Making them again would stop the picture for a moment. */
+  unmerge(w) {
+    for (const [m, from, n] of this.places.get(w) ?? []) { const i = n && this.walls.children.find((c) => c.userData.part === m)?.geometry.index; if (!i) continue; i.array.fill(0, from, from + n); i.addUpdateRange(from, n); i.needsUpdate = true; }
+    this.places.delete(w);
   }
   cached(w) { return (w.heap ??= this.build(w)); }
   /** Call every frame: redraws the walls that changed. */
   update() {
-    let merge = false;
     for (const w of this.world.walls) {
       if (this.seen.get(w) === w.version) continue;
       this.seen.set(w, w.version);
       for (const p of w.plates ?? []) if (!p.cut && this.holed(w, p)) { p.cut = true; for (const g of p.drawn ?? []) this.panels.remove(g); } // a hole in the steel: from now on it is drawn piece by piece
       const old = this.loose.get(w); if (w.kind === 'boards') { if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } const g = new THREE.Group(); if (!w.open) this.planks(w).meshes(this.mats, g); g.position.y = w.y ?? 0; this.group.add(g); this.loose.set(w, g); continue; }
-      if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } else merge = true;
+      if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } else this.unmerge(w);
       const g = new THREE.Group(); if (!w.open) this.build(w).meshes(this.mats, g); this.group.add(g); this.loose.set(w, g);
       for (const p of w.plates ?? []) if (!p.drawn && !p.cut) p.drawn = this.panel(w, p);
     }
-    if (merge) this.mergeWalls();
   }
   panel(w, [a, b]) {
     const mid = w.from + ((a + b) / 2) * CELL, made = [];
@@ -117,7 +121,7 @@ export class House {
   }
   /** One wall, as if its foot were at 0. */
   shape(w) {
-    const h = new Heap(), { nu, nv } = w, alongX = w.axis === 'x', half = w.t / 2, broken = (u, v) => u >= 0 && v >= 0 && u < nu && v < nv && w.whole[v * nu + u] && !w.cells[v * nu + u];
+    const all = new Heap(), { nu, nv } = w, alongX = w.axis === 'x', half = w.t / 2; let h = all; const broken = (u, v) => u >= 0 && v >= 0 && u < nu && v < nv && w.whole[v * nu + u] && !w.cells[v * nu + u];
     const at = (u, y, n) => (alongX ? [w.from + u, y, w.at + n] : [w.at + n, y, w.from + u]);
     // a corner of a cell; next to a hole it moves a little, so edges look torn
     const corner = (u, v) => {
@@ -132,7 +136,7 @@ export class House {
     };
     const hurt = (c) => { for (let u = c * 10 - 1; u <= Math.min(nu, c * 10 + 10); u++) for (let v = 0; v < nv; v++) if (broken(u, v)) return true; return false; };
     const FA = FINISH[w.a], FB = FINISH[w.b], sides = [[-1, FA], [1, FB]], skin = 0.014;
-    for (let c = 0; c < Math.ceil(nu / 10); c++) {
+    const metre = (c) => {
       const u0 = c * 10, u1 = Math.min(nu, u0 + 10);
       if (!hurt(c)) { // untouched: a few big pieces
         const done = new Set();
@@ -143,7 +147,7 @@ export class House {
           for (let k = v; k < b; k++) for (let q = u; q < a; q++) done.add(k * nu + q);
           const p = [[u * CELL, v * CELL], [a * CELL, v * CELL], [a * CELL, b * CELL], [u * CELL, b * CELL]]; for (const [s, F] of sides) face(F.mat, F.per, p, s);
         }
-        continue;
+        return;
       }
       for (let v = 0; v < nv; v++) for (let u = u0; u < u1; u++) {
         if (!w.cells[v * nu + u]) continue;
@@ -161,6 +165,13 @@ export class House {
         }
       }
     }
+    // a metre at a time, and only those where something changed since the last time: a bullet hole shouldn't cost a whole wall
+    w.metres ??= [];
+    for (let c = 0; c < Math.ceil(nu / 10); c++) {
+      let now = ''; for (let u = Math.max(0, c * 10 - 2); u < Math.min(nu, c * 10 + 12); u++) for (let v = 0; v < nv; v++) now += w.cells[v * nu + u];
+      if (w.metres[c]?.now !== now) { h = new Heap(); metre(c); w.metres[c] = { now, h }; } all.add(w.metres[c].h);
+    }
+    h = all;
     // the ends of openings that were always there are covered by frames; the steel plates are models
     if (w.kind === 'door') { this.doorTrim(w, h, at); return h; }
     if (w.soft) this.insides(w, h, broken);
@@ -275,14 +286,14 @@ export class House {
       const room = this.map.rooms.find((r) => r.level === p.level && p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1), key = room?.id ?? `out${p.x > (this.map.x0 + this.map.x1) / 2}${p.z > (this.map.z0 + this.map.z1) / 2}`, h = rooms.get(key) ?? new Heap(); rooms.set(key, h);
       for (const s of this.parts(names[p.kind] ?? p.look)) { const g = h.part(p.kind === 'lamp' && !p.on && s.m === 'bulb' ? 'white' : s.m), k = g.p.length / 3; for (let j = 0; j < s.p.length; j += 3) { v.set(s.p[j], s.p[j + 1], s.p[j + 2]).applyMatrix4(M); g.p.push(v.x, v.y, v.z); v.set(s.n[j], s.n[j + 1], s.n[j + 2]).applyMatrix3(N).normalize(); g.n.push(v.x, v.y, v.z); } for (const q of s.u) g.u.push(q); for (const q of s.i) g.i.push(q + k); }
     }
-    this.props = kept[this.map.id] = new THREE.Group(); for (const [key, h] of rooms) { const g = new THREE.Group(); g.name = key; h.meshes(this.mats, g); this.props.add(g); }
+    this.props = kept[this.map.id] = new THREE.Group(); for (const [key, h] of rooms) { const g = new THREE.Group(); g.name = key; if (key.startsWith('out')) this.weathered(h); h.meshes(this.mats, g); this.props.add(g); }
     this.group.add(this.props);
   }
   lamps() {
     this.shades = this.map.lamps.map((l) => { const m = this.model(l.kind, false); if (!l.on) m.traverse((o) => { if (o.isMesh && ['bulb', 'domeglass', 'tube'].includes(o.material.name)) o.material = this.mats.get('white'); }); m.position.set(l.x, l.base + (l.kind === 'pendant' ? 2.08 : HIGH), l.z); if (l.kind === 'tube' && l.across) m.rotation.y = Math.PI / 2; this.group.add(m); return m; });
   }
   openings() {
-    const h = new Heap(), glass = new THREE.MeshStandardMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, envMapIntensity: 0.5, depthWrite: false }); this.mats.lit(glass);
+    const h = new Heap(), glass = new THREE.MeshStandardMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, envMapIntensity: 0.5, depthWrite: false }); this.mats.lit(glass, null, 'pane');
     this.glass = []; const slat = new Heap(); slat.box('enamel', -0.5, -0.0008, -0.022, 0.5, 0.0008, 0.022, 0.8); const sg = new THREE.Group(); slat.meshes(this.mats, sg); const slats = []; const M4 = new THREE.Matrix4(), O = new THREE.Object3D();
     for (const o of this.world.openings) {
       const x = o.axis === 'x', T = o.t / 2, m = o.ext && o.type === 'garage' ? 'bluesteel' : 'trim',
@@ -313,7 +324,7 @@ export class House {
     const sm = sg.children[0], im = new THREE.InstancedMesh(sm.geometry, sm.material, slats.length); slats.forEach((s, k) => im.setMatrixAt(k, s)); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; this.group.add(im); void M4;
   }
   outside() {
-    const h = new Heap(), m = this.map, Y = m.yard, pits = m.holes[m.below], land = (mat, x0, z0, x1, z1, y, per) => { for (const p of cut({ x0, x1, z0, z1 }, pits)) flat(h, mat, p, y, per); };
+    const h = new Heap(), m = this.map, Y = m.yard, pits = [...m.holes[m.below], ...m.rooms.filter((r) => r.level === m.below)] /* no grass under the floors: it came through them */, land = (mat, x0, z0, x1, z1, y, per) => { for (const p of cut({ x0, x1, z0, z1 }, pits)) flat(h, mat, p, y, per); };
     land('grass', Y.x0 - 60, Y.z0 - 60, Y.x1 + 60, Y.z1 + 60, -0.02, 2.2); m.paths.forEach(([x0, z0, x1, z1], k) => land('concrete', x0, z0, x1, z1, 0.002 + k * 0.001, 2.6));
     // fence
     const board = (x0, z0, x1, z1) => { const along = Math.abs(x1 - x0) > Math.abs(z1 - z0), n = Math.round((along ? x1 - x0 : z1 - z0) / 0.16); for (let k = 0; k < n; k++) { const t = k * 0.16, y = 1.86 + hash(k, x0, z0) * 0.08; if (along) h.box('pineold', x0 + t, 0, z0, x0 + t + 0.145, y, z0 + 0.025, 0.6, 'd'); else h.box('pineold', x0, 0, z0 + t, x0 + 0.025, y, z0 + t + 0.145, 0.6, 'd'); } if (along) for (const y of [0.5, 1.5]) h.box('pine', x0, y, z0 - 0.03, x1, y + 0.08, z0 + 0.055, 0.6); else for (const y of [0.5, 1.5]) h.box('pine', x0 - 0.03, y, z0, x0 + 0.055, y + 0.08, z1, 0.6); };
@@ -336,17 +347,14 @@ export class House {
     if (m.sign) { // the name over the door, half of it lit
       const [text, sx, sz, sy] = m.sign, c = document.createElement('canvas'); c.width = 1024; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#14181a'; g.fillRect(0, 0, 1024, 160); g.font = '700 128px Door, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd9a0'; g.fillText(text, 512, 88); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 0.84), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(0.9, 0.9, 0.9) })); s.position.set(sx, sy, sz + 0.05); this.group.add(s); h.box('gunmetal', sx - 2.75, sy - 0.46, sz, sx + 2.75, sy + 0.46, sz + 0.045);
     }
-    h.meshes(this.mats, this.group);
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { moon: { value: new THREE.Vector3() } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 moon; float h(vec3 p){ return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5); } float n(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
-        void main(){ vec3 v=normalize(d); float up=max(v.y,0.); vec3 c=mix(vec3(.05,.045,.06),vec3(.006,.011,.028),smoothstep(0.,.45,up)); float m=max(dot(v,moon),0.); vec3 q=v/(up+.18)*1.4; float cl=smoothstep(.45,.85,n(q*1.5)*.6+n(q*3.7)*.3+n(q*8.)*.12);
-        c+=vec3(.5,.62,.9)*(pow(m,900.)*.0+pow(m,40.)*.05+pow(m,6.)*.03); vec3 g=floor(v*340.); float s=step(.9978,h(g)); c+=s*vec3(.5,.55,.7)*h(g+3.)*(1.-cl)*smoothstep(.05,.3,up); c=mix(c,vec3(.03,.036,.055)*(1.+pow(m,8.)*3.),cl*.8*smoothstep(0.,.2,up)); c+=vec3(4.,4.4,5.)*smoothstep(.99955,.9997,m)*(1.-cl*.5); gl_FragColor=vec4(c,1.); }` }));
-    sky.frustumCulled = false; this.sky = sky; this.group.add(sky);
+    this.weathered(h).meshes(this.mats, this.group);
   }
+  /** Everything in this heap is out in the weather. */
+  weathered(h) { h.of = Object.fromEntries(Object.entries(h.of).map(([m, g]) => [this.mats.outdoors(m), g])); return h; }
 
   /** A door comes down: a leaf that falls flat, and stays. */
   dropDoor(d, dir) {
-    const w = d.to - d.from, g = new THREE.Group(), h = new Heap(), fake = { ...d, axis: 'x', at: 0, y: 0, from: -w / 2 }; Object.setPrototypeOf(fake, Object.getPrototypeOf(d)); fake.id = d.id;
+    const w = d.to - d.from, g = new THREE.Group(), h = new Heap(), fake = { ...d, axis: 'x', at: 0, y: 0, from: -w / 2, metres: null }; Object.setPrototypeOf(fake, Object.getPrototypeOf(d)); fake.id = d.id;
     const old = this.build(fake); h.add(old); h.meshes(this.mats, g);
     const x = d.axis === 'x', s = Math.sign(x ? dir.z : dir.x) || 1; g.position.set(x ? (d.from + d.to) / 2 : d.at + s * 0.02, d.y + 0.005, x ? d.at + s * 0.02 : (d.from + d.to) / 2); g.rotation.order = 'YXZ'; g.rotation.y = x ? (s > 0 ? 0 : Math.PI) : s > 0 ? Math.PI / 2 : -Math.PI / 2; g.userData = { t: 0 };
     for (const c of g.children) c.matrixAutoUpdate = true;

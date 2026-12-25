@@ -1,12 +1,12 @@
 """Scanned furniture and plants from Poly Haven (CC0): slimmed down, sized to the game's furniture, and all in one picture.
 Run with Blender's Python: python3 furniture.py FOLDER_WITH_1K_GLTF OUT_FOLDER   then pack2.mjs OUT/furniture.glb assets/furniture.glb
 Writes OUT/furniture.glb and assets/tex/scan_{c,n,r}.webp, leaf_c.webp."""
-import bpy, bmesh, sys, os, glob, math, random
+import bpy, bmesh, re, sys, os, glob, math, random
 import numpy as np
 from mathutils import Matrix as MX, Vector as V
 from PIL import Image, ImageFilter
 SRC, OUT = sys.argv[1:3]; HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/assets/'; os.makedirs(OUT, exist_ok=True); random.seed(5)
-W, H, T = 4096, 2048, 512; free = [(x, y) for y in range(0, H, T) for x in range(0, W, T)]
+W, H, T = 4096, 3072, 512; free = [(x, y) for y in range(0, H, T) for x in range(0, W, T)]; blocks = [(x, 2048) for x in (0, 1024, 2048)]; free = [(x, y) for x, y in free if not (y >= 2048 and x < 3072)]
 colour, normal, rough = Image.new('RGB', (W, H), (90, 90, 90)), Image.new('RGB', (W // 2, H // 2), (128, 128, 255)), Image.new('RGB', (W // 2, H // 2), (255, 200, 0)); slots = {}
 bpy.ops.wm.read_factory_settings(use_empty=True); scan = bpy.data.materials.new('scan'); made = {}; loaded = {}
 def picture(node, size, plain):
@@ -18,25 +18,29 @@ def found(m, socket):   # the picture behind an input of a material
         n = todo.pop()
         if n.type == 'TEX_IMAGE': return n
         todo += [l.from_node for i in n.inputs for l in i.links]
+SMALL = ('kettle', 'cutting_board', 'brass_p', 'pot_enamel', 'bleach', 'wooden_bowl', 'microwave'); quarters = []
 def tile(m):
     t = found(m, 'Base Color'); key = t.image.filepath if t else m.name
     if key in slots: return slots[key]
-    x, y = slots[key] = free.pop(0); s = T - 8
+    small = any(k in key for k in SMALL)   # things you can hold share a tile between four
+    if small and not quarters: a, b = free.pop(0); quarters.extend((a + i, b + j) for j in (0, T // 2) for i in (0, T // 2))
+    size = T // 2 if small else T; x, y = (quarters if small else free).pop(0); slots[key] = x, y, size
     for img, socket, k, plain in ((colour, 'Base Color', 1, (90, 90, 90)), (normal, 'Normal', 2, (128, 128, 255)), (rough, 'Roughness', 2, (255, 180, 0))):
-        q = picture(found(m, socket), T // k - 8 // k, plain); e = 4 // k
+        q = picture(found(m, socket), size // k - 8 // k, plain); e = 4 // k
         if img is colour and 'CoffeeTable' in key: q = Image.fromarray(np.clip(np.asarray(q.convert('L'))[..., None] * np.array((.62, .4, .27)), 0, 255).astype(np.uint8))   # turquoise paint does not suit these rooms
+        if img is colour and ('wicker_basket_02' in key or 'electric_stove' in key): q = q.point(lambda v: int(v * .78))   # too bright under a flashlight
         big = Image.fromarray(np.pad(np.asarray(q), ((e, e), (e, e), (0, 0)), 'edge')); img.paste(big, (x // k, y // k))
-    return x, y
+    return slots[key]
 def load(name, only=None):
     """One mesh of a downloaded model, welded, with its pictures already in the big one."""
     key = (name, only)
     if key in loaded: return loaded[key].copy()
     before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f'{SRC}/{name}/{name}.gltf'); new = [o for o in bpy.data.objects if o not in before]; bpy.context.view_layer.update(); bm = bmesh.new(); uv = None
     for o in sorted(new, key=lambda o: o.name):
-        if o.type != 'MESH' or (only and not only in o.name): continue
+        if o.type != 'MESH' or (only and not re.search(only, o.name)): continue
         me = o.data.copy(); me.transform(o.matrix_world); mats = [s.material for s in o.material_slots]; layer = me.uv_layers[0].data
         for p in me.polygons:
-            x, y = tile(mats[p.material_index]); us = [layer[i].uv.copy() for i in p.loop_indices]; fx, fy = (math.floor(sum(u[k] for u in us) / len(us)) for k in (0, 1)); s = T - 8
+            x, y, size = tile(mats[p.material_index]); us = [layer[i].uv.copy() for i in p.loop_indices]; fx, fy = (math.floor(sum(u[k] for u in us) / len(us)) for k in (0, 1)); s = size - 8
             for i, u in zip(p.loop_indices, us): a, b = min(1, max(0, u[0] - fx)), min(1, max(0, u[1] - fy)); layer[i].uv = ((x + 4 + a * s) / W, 1 - (y + 4 + (1 - b) * s) / H)
             p.material_index = 0
         while len(me.uv_layers) > 1: me.uv_layers.remove(me.uv_layers[1])
@@ -68,7 +72,7 @@ def books(width, height, at):   # a row of scanned books, each a plain block wit
                 A, B = [], []
                 for p in me.polygons:
                     if (W4.to_3x3() @ p.normal).normalized().dot(V(want)) > .75:
-                        x, y = tile(o.material_slots[p.material_index].material); s = T - 8
+                        x, y, size = tile(o.material_slots[p.material_index].material); s = size - 8
                         for i, vi in zip(p.loop_indices, p.vertices): u = layer[i].uv; A.append([(P[vi][a] - lo[a]) / (hi[a] - lo[a]) for a in axes] + [1]); B.append(((x + 4 + u[0] * s) / W, 1 - (y + 4 + (1 - u[1]) * s) / H))
                 sides[want] = (axes, np.linalg.lstsq(np.array(A), np.array(B), rcond=None)[0]) if len(A) > 3 else None
             BOOKS.append((hi - lo, sides))
@@ -133,6 +137,35 @@ for sx in (-.475, .475):
             x += w + .03
 model('shelf_junk', *full)
 
+# ---- Kitchens, bathrooms, bins and lockers from fitted.py: three pictures of 1024 of their own, and scanned things on top.
+with bpy.data.libraries.load(OUT + '/fitted.blend') as (there, here): here.meshes = [n for n in there.meshes if n.startswith('fit_')]
+for i, (x, y) in enumerate(blocks):
+    for img, kind, k in ((colour, 'c', 1), (normal, 'n', 2), (rough, 'r', 2)): q = np.asarray(Image.open(f'{OUT}/sheet_{i}_{kind}.png').convert('RGB').resize(((1024 - 8) // k,) * 2, Image.LANCZOS)); img.paste(Image.fromarray(np.pad(q, ((4 // k,) * 2, (4 // k,) * 2, (0, 0)), 'edge')), (x // k, y // k))
+def own(name, at=(0, 0, 0), size=(1, 1, 1), turn=0, cut=None):   # cut: keep only what is between two planes along x or y
+    me = bpy.data.meshes['fit_' + name].copy(); x, y = blocks[me['sheet']]; me.uv_layers[0].name = 'UVMap'
+    for u in me.uv_layers[0].data: a, b = u.uv; u.uv = ((x + 4 + a * 1016) / W, 1 - (y + 4 + (1 - b) * 1016) / H)
+    for a in [a.name for a in me.attributes if a.name not in ('position', 'UVMap', 'sharp_edge', 'sharp_face', 'material_index', '.edge_verts', '.corner_vert', '.corner_edge')]:
+        try: me.attributes.remove(me.attributes[a])
+        except Exception: pass
+    if cut:
+        axis, lo, hi = cut; bm = bmesh.new(); bm.from_mesh(me)
+        for v, s in ((lo, -1), (hi, 1)): n = [0, 0, 0]; n[axis] = s; c = [0, 0, 0]; c[axis] = v; bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=c, plane_no=n, clear_outer=True)
+        bm.to_mesh(me); bm.free()
+    me.materials.clear(); me.materials.append(scan)
+    for p in me.polygons: p.material_index = 0
+    me.transform(MX.Translation(at) @ MX.Rotation(math.radians(turn), 4, 'Z') @ MX.Diagonal((*size, 1))); return me
+def flip(me): me.flip_normals(); return me
+def ends(w, k=1): return own('side', (-w, 0, 0), (1, k, 1)), flip(own('side', (w, 0, 0), (-1, k, 1)))
+mug = lambda x, y, z: fit(load('pot_enamel_01'), (.16, None, None), 260, turn=200, at=(x, y, z))
+model('counter', own('drawers', (-.9, 0, 0)), own('door', (-.3, 0, 0)), own('door', (.3, 0, 0)), own('door', (.9, 0, 0)), own('top'), *ends(1.2), fit(load('vintage_microwave'), (.52, .36, .27), 420, at=(-.8, .08, .92)), fit(load('vintage_electric_kettle'), (.26, None, None), 700, turn=30, at=(.2, .05, .92)), fit(load('wooden_cutting_board'), (.4, None, None), 200, turn=8, at=(.8, -.05, .92)))
+k = .667 / .6; model('counter_hob', own('drawers', (-.967, 0, 0), (k, 1, 1)), own('door', (-.3, 0, 0), (k, 1, 1)), fit(load('electric_stove'), (.6, .62, .935), 1500, at=(.333, .0, 0)), own('door', (.967, 0, 0), (k, 1, 1)), own('top', (-.1, 0, 0), cut=(0, -1.2, .133)), own('top', (.1, 0, 0), cut=(0, .533, 1.2)), *ends(1.3), fit(load('brass_pot_01'), (.24, None, None), 500, at=(.2, .1, .935)), fit(load('brass_pan_01'), (.3, None, None), 400, turn=160, at=(.48, -.06, .935)), mug(-.95, .1, .92))
+model('counter_sink', own('doors', (-.325, 0, 0)), own('doors', (.325, 0, 0)), own('sinktop'), *ends(.65), fit(load('bleach_bottle'), (None, None, .25), 260, turn=20, at=(.58, .24, .92)), mug(-.4, 0, .927))
+c4 = [own('drawers' if (i, s) in ((0, 0), (3, 1)) else 'door', ((-.795 + i * .53) * (1, -1)[s], (-.156, .156)[s], .015), (.53 / .6, 1, 1), 180 * s, (1, -.4, .13)) for i in range(4) for s in (0, 1)]
+model('island', *c4, *[flip(own('side', (s * 1.06, 0, .015), (-s, 1.45, 1))) if s > 0 else own('side', (-1.06, 0, .015), (1, 1.45, 1)) for s in (-1, 1)], own('islandtop'), fit(load('wooden_bowl_01'), (.34, None, None), 500, at=(.5, .1, .94)), fit(load('wooden_cutting_board'), (.42, None, None), 200, turn=100, at=(-.5, -.1, .94)), fit(load('brass_pan_01'), (.28, None, None), 400, turn=250, at=(-.05, .15, .94)))
+model('fridge', own('fridge')); model('washer', own('washer')); model('toilet', own('toilet')); model('bath', own('bath')); model('basin', own('basin'), own('mirrorframe')); model('locker', own('locker')); model('wheelie', own('wheelie')); model('bins', own('wheelie', (0, -.36, 0), turn=-90), own('wheelie', (.02, .36, 0), turn=-86))
+model('wardrobe', fit(load('GothicCabinet_01'), (1.8, .6, 2.1), 2600)); model('bench', fit(load('tool_cart'), (.95, .6, .95), 1600), fit(load('metal_tool_chest'), (.5, .34, None), 1100, turn=4, at=(-.12, .06, .72)))
+model('bin', fit(load('metal_trash_can', '^metal_trash_can(_handle.*)?$'), (.4, .38, .62), 700), fit(load('metal_trash_can', '^metal_trash_can_lid'), (.37, .37, .08), 300, at=(0, 0, .59))); model('basket', fit(load('wicker_basket_02', 'base'), (.46, .42, .5), 1000), fit(load('wicker_basket_02', 'lid'), (.47, .43, .12), 500, turn=9, at=(0, 0, .46))); model('crate', *[own('crateside', turn=t * 90) for t in range(4)], own('cratetop'))
+
 # ---- Leaves. Twigs are photographed flat, and hedges, trees and planters are built from those pictures.
 leaf = bpy.data.materials.new('leaves'); SPR = 512; sheet = Image.new('RGBA', (SPR * 2, SPR * 2)); 
 def snap(name, spot, part, tint=(1, 1, 1)):
@@ -180,6 +213,6 @@ model('planter', fit(load('planter_box_01'), (1.2, .5, .46), 700), cards(sp, Non
 sp = [((random.uniform(-.05, .05), random.uniform(-.05, .05), random.uniform(.42, .62)), (math.cos(i * 2.4) * .9, math.sin(i * 2.4) * .9, .5), random.uniform(.5, .72)) for i in range(26)]
 model('plant', fit(load('planter_pot_clay'), (.4, .4, .4), 700), cards(sp, None, (3,)))
 
-colour.save(HERE + 'tex/scan_c.webp', quality=80, method=6); normal.save(HERE + 'tex/scan_n.webp', quality=82, method=6); rough.save(HERE + 'tex/scan_r.webp', quality=74, method=6); print('\nroom left', len(free)); bpy.context.view_layer.update()
+print('\nroom left', len(free)); colour.save(HERE + 'tex/scan_c.webp', quality=80, method=6); normal.save(HERE + 'tex/scan_n.webp', quality=82, method=6); rough.save(HERE + 'tex/scan_r.webp', quality=74, method=6); bpy.context.view_layer.update()
 for o in bpy.data.objects: o.select_set(o in made.values())
 bpy.ops.export_scene.gltf(filepath=OUT + '/furniture.glb', export_format='GLB', export_yup=True, use_selection=True, export_animations=False, export_image_format='NONE')

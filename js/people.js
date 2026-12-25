@@ -33,7 +33,7 @@ export class People {
   constructor(scene, models, match) {
     Object.assign(this, { scene, models, match, group: new THREE.Group(), list: new Map() }); scene.add(this.group); const count = { attack: 0, defend: 0 };
     for (const f of match.fighters) {
-      const side = f.team === 'attack' ? 'attack' : 'defend', look = LOOKS[side][count[side]++ % 5], rig = cloneRig(models[look]), about = new THREE.Sphere(V(0, 0.9, 0), 2), root = new THREE.Group(), body = new Body(rig); root.add(rig); this.group.add(root);
+      const side = f.team === 'attack' ? 'attack' : 'defend', civil = f.team === 'civil', look = civil ? 'hostage' : LOOKS[side][count[side]++ % 5], rig = cloneRig(models[look]), about = new THREE.Sphere(V(0, 0.9, 0), 2), root = new THREE.Group(), body = new Body(rig); root.add(rig); this.group.add(root);
       rig.traverse((o) => { if (o.isMesh) { o.boundingSphere = about; o.castShadow = !o.name.endsWith('visor'); o.receiveShadow = true; } });
       const guns = f.guns.map((g) => { const m = fused(models, g); root.add(m); return m; });
       const p = { f, look, about, root, body, guns, turn: f.yaw, phase: Math.random(), low: 0, flat: 0, vx: 0, vz: 0, raise: 0.5, run: 0, kick: 0, away: 0, go: 0, flinch: { x: 0, z: 0, vx: 0, vz: 0 }, feet: {}, seed: Math.random() * 50, pushed: null, rag: null, wasYaw: f.yaw, rope: 0 };
@@ -90,7 +90,7 @@ export class People {
   draw(dt, camera) {
     for (const p of this.list.values()) {
       const { f, root } = p, mine = f === this.hidden, hide = Math.hypot(f.x - camera.position.x, f.z - camera.position.z) > 70; root.visible = !hide; this.own(p, mine);
-      p.guns.forEach((g, k) => { g.visible = !mine && (f.alive || k === f.gun); });
+      p.guns.forEach((g, k) => { g.visible = !mine && f.team !== 'civil' && (f.alive || k === f.gun); });
       if (!f.alive) { if (p.shield) p.shield.visible = false; if (!p.rag) { p.rag = this.collapse(p); } this.fall(p, dt); if (f.bleeding) this.suffer(p, dt); root.visible = !hide; continue; }
       p.rag = null;
       this.stand(p, dt, hide); if (mine && !hide) this.wear(p, dt, camera); else p.worn = null;
@@ -102,7 +102,7 @@ export class People {
     const Ra = f.busy?.kind === 'ram' && f.busy.at ? ramming(f.busy.t) : null, K = f.kick, B0 = blow(K), boot = K?.style === 'boot', wind = B0.wind, thrust = B0.thrust; if (boot) p.turn += gap(p.turn, Math.atan2(K.n.x, K.n.z)) * k * 1.4;
     if (f.rope) p.turn += gap(p.turn, f.rope.axis === 'x' ? (f.rope.side > 0 ? 0 : Math.PI) : (f.rope.side * Math.PI) / 2) * k; p.rope = mix(p.rope, f.rope ? 1 : 0, 1 - Math.exp(-9 * dt));
     const speed = Math.hypot(p.vx, p.vz), { right, ahead } = this.walk(p, dt, speed); if (hide) return;
-    p.run = mix(p.run, f.running ? 1 : 0, 1 - Math.exp(-7 * dt)); p.raise = mix(p.raise, f.ads > 0.4 || f.wait > 0 ? 1 : 0.3, 1 - Math.exp(-(f.ads > 0.4 ? 14 : 3.5) * dt)); p.away = mix(p.away, f.busy || (f.rope && f.ads < 0.3 && f.wait <= 0 && f.reload <= 0) ? 1 : 0, 1 - Math.exp(-9 * dt)); if (Ra) p.away = Math.max(p.away, Ra.up); p.ax = mix(p.ax ?? 0, right, 1 - Math.exp(-4 * dt)); p.az = mix(p.az ?? 0, ahead, 1 - Math.exp(-4 * dt));
+    p.run = mix(p.run, f.running ? 1 : 0, 1 - Math.exp(-7 * dt)); p.raise = mix(p.raise, f.ads > 0.4 || f.wait > 0 ? 1 : 0.3, 1 - Math.exp(-(f.ads > 0.4 ? 14 : 3.5) * dt)); p.away = mix(p.away, f.busy || f.team === 'civil' || (f.rope && f.ads < 0.3 && f.wait <= 0 && f.reload <= 0) ? 1 : 0, 1 - Math.exp(-9 * dt)); if (Ra) p.away = Math.max(p.away, Ra.up); p.ax = mix(p.ax ?? 0, right, 1 - Math.exp(-4 * dt)); p.az = mix(p.az ?? 0, ahead, 1 - Math.exp(-4 * dt));
     const fl = p.flinch; for (const a of ['x', 'z']) { fl['v' + a] += (-190 * fl[a] - 15 * fl['v' + a]) * dt; fl[a] = clamp(fl[a] + fl['v' + a] * dt, -0.6, 0.6); }
     root.position.set(f.x, f.y, f.z); root.rotation.set(0, p.turn + Math.PI, 0); root.updateMatrix(); const inv = m1.copy(root.matrix).invert().clone(), low = p.low, twist = gap(p.turn, f.yaw), go = p.go * (1 - p.flat), G = p.gait, A = (p.idle = breath(time, p.idle)), still = 1 - go;
     const accel = clamp((ahead - p.az) * 0.1, -0.16, 0.18), quick = Math.min(1, speed / 3.2) * go;
@@ -173,6 +173,7 @@ export class People {
       const b = f.busy, W = (p.work = work(b, p.work)), inv = m1.copy(root.matrix).invert(), c = Math.cos(f.yaw), n = Math.sin(f.yaw), out = V(n, 0, c), put = ([r, u, o]) => V(b.at.x + c * r + out.x * o, b.at.y + W.rise + u, b.at.z - n * r + out.z * o).applyMatrix4(inv), way = V(c * W.way[0] + out.x * W.way[2], W.way[1], -n * W.way[0] + out.z * W.way[2]).transformDirection(inv), into = V(-out.x, 0.25, -out.z).transformDirection(inv), drill = W.tool === 'drill', carry = W.carry, hold = drill ? into : W.tool ? way.clone().cross(into).cross(way).normalize() : into;
       const down = carry && V(0, -1, 0), on = carry && V(-out.x, 0, -out.z).transformDirection(inv); send('L', put(W.L), p.away, down || into, on || V(-0.4, 0.9, 0)); send('R', put(W.R), p.away, down || (W.tool ? hold : into), on || (drill ? V(0, 1, 0) : W.tool ? way : V(0.4, 0.9, 0))); this.tool(p, W.tool, put(W.R), way, drill ? V(0, 1, 0) : out.transformDirection(inv));
     } else if (p.away > 0.01) { const w = Math.sin(time * 9) * 0.03, r = { plant: [0.13, -0.2, 0.42], defuse: [0.13, -0.24, 0.42], seal: [0.16, 0.2, 0.46], board: [0.15, 0.22, 0.44], unboard: [0.13, 0.18, 0.46], charge: [0.12, 0.1, 0.44], glass: [0.12, 0.26, 0.42], rope: [0.1, 0.4, 0.3] }[f.busy?.kind] ?? [0.11, 0, 0.32]; send('L', V(r[0], r[1] + w * 0.5, r[2] + w).applyQuaternion(fwd).add(chest), p.away); send('R', V(-r[0], r[1] - 0.04 - w * 0.5, r[2] - 0.05).applyQuaternion(fwd).add(chest), p.away * 0.95); }
+    if (f.team === 'civil') { const tied = (p.tied = mix(p.tied ?? 1, this.match.goal?.state === 'held' ? 1 : 0, 1 - Math.exp(-5 * dt))), swing = G ? G.chest.y * go : 0; for (const h of SIDES) { const n = h === 'L' ? 1 : -1; send(h, V(n * mix(0.25, 0.045, tied), mix(-0.4 + low * 0.08, -0.36, tied), mix(0.1 + n * swing * 0.6 + low * 0.12, -0.2, tied)).applyQuaternion(qc).add(chest), 1, V(-n * tied * 0.5, -1, mix(0.35, -0.1, tied)).applyQuaternion(qc).normalize(), V(-n * 0.2, 0.1, mix(1, -1, tied)).applyQuaternion(qc)); } } // hands tied behind the back, until somebody cuts them loose
     if (f.vault) { const u = Math.min(1, f.vault.t), a = smooth(u / 0.18) * smooth((0.78 - u) / 0.2), v = f.vault; send('L', V((v.x + v.to.x) / 2 + Math.cos(f.yaw) * -0.22, Math.max(v.y, v.to.y) + 0.93, (v.z + v.to.z) / 2 + Math.sin(f.yaw) * 0.22).applyMatrix4(m1.copy(root.matrix).invert()), a, V(0, -0.4, 0.9), V(-1, 0, 0)); }
     if (f.gadget === 'shield') { // on the back until it is needed, then in front of them with the window at their eyes
       const S = p.shield ??= (() => { const o = this.models.shield.clone(true); p.root.add(o); return o; })(), w = smooth(f.shield), h = f.eye.y - f.y - 0.24; S.visible = !p.own && f.gadgets > 0;

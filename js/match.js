@@ -59,7 +59,7 @@ export class Match {
     this.gate = SPAWNS[Math.floor(this.random() * SPAWNS.length)];
     const attackers = this.team('attack'), defenders = this.team('defend');
     attackers.forEach((f, k) => { const a = this.gate.yaw, s = (k - 2) * 1.05; Object.assign(f, { x: this.gate.x + Math.cos(a) * s, z: this.gate.z - Math.sin(a) * s, yaw: a }); });
-    const [A, B] = this.brief.sites; defenders.forEach((f, k) => { const s = [A.anchors[0], B.anchors[0], B.anchors[1], A.anchors[1], this.brief.roam[0]][k]; Object.assign(f, { x: s.x, z: s.z, y: s.y, yaw: this.random() * 6.28 }); });
+    const [A, B] = this.brief.sites; defenders.forEach((f, k) => { const s = [A.anchors[0], B.anchors[0], B.anchors[1], A.anchors[1], this.brief.roam[0]][k]; Object.assign(f, { x: s.x, z: s.z, y: s.y, yaw: this.openTo(s) }); });
     for (const f of this.fighters) { this.world.settle(f, f.y, TALL); if (f.bot) f.brain = new Brain(f, this); }
     planRound(this);
     for (const f of [...this.team('attack')].sort((a, b) => a.bot - b.bot).slice(0, 3)) this.drones.push(new Drone(this, f));
@@ -84,6 +84,8 @@ export class Match {
     if (this.phase === 'action') this.judge(dt);
     if (this.phase === 'end' && this.clock <= 0) this.phase = Math.max(...this.score) >= RULES.wins ? 'over' : 'done';
   }
+  /** Which way there is the most room to look. */
+  openTo(p) { let best = 0, far = 0; const turn = this.random(); for (let k = 0; k < 16; k++) { const a = ((k + turn) / 16) * 2 * Math.PI, d = facing(a), t = this.world.ray(p.x, p.y + 1.4, p.z, d.x, 0, d.z, 14)?.t ?? 14; if (t > far) { far = t; best = a; } } return best; }
   /** Runs the rest of the setup at once. Only for tests: in the game nobody can skip it. */
   skipPrep() { let n = 0; while (this.phase === 'prep' && n++ < 3000) this.step(1 / 30, { ...IDLE, yaw: this.player?.yaw ?? 0, pitch: this.player?.pitch ?? 0 }); }
 

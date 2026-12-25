@@ -207,8 +207,9 @@ export class Brain {
     if (f.vault || f.busy) return;
     if (!this.way || this.wayWait <= 0 || !this.wayTo || far(goal, this.wayTo) > 0.6) {
       if (this.act && this.way && this.way[0]?.via && this.wayWait > -4) { /* halfway through a door or window: finish that first */ }
+      else if (m.planned === m.time) { if (!this.way) return; } // somebody else is already working out a route this instant: one at a time keeps it smooth
       else {
-        this.wayWait = 1.6 + m.random() * 1.2; this.wayTo = { x: goal.x, y: goal.y, z: goal.z };
+        m.planned = m.time; this.wayWait = 1.6 + m.random() * 1.2; this.wayTo = { x: goal.x, y: goal.y, z: goal.z };
         const e = this.phase === 'enter' && this.staged ? this.entry : null; // its own way in is cheap, the others cost extra
         this.way = m.world.path(f.x, f.z, goal.x, goal.z, e && f.team === 'attack' ? (x, z, y) => (this.edge(x, z, y) && Math.hypot(x - e.x, z - e.z, y - e.y) > 1.6 ? 14 : 0) : m.phase === 'prep' ? (x, z, y) => (roomAt(x, z, y) ? 0 : 60) : null, f.y, goal.y ?? 0);
         if (this.way?.length > 1 && Math.hypot(this.way[0].x - f.x, this.way[0].z - f.z) < 0.3) this.way.shift();

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { HOUSE, MAP, roomAt } from './map.js';
 import { Heap, free } from './house.js';
 import { paint } from './paint.js';
+import { work } from './acts.js';
 
 const V = (o) => new THREE.Vector3(o.x, o.y, o.z), rnd = (a = 1) => (Math.random() - 0.5) * 2 * a, UP = new THREE.Vector3(0, 0, 1);
 function dab(draw, n = 128) { const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
@@ -25,7 +26,7 @@ export function alarm(mats) {
 export class Effects {
   constructor(scene, mats, house, view) {
     pictures(); Object.assign(this, { scene, mats, house, view, group: new THREE.Group(), bits: [], puffs: [], clouds: [], lines: [], things: new Map(), holes: 0, tmp: new THREE.Matrix4(), q: new THREE.Quaternion(), dusts: [] }); scene.add(this.group);
-    this.chunks = this.pool('chunk', 520); this.sticks = this.pool('splinter', 90); this.small = this.simple(new THREE.BoxGeometry(0.018, 0.012, 0.015), mats.get('gyp'), 500); this.shards = this.simple(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.07, 0.01, 0, 0.03, 0.08, 0.004], 3)), new THREE.MeshBasicMaterial({ color: 0x8fa9ba, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 260); this.cases = this.simple(new THREE.CylinderGeometry(0.0045, 0.0045, 0.03, 7), mats.get('brass'), 120);
+    this.chunks = this.pool('chunk', 520); this.sticks = this.pool('splinter', 90); this.small = this.simple(new THREE.BoxGeometry(0.018, 0.012, 0.015), mats.get('gyp'), 500); this.shards = this.simple(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.07, 0.01, 0, 0.03, 0.08, 0.004], 3)), new THREE.MeshBasicMaterial({ color: 0x8fa9ba, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 260); this.cases = this.simple(new THREE.CylinderGeometry(0.0045, 0.0045, 0.03, 7), mats.get('brass'), 120); this.sparks = this.simple(new THREE.BoxGeometry(0.004, 0.004, 0.014), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1.1) }), 160);
     this.marks = this.simple(new THREE.PlaneGeometry(0.11, 0.11), mats.lit(new THREE.MeshStandardMaterial({ map: art.hole, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 420); this.stains = this.simple(new THREE.PlaneGeometry(0.4, 0.4), mats.lit(new THREE.MeshStandardMaterial({ map: art.spot, transparent: true, depthWrite: false, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 60);
     this.line = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.2, 1.1), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }); this.rod = new THREE.BoxGeometry(0.007, 0.007, 1);
     this.motes(); this.puffMap = art.puff;
@@ -68,6 +69,16 @@ export class Effects {
     const c = this.shade({ x: at.x - n.x, y: at.y, z: at.z - n.z }); for (let k = 0; k < 16; k++) this.puff({ x: at.x + rnd(0.4), y: f + 0.4 + Math.random() * 1.6, z: at.z + rnd(0.4) }, { x: -n.x * Math.random() * 1.6 + rnd(0.5), y: rnd(0.2), z: -n.z * Math.random() * 1.6 + rnd(0.5) }, 0.7, 1.5, 2.4 + Math.random() * 2, c, 0.42);
     this.settle({ x: at.x - n.x * 0.9, y: at.y, z: at.z - n.z * 0.9 }, 1.5); this.settle({ x: at.x + n.x * 0.6, y: at.y, z: at.z + n.z * 0.6 }, 1); this.things.get(this.near(at))?.removeFromParent();
   }
+  /** A cutting torch at work: a white point, a rain of sparks on both sides, and a line that keeps glowing for a while. */
+  cutting(f, dt) {
+    const b = f.busy, W = (this.job = work(b, this.job)), s = b.spot; if (!W.flame || !s) return; const x = !!s.nz, c = Math.cos(f.yaw), n = Math.sin(f.yaw), [r, u] = W.flame, at = { x: x ? b.at.x + Math.sign(c) * r : b.at.x, y: b.at.y + u, z: x ? b.at.z : b.at.z - Math.sign(n) * r }, near = Math.hypot(at.x - this.view.camera.position.x, at.y - this.view.camera.position.y, at.z - this.view.camera.position.z); if (near > 22) return;
+    const l = this.view.flash; if (l.intensity < 5) { l.position.set(at.x + s.nx * 0.12, at.y, at.z + s.nz * 0.12); l.intensity = 2.2 + Math.random() * 2; }
+    b.spray = (b.spray ?? 0) + dt * 70; while (b.spray > 1) { b.spray--; const way = Math.random() < 0.65 ? 1 : -1, t = way > 0 ? 0.02 : -(s.wall.t + 0.05); this.throw(this.sparks, { x: at.x + s.nx * t, y: at.y, z: at.z + s.nz * t }, { x: s.nx * way * 0.8 + rnd(0.5), y: -0.1, z: s.nz * way * 0.8 + rnd(0.5) }, 1.5 + Math.random() * 1.5, 0.5 + Math.random(), { dies: 0.25 + Math.random() * 0.5 }); }
+    b.seam = (b.seam ?? 0) + dt; if (b.seam > 0.07) { b.seam = 0; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.flash, color: new THREE.Color(4, 1.3, 0.25), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.position.set(at.x + s.nx * 0.01, at.y, at.z + s.nz * 0.01); m.scale.setScalar(0.045); this.group.add(m); this.puffs.push({ m, v: { x: 0, y: 0, z: 0 }, grow: 0, life: 1.6, t: 0, alpha: 1 }); }
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.flash, color: new THREE.Color(9, 11, 16), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, rotation: Math.random() * 6 })); m.position.set(at.x + s.nx * 0.02, at.y, at.z + s.nz * 0.02); m.scale.setScalar(0.09 + Math.random() * 0.05); this.group.add(m); this.puffs.push({ m, v: { x: 0, y: 0, z: 0 }, grow: 0, life: 0.03, t: 0, alpha: 1 });
+  }
+  /** The piece that was cut loose drops out on the other side. */
+  cutout({ at, n, wall }) { const c = this.shade(at); for (let k = 0; k < 9; k++) this.throw(wall.kind === 'door' || wall.kind === 'boards' ? this.sticks : this.chunks, { x: at.x + (n.z ? rnd(0.15) : -n.x * wall.t), y: at.y + rnd(0.15), z: at.z + (n.x ? rnd(0.15) : -n.z * wall.t) }, { x: -n.x, y: 0, z: -n.z }, 0.7, 0.6 + Math.random() * 0.8); for (let k = 0; k < 26; k++) this.throw(this.sparks, at, { x: rnd(0.7), y: 0.1, z: rnd(0.7) }, 1.4, 0.5 + Math.random(), { dies: 0.3 + Math.random() * 0.6 }); this.puff(at, { x: -n.x * 0.3, y: 0.3, z: -n.z * 0.3 }, 0.2, 0.8, 1.4, c, 0.4); this.house.stuff(wall); }
   near(at) { for (const k of this.things.keys()) if (k.wall && Math.hypot(k.x - at.x, k.z - at.z) < 0.3) return k; return null; }
   glass(e) { const o = e.pane.opening, w = o.b - o.a, g = this.house.glass[e.pane.id]; if (g) g.visible = false; for (let k = 0; k < 46; k++) { const u = o.a + Math.random() * w, y = o.y + o.y0 + 0.05 + Math.random() * (o.y1 - o.y0 - 0.1); this.throw(this.shards, o.axis === 'x' ? { x: u, y, z: o.at } : { x: o.at, y, z: u }, { x: rnd(1), y: 0, z: rnd(1) }, 1.1, 0.6 + Math.random() * 1.6); } }
   /** Boards come down, or lose a piece. */
@@ -116,7 +127,9 @@ export class Effects {
   // ---------- Every frame ----------
   draw(dt) {
     const m = this.tmp, e = new THREE.Vector3(), s = new THREE.Vector3();
+    for (const f of this.view.match.fighters) if (f.busy?.kind === 'cutter') this.cutting(f, dt);
     for (const b of this.bits) {
+      if (b.dies !== undefined && !b.done && (b.dies -= dt) <= 0) { b.done = true; b.pool.set(b.i, m.makeScale(0, 0, 0)); continue; } if (b.done && b.dies !== undefined) continue;
       if (!b.rest) {
         b.vy -= 11 * dt; const ox = b.x, oz = b.z; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.r.x += b.sx * dt; b.r.y += b.sy * dt;
         if ((this.view.tick + b.i) % 3 === 0) { const d = Math.hypot(b.vx, b.vz); if (d > 0.4) { const h = this.view.world.ray(ox, Math.max(b.floor + 0.03, b.y), oz, b.vx / d, 0, b.vz / d, d * dt * 3 + 0.03); if (h && !(h.kind === 'wall' && h.t < 0.01)) { b.vx *= -0.25; b.vz *= -0.25; b.x = ox; b.z = oz; } } }

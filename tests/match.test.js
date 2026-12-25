@@ -164,3 +164,20 @@ test('a ram opens a thin wall on an upper floor', () => {
   assert.ok(done);
 });
 test('the player brings their own loadout and a bot steps aside for it', () => { const m = begin('defend', custom({ ability: 'camera' })); assert.equal(m.team('defend').length, 5); assert.equal(m.team('defend').filter((f) => f.gadget === 'camera').length, 1); });
+for (const { id } of MAPS) test(`${id}: every window with room on both sides can be climbed, quietly too`, () => {
+  const m = new Match({ map: id, side: 'attack', seed: dice(5) }); m.prepare(); m.begin('hinges'); still(m); m.skipPrep(); for (const f of m.fighters) if (f !== m.player) place(f, m.gate.x, m.gate.z); let tried = 0;
+  for (const o of m.world.openings.filter((q) => q.type === 'window')) for (const s of [1, -1]) {
+    const x = o.axis === 'x', d = o.t / 2 + 0.6, px = x ? o.x : o.at + s * d, pz = x ? o.at + s * d : o.z, y = m.world.floorAt(px, pz, o.y + 0.1), to = Math.abs(y - o.y) < 0.4 && m.world.fits(px, pz, y, 1.76) ? m.world.vaultSpot(px, pz, x ? 0 : -s, x ? -s : 0, y) : null; if (!to || Math.abs(to.y - y) > 1) continue;
+    for (const quiet of [false, true]) { const yaw = x ? (s > 0 ? 0 : Math.PI) : s > 0 ? Math.PI / 2 : -Math.PI / 2; Object.assign(m.player, { x: px, z: pz, y, yaw, hp: 100, vx: 0, vz: 0, vault: null, was: {}, low: 0, air: false }); m.noises.length = 0; m.clock = 100; run(m, 1.4, { yaw, vault: true, quiet }); assert.ok((x ? m.player.z - o.at : m.player.x - o.at) * s < 0, 'on the other side'); if (quiet) assert.ok(!m.noises.some((n) => n.by === m.player && n.r === 7)); } tried++;
+  }
+  assert.ok(tried >= 6, `${tried} windows`);
+});
+for (const { id } of MAPS) test(`${id}: both sites have walls that take steel, and it lands on that floor`, () => {
+  const m = new Match({ map: id, side: 'defend', seed: dice(5) }); m.prepare(); m.begin('plasters'); still(m);
+  for (const s of m.brief.sites) { assert.ok(s.seals.length >= 3); const q = s.seals[0], w = m.world.walls[q.wall], at = w.from + q.along, t = w.axis === 'x' ? { x: at, z: w.at } : { x: w.at, z: at }, p = q.inside; for (const f of m.fighters) if (f !== m.player) place(f, m.gate.x, m.gate.z); Object.assign(m.player, { x: p.x, z: p.z, y: p.y, plates: 1, busy: null, was: {} }); const yaw = Math.atan2(-(t.x - p.x), -(t.z - p.z)); run(m, 0.1, { yaw }); assert.equal(m.offer(m.player)?.kind, 'seal'); run(m, 3, { yaw, use: true }); assert.equal(m.player.plates, 0); assert.ok(w.cells.includes(2)); }
+});
+test('leaning looks round a corner, stops at a wall, and bots do it too', () => {
+  const m = begin(); still(m); m.skipPrep(); const p = m.player, w = m.world.walls.find((q) => q.kind === 'wall' && q.axis === 'x' && !q.ext && q.y === 0 && m.world.fits((q.from + q.to) / 2, q.at + 0.35, 0, 1.76)), x = (w.from + w.to) / 2; for (const f of m.fighters) if (f !== p) place(f, m.gate.x, m.gate.z);
+  Object.assign(p, { x, z: w.at + 0.35, y: 0 }); run(m, 0.5, { yaw: -Math.PI / 2, lean: -1 }); assert.ok(Math.abs(p.lean) < 0.6, 'the wall is in the way'); 
+  let n = 0; const g = new Match({ player: false, seed: dice(3) }); g.prepare(); g.begin(); while (g.phase !== 'done' && g.phase !== 'over') { g.step(1 / 30); g.events.length = 0; for (const f of g.fighters) if (Math.abs(f.lean) > 0.5) n++; } assert.ok(n > 30, `${n}`);
+});

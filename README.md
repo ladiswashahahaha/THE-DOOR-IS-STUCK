@@ -13,7 +13,7 @@ A first-person tactical shooter for the browser. Five attackers want to leave a 
 - Z lies down, X walks quietly, holding F at an open doorway or window as a defender boards it up. Boards take three kicks, or bullets.
 - Shut doors are stuck: kick them (**V**) until they give. Thin walls can be shot through, kicked in and blown open. Defenders can bolt steel over two of them; only a breaching charge gets through that.
 - Loadouts: three for each side, made of a main gun with a sight, muzzle and grip, a sidearm, one of six abilities, and twelve points spread over six stats. Ten ready-made ones to start from; bots use those.
-- WASD to move, Shift to sprint, C to crouch (Ctrl works too, but only in full screen in Chrome and Edge: anywhere else Ctrl+W would close the tab), Q/E to lean, Space to climb through windows, right mouse to aim, G for your gadget. The full list, with controller buttons, is under *How to play* in the game.
+- WASD to move, Shift to sprint, C to crouch (Ctrl works too, but only in full screen in Chrome and Edge: anywhere else Ctrl+W would close the tab), Q/E to lean, Space to climb through windows and over low things (slowly and quietly when crouched or walking quietly), right mouse to aim, G for your gadget. The full list, with controller buttons, is under *How to play* in the game.
 
 ## For whoever works on it
 

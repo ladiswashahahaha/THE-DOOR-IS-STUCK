@@ -27,7 +27,7 @@ export class Fighter {
   }
   get stats() { return this.guns[this.gun].s; }
   get tall() { return this.flat > 0.5 ? FLAT : TALL + (LOW - TALL) * this.low; }
-  get eye() { const s = EYE + (EYE_LOW - EYE) * this.low, h = s + (EYE_FLAT - s) * this.flat, k = this.lean; return { x: this.x + Math.cos(this.yaw) * k * 0.36, y: this.y + h - Math.abs(k) * 0.07, z: this.z - Math.sin(this.yaw) * k * 0.36 }; }
+  get eye() { const s = EYE + (EYE_LOW - EYE) * this.low, h = s + (EYE_FLAT - s) * this.flat - (this.vault ? Math.sin(Math.PI * Math.min(1, this.vault.t)) * 0.5 : 0), k = this.lean; return { x: this.x + Math.cos(this.yaw) * k * 0.36, y: this.y + h - Math.abs(k) * 0.07, z: this.z - Math.sin(this.yaw) * k * 0.36 }; }
   /** Where they look and shoot from. */
   get sight() { const e = this.eye; if (!this.bot) e.y += CAM - EYE + (CAM_LOW - EYE_LOW - CAM + EYE) * this.low - (CAM - EYE + (CAM_LOW - EYE_LOW - CAM + EYE) * this.low) * this.flat; return e; }
   get chest() { const s = 1.25 - 0.5 * this.low, h = s + (0.2 - s) * this.flat, k = this.lean, b = 0.28 * this.flat; return { x: this.x + Math.cos(this.yaw) * k * 0.2 + Math.sin(this.lie) * b, y: this.y + h, z: this.z - Math.sin(this.yaw) * k * 0.2 + Math.cos(this.lie) * b }; }
@@ -100,10 +100,10 @@ export class Match {
     f.yaw = i.yaw; f.pitch = clamp(i.pitch, -1.5, 1.5);
     for (const k of ['stun', 'slow', 'melee', 'spotted', 'wait']) f[k] = Math.max(0, f[k] - dt);
     if (f.vault) {
-      const v = f.vault; v.t += dt / 0.62; const k = Math.min(1, v.t), s = k * k * (3 - 2 * k);
+      const v = f.vault; v.t += dt / v.time; const k = Math.min(1, v.t), s = k * k * (3 - 2 * k);
       f.x = v.x + (v.to.x - v.x) * s; f.z = v.z + (v.to.z - v.z) * s; f.y = v.y + (v.to.y - v.y) * s + Math.max(0, Math.sin(Math.PI * Math.min(1, k * 1.05))) * 0.92; f.low = Math.min(1, f.low + dt * 6);
       f.vx = f.vz = f.vy = 0;
-      if (k >= 1) { f.vault = null; f.y = v.to.y; f.top = v.y; this.noise(f, 7); this.emit('land', { f }); }
+      if (k >= 1) { f.vault = null; f.y = v.to.y; f.top = v.y; this.noise(f, v.soft ? 2 : 7); this.emit('land', { f, soft: v.soft }); }
       return;
     }
     // flat on the floor: slower to get into than a crouch, and the legs need room too
@@ -132,7 +132,8 @@ export class Match {
     f.stepped += went;
     if (f.stepped > (running ? 1.35 : 0.95)) { f.stepped = 0; const loud = (running ? 11 : f.flat > 0.3 ? 1.5 : f.low > 0.5 ? 0 : f.pace < 1.95 ? 1.5 : 5) * f.tread; // slow is quiet, whichever way you do it
       if (loud) this.noise(f, loud); this.emit('step', { f, loud, inside: !!roomAt(f.x, f.z, f.y) }); }
-    if (i.vault && !f.was.vault && !holding && !f.flat) { const d = facing(f.yaw), to = f.air ? null : w.vaultSpot(f.x, f.z, d.x, d.z, f.y); if (to && (this.phase !== 'prep' || (f.team === 'defend' ? !!roomAt(to.x, to.z, to.y) : true))) { f.vault = { x: f.x, z: f.z, y: f.y, to, t: 0 }; this.breakGlassBetween(f, to); this.emit('vault', { f }); } }
+    if (i.vault && !f.was.vault && !holding && !f.flat) { const d = facing(f.yaw), to = f.air ? null : w.vaultSpot(f.x, f.z, d.x, d.z, f.y); if (to && (this.phase !== 'prep' || (f.team === 'defend' ? !!roomAt(to.x, to.z, to.y) : true))) { const soft = i.quiet || f.low > 0.6; f.vault = { x: f.x, z: f.z, y: f.y, to, t: 0, soft, time: soft ? 1.15 : 0.62 }; // slowly and carefully, or in one go
+      this.breakGlassBetween(f, to); this.emit('vault', { f }); } }
   }
   /** Is there space behind them for the legs? */
   roomToLie(f) { const s = Math.sin(f.yaw), c = Math.cos(f.yaw); return !f.vault && [0.5, 0.95].every((d) => this.world.fits(f.x + s * d, f.z + c * d, f.y, FLAT, 0.17)); }

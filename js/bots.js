@@ -46,6 +46,7 @@ export class Brain {
     if (m.phase === 'prep') goal = f.team === 'defend' ? this.swat(k, dt) ? null : this.settleIn(k) : null;
     else goal = f.team === 'attack' ? this.attack(k) : this.defend(k);
     if (this.foe && (this.sees || this.lost < 0.6)) this.fight(k, dt, goal); else { this.burst = 0; if (goal) this.go(goal, k, dt); this.idle(k); }
+    if (!this.moving && !f.busy && !f.flat && !k.prone && !k.use) k.lean = this.peek();
     this.gear(k);
     if (k.vault || k.melee || k.use || k.run || (this.way?.[0]?.via && this.moving) || (f.team === 'attack' && this.moving)) k.prone = false;
     this.steer(dt, k);
@@ -197,6 +198,15 @@ export class Brain {
     this.lookWait -= 1 / 60;
     if (this.lookWait <= 0 || !this.look) { this.lookWait = 1.4 + m.random() * 3; this.look = this.watch[Math.floor(m.random() ** 1.6 * this.watch.length)] ?? null; }
     if (this.look) this.want = this.look;
+  }
+  /** Round a corner with as little of themselves as possible: -1, 1, or 0 when it wouldn't help. */
+  peek() {
+    const { f, m } = this, at = this.foe && this.sees ? this.foe.eye : this.want && !this.want.keen ? this.want : null; if (!at) return this.foe ? this.leans ?? 0 : 0;
+    if (m.time < (this.leanAt ?? 0)) return this.leans ?? 0; this.leanAt = m.time + 0.35 + m.random() * 0.3; this.leans = 0;
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), y = f.y + 1.62 - 0.62 * f.low, put = (k, h) => ({ x: f.x + c * k, y: h, z: f.z - s * k }), far = Math.hypot(at.x - f.x, at.z - f.z), k2 = 1 - Math.min(0.3, 0.3 / (far || 1)); if (far < 1.2) return 0;
+    const to = (p) => ({ x: p.x + (at.x - p.x) * k2, y: p.y + (at.y - p.y) * k2, z: p.z + (at.z - p.z) * k2 }), clear = (p) => m.world.clear(p, to(p)), body = f.y + 1.2 - 0.45 * f.low;
+    for (const side of m.random() < 0.5 ? [1, -1] : [-1, 1]) { const head = put(side * 0.36, y - 0.07); if (m.world.clear(put(0, y), head) && clear(head) && !clear(put(-side * 0.16, body))) return (this.leans = side); }
+    return 0;
   }
   /** Doorways, windows and holes it can see from here, the nearest first. */
   findWatch() {

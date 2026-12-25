@@ -201,9 +201,9 @@ export class World {
     return { a, b };
   }
   panelAt(w, along) { // a stretch of 20 cells that starts on a whole metre
-    const n = Math.min(20, w.nu); let a = Math.round((along / CELL - n / 2) / 5) * 5;
-    a = Math.max(0, Math.min(w.nu - n, a));
-    return { a, b: a + n };
+    const n = Math.min(20, w.nu), u = along / CELL, mid = Math.round((u - n / 2) / 5) * 5, room = (a) => { for (let k = a; k < a + n; k++) if (!w.whole[10 * w.nu + k] || w.cells[10 * w.nu + k] === 2) return false; return true; };
+    for (const by of [0, 5, -5, 10, -10]) { const a = Math.max(0, Math.min(w.nu - n, mid + by)); if (u >= a && u <= a + n && room(a)) return { a, b: a + n }; } // next to a doorway it slides along until it fits
+    const a = Math.max(0, Math.min(w.nu - n, mid)); return { a, b: a + n };
   }
   canReinforce(w, along) {
     if (!w.soft || w.kind !== 'wall') return false;

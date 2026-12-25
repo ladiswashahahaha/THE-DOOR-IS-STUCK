@@ -13,7 +13,7 @@ import { listen, play, setVolume, wake, whirr } from './sound.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('view'), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const saved = (() => { try { return JSON.parse(localStorage.getItem('stuck') ?? '{}'); } catch { return {}; } })();
-const opts = { quality: null, sens: 1, aimsens: 0.85, fov: 84, bright: 1.25, full: 'on', volume: 0.7, crouch: 'hold', map: 'any', side: 'attack', skill: 'normal', ...saved };
+const opts = { quality: null, sens: 1, aimsens: 0.85, fov: 84, bright: 1.25, full: 'on', volume: 0.7, crouch: 'hold', lean: 'hold', map: 'any', side: 'attack', skill: 'normal', ...saved };
 const save = () => { try { localStorage.setItem('stuck', JSON.stringify(opts)); } catch { /* private window: fine */ } };
 
 const SHAKE = 1, cam = new Bodycam(), arms = new Arms(); let flying = null; // the drone you are driving, during the setup
@@ -49,7 +49,7 @@ function nextRound() {
 function cards() { $('ops').replaceChildren(...kits.cards(match.side)); if (thumbs) $('ops').querySelector('.on')?.focus(); }
 function begin() {
   demo = null; match.begin(kits.chosen(match.side)); view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
-  flying = match.drones.find((d) => d.f === match.player) ?? null; if (flying) { yaw = flying.yaw; pitch = 0; } cam.reset(match.player); arms.reset(match.player.yaw, 0); view.drones.hidden = flying; low = flat = soft = false;
+  flying = match.drones.find((d) => d.f === match.player) ?? null; if (flying) { yaw = flying.yaw; pitch = 0; } cam.reset(match.player); arms.reset(match.player.yaw, 0); view.drones.hidden = flying; low = flat = soft = false; tilt = 0;
 }
 /** Which building to play in. */
 function mapButtons() { const box = $('maps'), about = () => { $('mapabout').textContent = MAPS.find((m) => m.id === opts.map)?.about ?? 'A different building every match.'; }; if (opts.map !== 'any' && !MAPS.some((m) => m.id === opts.map)) opts.map = 'any'; box.replaceChildren(...[{ id: 'any', name: 'Any' }, ...MAPS].map((m) => { const b = document.createElement('button'); b.dataset.v = m.id; b.textContent = m.name; b.addEventListener('click', () => setTimeout(() => { about(); if (demo) attract(); })); return b; })); about(); }
@@ -81,9 +81,9 @@ const slow = (f) => { const z = 1 + (f.stats.zoom - 1) * f.ads; return (1 + (opt
 addEventListener('blur', () => { clearKeys(); pause(); }); addEventListener('contextmenu', (e) => e.preventDefault()); addEventListener('resize', () => view?.resize());
 
 // ---------- Keys ----------
-const down = new Set(), taps = new Set(); let low = false, flat = false, soft = false, holdB = 0; // crouched, lying down, walking quietly
+const down = new Set(), taps = new Set(); let low = false, flat = false, soft = false, holdB = 0, tilt = 0; // crouched, lying down, walking quietly
 const KEYS = { KeyW: 'ahead', ArrowUp: 'ahead', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyC: 'crouch', KeyZ: 'prone', KeyX: 'quiet', KeyQ: 'leanleft', KeyE: 'leanright', KeyF: 'use', KeyG: 'gadget', KeyV: 'melee', KeyR: 'reload', Space: 'vault', Digit1: 'gun1', Digit2: 'gun2', Tab: 'score', Mouse0: 'fire', Mouse2: 'aim', Mouse1: 'gadget', Mouse3: 'melee' };
-function press(what) { if (!what) return; if (!down.has(what)) taps.add(what); down.add(what); if (what === 'crouch' && (opts.crouch === 'toggle' || thumbs)) low = !low; if (what === 'crouch' && flat) { flat = false; if (opts.crouch === 'toggle' || thumbs) low = true; } if (what === 'prone') { flat = !flat; low = false; } if (what === 'quiet') soft = !soft; if ((what === 'run' && !down.has('aim')) || (what === 'vault' && flat)) { low = flat = soft = false; } }
+function press(what) { if (!what) return; if (!down.has(what)) taps.add(what); down.add(what); if (what === 'crouch' && (opts.crouch === 'toggle' || thumbs)) low = !low; if (what === 'crouch' && flat) { flat = false; if (opts.crouch === 'toggle' || thumbs) low = true; } if (what === 'prone') { flat = !flat; low = false; } if (what === 'quiet') soft = !soft; if (what === 'leanleft') tilt = tilt < 0 ? 0 : -1; if (what === 'leanright') tilt = tilt > 0 ? 0 : 1; if (what === 'run' && !down.has('aim')) tilt = 0; if ((what === 'run' && !down.has('aim')) || (what === 'vault' && flat)) { low = flat = soft = false; tilt = 0; } }
 function clearKeys() { down.clear(); taps.clear(); assist.reset(); }
 addEventListener('keydown', (e) => {
   if (screen !== 'play') { if (e.code === 'Escape') { if (screen === 'pause') resume(); else if (['settings', 'help', 'kit'].includes(screen)) GO.back(); else if (screen === 'setup') GO.title(); } return; }
@@ -98,7 +98,7 @@ addEventListener('wheel', (e) => { if (screen !== 'play') return; e.preventDefau
 /** What the player is doing right now. Quick taps between two frames still count. */
 function input(stickL) {
   const f = match.player, on = (k) => down.has(k) || taps.has(k); let x = on('right') - on('left'), z = on('back') - on('ahead'); if (stickL && (stickL.x || stickL.y)) { x = stickL.x; z = stickL.y; }
-  const swap = on('swap') || (taps.has('gun1') && f.gun !== 0) || (taps.has('gun2') && f.gun !== 1), i = { ...IDLE, x, z, yaw: flying ? yaw : arms.yaw, pitch: flying ? pitch : arms.pitch, run: on('run') || stairs > 0, crouch: opts.crouch === 'toggle' || thumbs ? low : on('crouch'), prone: flat, quiet: soft, lean: on('leanright') - on('leanleft'), fire: on('fire'), aim: on('aim'), reload: on('reload'), use: on('use'), melee: on('melee'), gadget: on('gadget'), swap, vault: on('vault') };
+  const swap = on('swap') || (taps.has('gun1') && f.gun !== 0) || (taps.has('gun2') && f.gun !== 1), i = { ...IDLE, x, z, yaw: flying ? yaw : arms.yaw, pitch: flying ? pitch : arms.pitch, run: on('run') || stairs > 0, crouch: opts.crouch === 'toggle' || thumbs ? low : on('crouch'), prone: flat, quiet: soft, lean: opts.lean === 'toggle' && !thumbs ? tilt : on('leanright') - on('leanleft'), fire: on('fire'), aim: on('aim'), reload: on('reload'), use: on('use'), melee: on('melee'), gadget: on('gadget'), swap, vault: on('vault') };
   return i;
 }
 /** The nearest button in that direction. */
@@ -146,7 +146,7 @@ function happened(m, me) {
     case 'ouch': play('spikes', at(e.f, 0.1)); play('ow', at(e.f)); break; case 'gnomeSaw': if (m.side === e.p.team) play('camera', null, 0.6); break; case 'gnomeDown': play('clink', at(e.p, 0.2)); break;
     case 'nope': if (e.f === me) hud.note(e.text, 1.4); break; case 'empty': case 'dry': if (e.f === me) play('dry'); break; case 'reload': play('reload', e.f === me ? null : at(e.f)); break; case 'swap': if (e.f === me) play('swap'); break;
     case 'vault': play('jump', e.f === me ? null : at(e.f)); break; case 'land': if (e.f === seen) cam.jolt(-1.6, 0.4, 1.1); play('land', e.f === me ? null : at(e.f, 0.1)); break;
-    case 'go': if (!demo) { play('go'); if (flying) { flying = null; whirr(null); yaw = me.yaw; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.post.fresh = true; low = flat = soft = false; clearKeys(); } } break;
+    case 'go': if (!demo) { play('go'); if (flying) { flying = null; whirr(null); yaw = me.yaw; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.post.fresh = true; low = flat = soft = false; tilt = 0; clearKeys(); } } break;
     case 'mark': if (e.d === flying) { play(e.f ? 'shutter' : 'ui'); } else if (e.f && m.side === e.d.team) play('ui'); break; case 'droneDown': E.impact({ at: e.at, n: { x: 0, y: 1, z: 0 }, hit: { kind: 'floor' }, soft: false }); play(e.d === flying ? 'static' : 'steel', e.d === flying ? null : e.at); break; case 'droneUp': if (e.d === flying) { yaw = e.d.yaw; pitch = 0; } break; case 'droneHop': play('jump', e.d === flying ? null : at(e.d, 0.1)); break;
     case 'finish': if (!demo) { play(e.mine ? 'win' : 'lose'); const b = $('banner'); b.hidden = false; b.firstElementChild.textContent = e.mine ? 'Round won' : 'Round lost'; b.firstElementChild.className = e.mine ? '' : 'bad'; b.lastElementChild.textContent = `${e.why}. ${m.score[0]} to ${m.score[1]}.`; } break;
   }

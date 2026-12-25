@@ -11,7 +11,7 @@ class Spring { constructor(stiff, calm) { Object.assign(this, { stiff, calm, x: 
 
 // what you hold catches a little more light than the same thing across the room, or dark gloves turn into a black shape
 const NEARER = new WeakMap();
-function near(m) { let c = NEARER.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.color.multiplyScalar(1.9); NEARER.set(m, c); } return c; }
+function near(m) { let c = NEARER.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.color.multiplyScalar(1.6); NEARER.set(m, c); } return c; }
 
 export class Hands {
   constructor(camera, models, f) {

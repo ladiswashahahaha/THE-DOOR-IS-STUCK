@@ -13,5 +13,6 @@ different-steps-on-wood-stone-leaves-gravel-and-mud, glass-break                
 50-rpg-sound-effects, Impact Sounds (https://kenney.nl/assets/impact-sounds)                                      Kenney
 crickets-ambient-noise-loopable   Wolfgang_        park-ambiences, cannon-fire   Thimras        radio-noise-1   Kresiek The Furry
 motor-sound-effect   EZduzziteh                    compressed-gas-leak-sfx   0new4y             camera   themightyglider
+breathing-tired   mikeask          heartbeat-sounds (made in a music program, not recorded)   bart
 
 The smoke alarm's chirp, the timer's beep and the ringing in your ears are made in code, because the real ones are plain tones too.

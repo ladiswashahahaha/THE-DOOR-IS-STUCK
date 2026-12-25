@@ -4,7 +4,7 @@
 import { TAKES } from './takes.js';
 import { roomAt, STOREY } from './map.js';
 
-let ctx = null, out = null, air = null, flat = null, rooms = null, volume = 0.7, night = null, ring = null;
+let ctx = null, out = null, soft = null, bang = null, flat = null, duck = null, volume = 0.84, night = null, ring = null;
 const ear = { x: 0, y: 1.6, z: 0, yaw: 0, world: null, stun: 0, space: 'mid', low: null };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), vary = (k) => 1 + (Math.random() - 0.5) * 2 * k;
 
@@ -58,25 +58,30 @@ const spaceAt = (x, y, z) => { const r = roomAt(x, z, y); if (!r) return 'yard';
 export function wake() {
   if (!ctx) {
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ctx = new A({ latencyHint: 'interactive' }); const eq = (type, f, gain = 0, q = 0.7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.gain.value = gain; n.Q.value = q; return n; };
-    out = ctx.createGain(); out.gain.value = volume; out.connect(ctx.destination); flat = ctx.createGain(); flat.gain.value = 0.5; flat.connect(out);
-    // a small microphone under a clip: no deep bass, a bit sharp, and it overloads and turns itself down when a gun goes off
-    air = ctx.createGain(); ear.low = eq('lowpass', 20000); const drive = ctx.createWaveShaper(), hold = ctx.createDynamicsCompressor(), end = ctx.createWaveShaper(), up = ctx.createGain();
-    const bend = (k) => Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 4 * k) / k), clip = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 1.5) * 0.95);
-    const into = ctx.createGain(); into.gain.value = 0.25; drive.curve = bend(1.1); drive.oversample = '2x'; hold.threshold.value = -12; hold.knee.value = 8; hold.ratio.value = 4; hold.attack.value = 0.003; hold.release.value = 0.32; up.gain.value = 1.15; end.curve = clip;
-    air.connect(ear.low).connect(eq('highpass', 70)).connect(eq('peaking', 2700, 2.5, 0.8)).connect(eq('lowpass', 13000)).connect(into).connect(drive).connect(hold).connect(up).connect(end).connect(out);
-    rooms = {}; for (const [name, ir, gain] of [['small', echo(3, 3.4, 2.7, 0.78, 0.42), 0.8], ['mid', echo(7.5, 7, 2.8, 0.76, 0.6), 0.75], ['big', echo(15, 9, 2.9, 0.82, 1.05), 0.8], ['yard', street(), 0.6]]) { const c = ctx.createConvolver(), g = ctx.createGain(); c.buffer = ir; g.gain.value = gain; c.connect(g).connect(air); rooms[name] = c; }
+    const bend = (k) => Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 4 * k) / k), level = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; }, press = (from, knee, ratio, attack, release) => { const c = ctx.createDynamicsCompressor(); c.threshold.value = from; c.knee.value = knee; c.ratio.value = ratio; c.attack.value = attack; c.release.value = release; return c; };
+    // the last step only touches what would be too loud for the speakers
+    const last = ctx.createWaveShaper(); last.curve = Float32Array.from({ length: 4097 }, (_, i) => { const v = (i / 2048 - 1) * 2, a = Math.abs(v); return Math.sign(v) * (a < 0.7 ? a : 0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); });
+    out = level(volume); last.connect(out).connect(ctx.destination); const half = level(0.5); half.connect(last); flat = level(0.5); flat.connect(half); ear.low = eq('lowpass', 20000); ear.low.connect(half);
+    // a small microphone under a clip: no deep bass, a bit sharp, easily overloaded, and turned down by a gun going off
+    const air = level(1), drive = ctx.createWaveShaper(), clip = ctx.createWaveShaper(); drive.curve = bend(1.1); drive.oversample = '2x'; clip.curve = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 1.5) * 0.95); duck = level(1);
+    air.connect(eq('highpass', 70)).connect(eq('peaking', 2700, 2.5, 0.8)).connect(eq('lowpass', 13000)).connect(level(0.25)).connect(drive).connect(press(-12, 8, 4, 0.003, 0.32)).connect(level(1.15)).connect(clip).connect(level(0.5)).connect(duck).connect(ear.low);
+    // gunfire and explosions have a way of their own, with their full weight and nothing that distorts, however many go off at once
+    const blast = level(0.42); blast.connect(eq('highpass', 36)).connect(eq('lowshelf', 130, 4)).connect(eq('peaking', 2400, 2, 0.8)).connect(press(-12, 10, 4, 0.001, 0.25)).connect(level(2.6)).connect(ear.low);
+    soft = { to: air, rooms: {} }; bang = { to: blast, rooms: {} };
+    for (const [name, ir, gain] of [['small', echo(3, 3.4, 2.7, 0.78, 0.42), 0.8], ['mid', echo(7.5, 7, 2.8, 0.76, 0.6), 0.75], ['big', echo(15, 9, 2.9, 0.82, 1.05), 0.8], ['yard', street(), 0.6]]) for (const bus of [soft, bang]) { const c = ctx.createConvolver(); c.buffer = ir; c.connect(level(gain)).connect(bus.to); bus.rooms[name] = c; }
     loading.then(nightfall);
   }
   ctx.resume?.();
 }
 /** Crickets and wind, behind the walls when you are indoors. */
 function nightfall() {
-  if (!banks.night) return; const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 600; g.gain.value = 0; f.connect(g).connect(air);
+  if (!banks.night) return; const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 600; g.gain.value = 0; f.connect(g).connect(soft.to);
   for (const [name, gain] of [['crickets', 0.1], ['wind', 0.5]]) { const s = round(name), v = ctx.createGain(); v.gain.value = gain; s.connect(v).connect(f); s.start(0, s.loopStart); }
   night = { f, g };
 }
 function round(name) { const k = pick(name), s = ctx.createBufferSource(); s.buffer = k.buffer; s.loop = true; s.loopStart = k.from; s.loopEnd = k.from + k.length; return s; }
-export const setVolume = (v) => { volume = v; if (out) out.gain.value = v; };
+/** v: the slider, 0 to 1. Ears count in steps, so half the slider is not half the power. */
+export const setVolume = (v) => { volume = Math.sqrt(v); if (out) out.gain.value = volume; };
 /** Where the microphone is. stun: ears ringing, seconds left. */
 export function listen(x, y, z, yaw, world, stun) {
   Object.assign(ear, { x, y, z, yaw, world }); if (!ctx) return; const now = ctx.currentTime; ear.space = spaceAt(x, y - 0.3, z);
@@ -114,21 +119,24 @@ function around(at) { const p = flood(ear.world), room = roomAt(at.x, at.z, at.y
 /** Walls and floors in a straight line. */
 function walls(at, d) { let n = 0; if (!ear.world || d < 0.8) return 0; let { x, y, z } = ear, left = d; const u = [(at.x - x) / d, (at.y - y) / d, (at.z - z) / d]; for (let k = 0; k < 4 && left > 0.25; k++) { const h = ear.world.ray(x, y, z, ...u, left - 0.15, true); if (!h) break; n += h.kind === 'glass' ? 0.6 : h.kind === 'box' ? 0.4 : h.kind === 'floor' || h.kind === 'ceiling' ? 1.4 : 1; const s = h.t + 0.35; x += u[0] * s; y += u[1] * s; z += u[2] * s; left -= s; } return n; }
 
+/** A bang makes the microphone turn everything else down for a moment. */
+function flinch(heard) { const now = ctx.currentTime, k = clamp(1 - heard * 0.32, 0.3, 1); if (k > 0.95) return; duck.gain.cancelScheduledValues(now); duck.gain.setTargetAtTime(k, now, 0.004); duck.gain.setTargetAtTime(1, now + 0.12, 0.16); }
+
 let busy = 0;
 /** One way in for a sound: from a direction, this loud and this dull, with the echo of the room it was made in. */
-function lane(p, gain, dull, wet, space) {
+function lane(p, gain, dull, wet, space, bus) {
   const g = ctx.createGain(), f = ctx.createBiquadFilter(), dx = p.x - ear.x, dy = p.y - ear.y, dz = p.z - ear.z, d = Math.hypot(dx, dy, dz) || 1, c = Math.cos(ear.yaw), s = Math.sin(ear.yaw), n = ctx.createPanner(), k = Math.min(1, d / 0.7), pos = [((dx * c - dz * s) / d) * k, (dy / d) * k, ((dx * s + dz * c) / d) * k - (1 - k)];
   g.gain.value = gain; f.type = 'lowpass'; f.frequency.value = clamp(dull, 180, 20000); f.Q.value = 0.4; n.panningModel = busy < 22 ? 'HRTF' : 'equalpower'; n.rolloffFactor = 0; if (n.positionX) { n.positionX.value = pos[0]; n.positionY.value = pos[1]; n.positionZ.value = pos[2]; } else n.setPosition(...pos);
-  g.connect(f); f.connect(n).connect(air); const w = ctx.createGain(); w.gain.value = wet; f.connect(w).connect(rooms[space]); return g;
+  g.connect(f); f.connect(n).connect(bus.to); const w = ctx.createGain(); w.gain.value = wet; f.connect(w).connect(bus.rooms[space]); return g;
 }
-/** Where a sound goes. at: null for something in your own hands. reach: metres until it is a good deal quieter. Returns { to, far, shut } or null when it can't be heard. */
-function place(at, loud, reach) {
-  if (!at) { const g = ctx.createGain(), w = ctx.createGain(); g.gain.value = loud; w.gain.value = ear.space === 'yard' ? 0.45 : 0.5; g.connect(air); g.connect(w).connect(rooms[ear.space]); return { to: g, far: 0, shut: 0 }; }
+/** Where a sound goes. at: null for something in your own hands. reach: metres until it is a good deal quieter. bus: soft, or bang for gunfire. Returns { to, far, shut, heard } or null when it can't be heard. */
+function place(at, loud, reach, bus = soft) {
+  if (!at) { const g = ctx.createGain(), w = ctx.createGain(); g.gain.value = loud; w.gain.value = ear.space === 'yard' ? 0.45 : 0.5; g.connect(bus.to); g.connect(w).connect(bus.rooms[ear.space]); return { to: g, far: 0, shut: 0, heard: loud }; }
   const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z); if (d > reach * 2.4) return null;
   const fade = (m) => loud / (1 + (m / reach) ** 1.6 * 4), n = walls(at, d), space = spaceAt(at.x, at.y - 0.3, at.z), to = ctx.createGain(); let any = 0;
-  const g = fade(d) * 0.48 ** n; if (g > 0.004) { any = g; const l = lane(at, g, (19000 / (1 + d * 0.05)) * (n ? 0.2 * 0.45 ** (n - 1) : 1), 0.35 + Math.min(0.5, d * 0.03), space); to.connect(l); }
-  if (n && ear.world) { const r = around(at); if (r) { const h = fade(r.d) * 0.86 ** r.bends * 0.55 ** r.stuff; if (h > 0.004) { const l = lane(r.gap, h, ((15000 / (1 + r.d * 0.05)) * 0.72 ** r.bends) * 0.3 ** r.stuff, 0.6 + Math.min(0.5, r.d * 0.03), space); to.connect(l); any = Math.max(any, h); } } }
-  return any ? { to, far: d, shut: n } : null;
+  const g = fade(d) * 0.48 ** n; if (g > 0.004) { any = g; const l = lane(at, g, (19000 / (1 + d * 0.05)) * (n ? 0.2 * 0.45 ** (n - 1) : 1), 0.35 + Math.min(0.5, d * 0.03), space, bus); to.connect(l); }
+  if (n && ear.world) { const r = around(at); if (r) { const h = fade(r.d) * 0.86 ** r.bends * 0.55 ** r.stuff; if (h > 0.004) { const l = lane(r.gap, h, ((15000 / (1 + r.d * 0.05)) * 0.72 ** r.bends) * 0.3 ** r.stuff, 0.6 + Math.min(0.5, r.d * 0.03), space, bus); to.connect(l); any = Math.max(any, h); } } }
+  return any ? { to, far: d, shut: n, heard: any } : null;
 }
 
 // ---------- What there is to hear ----------
@@ -146,7 +154,7 @@ const S = {
   jump: [0.32, 5, ['cloth', 1, 0, 1, 0.1], ['strap', 0.4, 0.1, 1, 0.1]], land: [0.6, 9, ['land', 1, 0, 1, 0.06]], drone: [0.16, 7, ['clink', 0.6, 0, 1.5, 0.08], ['land', 0.5, 0, 1.8, 0.08]], shutter: [0.3, 5, ['shutter', 1, 0, 1, 0]], static: [0.35, 6, ['radio', 1, 0, 1, 0.05], ['radio', 0.7, 0.28, 0.9, 0.05], ['steel', 1, 0, 1, 0.05]],
 };
 // Only for you, straight from the speakers: the radio on your shoulder and the menu.
-const RADIO = { go: [['click', 0.5, 0], ['radio', 0.3, 0.03], ['click', 0.4, 0.34]], win: [['click', 0.5, 0], ['radio', 0.28, 0.03], ['click', 0.4, 0.34], ['radio', 0.2, 0.5], ['click', 0.4, 0.8]], lose: [['click', 0.5, 0], ['radio', 0.28, 0.03], ['radio', 0.2, 0.33], ['click', 0.3, 0.64]], ui: [['click', 0.35, 0]], spotted: [['click', 0.5, 0], ['radio', 0.16, 0.02]] };
+const RADIO = { go: [['click', 0.5, 0], ['radio', 0.3, 0.03], ['click', 0.4, 0.34]], win: [['click', 0.5, 0], ['radio', 0.28, 0.03], ['click', 0.4, 0.34], ['radio', 0.2, 0.5], ['click', 0.4, 0.8]], lose: [['click', 0.5, 0], ['radio', 0.28, 0.03], ['radio', 0.2, 0.33], ['click', 0.3, 0.64]], ui: [['click', 0.35, 0]], spotted: [['click', 0.5, 0], ['radio', 0.16, 0.02]], kill: [['kill', 1.5, 0.07]] };
 // The two that really are electronic: a smoke alarm with a dying battery, and a timer.
 const BEEPS = { chirp: [0.3, 24, [[3150, 0.085, 0.8], [6300, 0.085, 0.16], [9450, 0.085, 0.12]]], beep: [0.22, 9, [[2050, 0.055, 0.7], [4100, 0.055, 0.2]]] };
 
@@ -157,20 +165,23 @@ export function play(name, at = null, loud = 1, wait = 0) {
   if (!ready()) return; const now = ctx.currentTime + 0.002 + wait;
   if (RADIO[name]) { for (const [take, gain, later] of RADIO[name]) start(flat, take, now + later, gain * loud, 1); return; }
   const b = BEEPS[name], s = b ?? S[name]; if (!s || (busy > 44 && s[0] * loud < 0.9)) return;
-  const p = place(at, s[0] * loud, s[1]); if (!p) return;
+  const big = name === 'boom' || name === 'flash', p = place(at, s[0] * loud, s[1], big ? bang : soft); if (!p) return; if (big) flinch(p.heard);
   if (b) { for (const [f, len, v] of b[2]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(v, now + 0.002); g.gain.setValueAtTime(v, now + len); g.gain.linearRampToValueAtTime(0, now + len + 0.004); o.connect(g).connect(p.to); o.start(now); o.stop(now + len + 0.01); } count(0.1); return; }
   let len = 0; for (const [take, gain, later, rate, k] of s.slice(2)) len = Math.max(len, later + start(p.to, take, now + later, gain, rate * vary(k))); count(len + wait);
 }
 
-const LOUD = { rifle: 2.1, lmg: 2.3, smg: 1.7, autopistol: 1.6, pistol: 1.8, revolver: 2.3, shotgun: 2.6, marksman: 2.7 }, FAR = { rifle: 32, lmg: 34, smg: 27, autopistol: 26, pistol: 28, revolver: 34, shotgun: 36, marksman: 38 };
+const LOUD = { rifle: 2.3, lmg: 2.3, smg: 1.7, autopistol: 1.6, pistol: 1.8, revolver: 2.3, shotgun: 2.6, marksman: 2.7 }, FAR = { rifle: 32, lmg: 34, smg: 27, autopistol: 26, pistol: 28, revolver: 34, shotgun: 36, marksman: 38 };
+/** Many shots at once: each gives way a little, so that together they stay clean. */
+let crowd = 0, lastShot = 0;
+function share(now) { crowd = crowd * Math.exp((lastShot - now) / 0.25) + 1; lastShot = now; return 1 / Math.sqrt(Math.max(1, crowd / 1.8)); }
 /** A shot. id: which gun. at: null for your own. floor: what the empty case lands on. */
 export function shot(id, quiet, at = null, floor = null) {
-  if (!ready()) return; const now = ctx.currentTime + 0.001, small = id === 'smg' || id === 'autopistol' || id === 'pistol', p = place(at, quiet ? (small ? 0.5 : 0.62) : LOUD[id] ?? 2, quiet ? 9 : FAR[id] ?? 30); if (!p) return;
+  if (!ready()) return; const now = ctx.currentTime + 0.001, small = id === 'smg' || id === 'autopistol' || id === 'pistol', p = place(at, quiet ? (small ? 0.5 : 0.62) : (LOUD[id] ?? 2) * (at ? 1.45 : 1), quiet ? 9 : FAR[id] ?? 30, quiet ? soft : bang); if (!p) return; if (!quiet) { flinch(p.heard); p.to.gain.value *= 1 - (1 - share(now)) * clamp(p.heard, 0, 1); }
   if (quiet) count(start(p.to, small ? 'hush_small' : 'hush', now, 1, vary(0.03)));
   else { // from far away it is another sound: less crack, more of the neighbourhood
     const k = at ? clamp((p.far - 7) / 24 + (p.shut ? 0.25 : 0), 0, 1) : 0; if (k < 0.98) start(p.to, id, now, Math.sqrt(1 - k), vary(0.025)); if (k > 0.02) start(p.to, id + '_far', now, Math.sqrt(k), vary(0.025)); else if (ear.space === 'yard') start(p.to, id + '_far', now, 0.3, vary(0.025)); count(0.6);
   }
-  if (id === 'shotgun') start(p.to, 'pump', now + 0.24, at ? 0.12 : 0.1, 1);
+  if (id === 'shotgun') { const c = place(at, 0.4, 8); if (c) start(c.to, 'pump', now + 0.24, 1, 1); }
   if (id !== 'revolver' && (floor === 'wood' || floor === 'tile') && p.far < 7 && busy < 34) { const c = place(at, floor === 'tile' ? 0.09 : 0.06, 4); if (c) start(c.to, 'casing', now + (id === 'shotgun' ? 0.75 : 0.42) + Math.random() * 0.2, 1, (id === 'shotgun' ? 0.45 : small ? 1.1 : 0.9) * vary(0.1)); }
 }
 /** A bullet going past your head: the crack comes before the bang. at: where it was nearest. */
@@ -190,10 +201,19 @@ export function handle(id, step, at = null, floor = null) {
   const p = place(at, 0.34 * gain * (hush ? 0.35 : 1), 6); if (p) count(start(p.to, where[name] ? name : 'strap', ctx.currentTime + 0.001, 1, vary(0.03) * (hush ? 0.8 : 1)));
 }
 
+/** Badly hurt: heavy breathing, and your heart in your ears. Call it every frame. level: 0 healthy, 1 nearly dead. Returns how strong the heartbeat is right now, 0 to 1. */
+const body = { breath: 0, beat: 0 };
+export function hurting(level) {
+  if (!(level > 0.02) || !ready()) { body.breath = body.beat = 0; return 0; } const now = ctx.currentTime, k = Math.min(1, level);
+  if (now >= body.breath) { body.breath = now + (2.1 - 0.95 * k) * vary(0.08); const g = ctx.createGain(); g.gain.value = 1; g.connect(soft.to); start(g, 'breath', now + 0.01, 0.1 + 0.22 * k, vary(0.05)); }
+  if (now >= body.beat) { body.beat = now + 60 / (78 + 62 * k); body.at = now; start(flat, 'heart', now + 0.01, 0.12 + 0.24 * k, 1 + 0.15 * k); }
+  const t = now - body.at; return k * Math.max(Math.exp(-t * 11) * 0.6, t > 0.28 ? Math.exp(-(t - 0.28) * 9) : 0);
+}
+
 /** The motors of the drone you drive, higher as it goes faster. null switches them off. */
 let motor = null;
 export function whirr(speed) {
   if (!ctx) return; const now = ctx.currentTime; if (speed === null) { if (motor) { const m = motor; motor = null; m.g.gain.setTargetAtTime(0, now, 0.05); m.s.stop(now + 0.4); } return; }
-  if (!motor) { if (!banks.night) return; const s = round('motor'), g = ctx.createGain(); g.gain.value = 0; s.connect(g).connect(air); s.start(0, s.loopStart); motor = { s, g }; }
+  if (!motor) { if (!banks.night) return; const s = round('motor'), g = ctx.createGain(); g.gain.value = 0; s.connect(g).connect(soft.to); s.start(0, s.loopStart); motor = { s, g }; }
   motor.s.playbackRate.setTargetAtTime(0.55 + speed * 0.28, now, 0.07); motor.g.gain.setTargetAtTime(speed > 0.15 ? 0.05 + speed * 0.03 : 0, now, 0.07);
 }

@@ -5,6 +5,7 @@ import { World, DUCK } from '../js/world.js';
 import { Match, IDLE } from '../js/match.js';
 import { ABILITIES, GUNS, OPS, PARTS, POINTS, RULES, opsOf } from '../js/ops.js';
 import { abilitiesOf, clean, spent, tune } from '../js/loadout.js';
+import { RAM, ramming } from '../js/acts.js';
 import { MAPS, MAP, SITES, SPAWNS, ROOMS, STOREY, roomAt, useMap } from '../js/map.js';
 
 const dice = (n) => () => { n = (n * 1664525 + 1013904223) % 4294967296; return n / 4294967296; };
@@ -155,8 +156,13 @@ test('parts change the gun', () => {
 test('a door wedge adds three kicks, a ram opens it anyway', () => {
   const m = alone('defend', custom({ ability: 'wedge' })), door = m.world.doors.find((d) => d.opening.axis === 'x' && !d.opening.ext), kicks = door.kicks; place(m.player, door.opening.x, door.opening.at - 1, Math.PI, door.opening.y);
   run(m, 0.05, { gadget: true }); run(m, 2.2); assert.equal(door.kicks, kicks + 3); assert.equal(m.player.gadgets, 2); run(m, 0.05, { gadget: true }); assert.equal(m.player.busy, null);
-  const n = alone('attack', custom({ ability: 'ram' })), d2 = n.world.doors.find((d) => d.opening.axis === 'x' && !d.opening.ext); place(n.player, d2.opening.x, d2.opening.at - 1, Math.PI, d2.opening.y); run(n, 0.05, { gadget: true }); run(n, 1.1); assert.ok(d2.open);
-  const b = alone('attack', custom({ ability: 'ram' })), o = b.world.openings.find((q) => q.type !== 'window' && !q.ext && q.axis === 'x' && b.world.canBoard(q)); b.world.board(o, 1); assert.ok(b.world.boarded(o)); place(b.player, o.x, o.at - 1, Math.PI, o.y); run(b, 0.05, { gadget: true }); run(b, 1.1); assert.equal(b.world.boarded(o), false);
+  const n = alone('attack', custom({ ability: 'ram' })), d2 = n.world.doors.find((d) => d.opening.axis === 'x' && !d.opening.ext); place(n.player, d2.opening.x, d2.opening.at - 1, Math.PI, d2.opening.y); run(n, 0.05, { gadget: true }); run(n, 1.2); assert.ok(!d2.open, 'not before it lands'); run(n, 0.3); assert.ok(d2.open);
+  const b = alone('attack', custom({ ability: 'ram' })), o = b.world.openings.find((q) => q.type !== 'window' && !q.ext && q.axis === 'x' && b.world.canBoard(q)); b.world.board(o, 1); assert.ok(b.world.boarded(o)); place(b.player, o.x, o.at - 1, Math.PI, o.y); run(b, 0.05, { gadget: true }); run(b, 1.5); assert.equal(b.world.boarded(o), false);
+});
+test('a ram touches what it hits at the moment it breaks it, from full speed', () => {
+  const nose = (t) => { const r = ramming(t); return r.off - 0.26 * RAM.size[2]; }, h = 0.02;
+  assert.ok(Math.abs(nose(RAM.hit)) < 0.03); for (let t = RAM.back; t < RAM.hit - 0.03; t += h) assert.ok(nose(t) > 0.02, `clear of it at ${t}`);
+  const speed = (t) => (nose(t - h) - nose(t)) / h; assert.ok(speed(RAM.hit) > 4); assert.ok(speed(RAM.hit) > speed(RAM.go + 0.1) * 1.5); assert.ok(ramming(RAM.go - 0.05).back > 0.95);
 });
 test('nobody sees through smoke until it clears', () => {
   const m = alone('attack', custom({ ability: 'smoke' })), a = { x: 14.8, y: 1.6, z: 7.2 }, b = { x: 23, y: 1.6, z: 7.2 }; assert.ok(m.sees(a, b)); m.cloud({ x: 19, z: 7.2, y: 0, r: 3.2, life: 14, by: m.player }); run(m, 2); assert.ok(!m.sees(a, b)); assert.ok(m.world.clear(a, b)); run(m, 13); assert.ok(m.sees(a, b));
@@ -178,7 +184,7 @@ test('gadgets upstairs stay upstairs', () => {
 });
 test('a ram opens a thin wall on an upper floor', () => {
   const m = alone('attack', custom({ ability: 'ram' })), w = m.world; let done = false;
-  for (const wall of w.walls) { if (done || wall.kind !== 'wall' || wall.ext || !wall.soft || wall.y < 1) continue; for (let k = wall.from + 1; k < wall.to - 1 && !done; k += 0.5) { const x = wall.axis === 'x' ? k : wall.at - 0.8, z = wall.axis === 'x' ? wall.at - 0.8 : k; if (!w.canReinforce(wall, k - wall.from) || !w.fits(x, z, wall.y, 1.8, 0.35) || Math.abs(w.floorAt(x, z, wall.y + 0.1) - wall.y) > 0.05) continue; done = true; const yaw = wall.axis === 'x' ? Math.PI : -Math.PI / 2, d = wall.axis === 'x' ? [0, 1] : [1, 0]; place(m.player, x, z, yaw, wall.y); run(m, 0.05, { gadget: true, yaw }); run(m, 1.1, { yaw }); assert.equal(w.ray(x, wall.y + 1, z, d[0], 0, d[1], 1.2), null, wall.id); } }
+  for (const wall of w.walls) { if (done || wall.kind !== 'wall' || wall.ext || !wall.soft || wall.y < 1) continue; for (let k = wall.from + 1; k < wall.to - 1 && !done; k += 0.5) { const x = wall.axis === 'x' ? k : wall.at - 0.8, z = wall.axis === 'x' ? wall.at - 0.8 : k; if (!w.canReinforce(wall, k - wall.from) || !w.fits(x, z, wall.y, 1.8, 0.35) || Math.abs(w.floorAt(x, z, wall.y + 0.1) - wall.y) > 0.05) continue; done = true; const yaw = wall.axis === 'x' ? Math.PI : -Math.PI / 2, d = wall.axis === 'x' ? [0, 1] : [1, 0]; place(m.player, x, z, yaw, wall.y); run(m, 0.05, { gadget: true, yaw }); run(m, 1.5, { yaw }); assert.equal(w.ray(x, wall.y + 1, z, d[0], 0, d[1], 1.2), null, wall.id); } }
   assert.ok(done);
 });
 test('the player brings their own loadout and a bot steps aside for it', () => { const m = begin('defend', custom({ ability: 'camera' })); assert.equal(m.team('defend').length, 5); assert.equal(m.team('defend').filter((f) => f.gadget === 'camera').length, 1); });

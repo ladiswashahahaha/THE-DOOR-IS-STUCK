@@ -1,6 +1,6 @@
 // How a kick and a blow with the gun go, second by second. match.js moves the body with it and hits when it says so;
 // people.js, hands.js and bodycam.js pose the leg, the gun and the camera with the same numbers.
-const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }, clamp01 = (t) => Math.max(0, Math.min(1, t)), mix = (a, b, t) => a + (b - a) * t;
 /** How badly somebody is hurt: 0 down to half their health, 1 when nearly dead. Their hands shake with it, and everything they do with them takes longer. */
 export const weak = (f) => (f.alive ? Math.max(0, Math.min(1, (0.5 - f.hp / f.max) / 0.4)) : 0);
 /** How fast shaking hands get on. */
@@ -69,12 +69,26 @@ export function tossing(s) {
   if (!s) return null; const { t } = s, U = TOSS; return { fetch: smooth(t / 0.24) * (1 - smooth((t - 0.26) / 0.18)), show: smooth((t - 0.26) / 0.16) * (1 - smooth((t - U.pin - 0.04) / 0.16)), pulled: t > U.pin, pull: smooth((t - U.pin + 0.06) / 0.16) * (1 - smooth((t - U.pin - 0.16) / 0.2)), wind: smooth((t - U.pin - 0.04) / 0.26) * (1 - smooth((t - U.out + 0.13) / 0.12)), fling: smooth((t - U.out + 0.13) / 0.15), home: smooth(t / 0.2) * (1 - smooth((t - U.out - 0.14) / (U.time - U.out - 0.16))), held: t > 0.22 && t < U.out };
 }
 
+// ---------- The battering ram ----------
+// Sixteen kilos on two handles. It swings from the shoulders like a pendulum, the legs bring it up to speed, the door stops it
+// dead, and when the door is gone it pulls whoever holds it along.
+export const RAM = { time: 2.35, back: 0.42, go: 1.06, hit: 1.36, size: [1.25, 1.25, 1.75], far: 1.24, near: 0.86, through: 0.66 };
+/** back: how far it is drawn back. go: how far into the swing, 1 at the moment it lands. hit: the shock of that, dying away.
+    after: how far it has pulled them on. down: it is put away. body: how far they stand from what they hit. off, y, side, tip:
+    where the ram is: metres from the wall, above the floor and to the right, and how far its nose points down. */
+export function ramming(t) {
+  const B = RAM, up = smooth(t / 0.4), back = smooth((t - B.back) / (B.go - B.back - 0.04)), go = clamp01((t - B.go) / (B.hit - B.go)) ** 2, past = t - B.hit, after = smooth((past - 0.07) / 0.3), down = smooth((past - 0.42) / 0.5), hit = past > 0 ? Math.exp(-past * 9) : 0;
+  const step = clamp01((t - B.go + 0.1) / (B.hit - B.go + 0.1)) ** 1.6, body = mix(B.far + 0.05 * back, B.near, step) - (B.near - B.through) * after;
+  const nose = 0.26 * B.size[2], reach = mix(mix(0.36, 0.0, back), B.near - nose + 0.015, go) + after * 0.17 - down * 0.32 - (past > 0 && past < 0.2 ? Math.sin((past / 0.2) * Math.PI) * 0.05 : 0); // a little bounce before it goes through
+  return { back: back * (1 - go), go, hit, after: after * (1 - down), down, up, body, off: body - reach, side: mix(mix(0.25, 0.31, back), 0.15, go) + after * 0.04 + down * 0.1, y: 0.55 + up * 0.25 + (back * 0.1 + 0.02) * (1 - go) - Math.sin(go * Math.PI) * 0.03 + go * 0.14 - after * 0.1 - down * 0.4, tip: (1 - up) * 0.3 + back * (1 - go) * 0.2 - go * 0.05 * (1 - after) + after * 0.22 };
+}
+
 // ---------- Jobs that keep both hands busy ----------
 const BEAT = 0.42; // one blow of the hammer, as match.js counts them
 /** Where the hands are during a job, in metres from the spot being worked on: [right, up, out towards the worker]. tool: what the right hand holds, way: which way it points. */
 export function work(b, out) {
   out ??= { L: [0, 0, 0], R: [0, 0, 0], way: [0, 1, 0], tool: null, rise: 0, item: null, put: null, size: 1, tip: 0 }; const n = b.t / BEAT, p = n - Math.floor(n), lift = p < 0.62 ? smooth(p / 0.62) : 1 - ((p - 0.62) / 0.38) ** 2, k = Math.min(1, b.t / b.time), set = (L, R, way = [0, 1, 0], tool = null) => { out.L = L; out.R = R; out.way = way; out.tool = tool; };
-  out.rise = 0; out.item = null; out.put = null; out.size = 1; out.tip = 0; out.roll = 0; const at = Math.floor(n) % 2 ? 0.17 : -0.12, next = (Math.floor(n) + 1) % 2 ? 0.17 : -0.12, side = at + (next - at) * smooth(p / 0.62), hum = Math.sin(b.t * 90) * 0.0025, push = Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.5);
+  out.rise = 0; out.item = null; out.put = null; out.size = 1; out.carry = false; out.tip = 0; out.roll = 0; const at = Math.floor(n) % 2 ? 0.17 : -0.12, next = (Math.floor(n) + 1) % 2 ? 0.17 : -0.12, side = at + (next - at) * smooth(p / 0.62), hum = Math.sin(b.t * 90) * 0.0025, push = Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.5);
   switch (b.kind) {
     case 'board': out.rise = -0.45 + k * 0.85; set([side - 0.27, 0.05, 0.05], [side + 0.03, -0.2 + lift * 0.16, 0.09 + lift * 0.2], [0, 1, -0.25 + lift * 1.3], 'hammer'); break;
     case 'unboard': out.rise = 0.35 - k * 0.7; { const pull = Math.max(0, Math.sin(n * Math.PI)); set([side - 0.1, 0.1 - pull * 0.1, 0.16 + pull * 0.12], [side + 0.12, -0.12 - pull * 0.14, 0.2 + pull * 0.17], [-0.6, 0.55 + pull * 0.3, -0.7 + pull * 0.7], 'bar'); } break;
@@ -96,8 +110,8 @@ export function work(b, out) {
       const up = 1 - smooth(k / 0.45), turn = Math.sin(smooth((k - 0.5) / 0.35) * Math.PI * 2) * 0.05; out.item = 'gnomecam'; out.put = [0, up * 0.32 - 0.04, up * 0.12]; set([-0.1, 0.16 + up * 0.32, 0.01 + up * 0.12 + turn], [0.1, 0.12 + up * 0.32, 0.01 + up * 0.12 - turn]); break; }
     case 'tripwire': { // a peg in each hand, the wire between them: one is pushed in, then the other
       const one = smooth((k - 0.16) / 0.2), two = smooth((k - 0.52) / 0.2), up = 1 - smooth(k / 0.18), a = Math.max(0, Math.sin(b.t * 15)) * 0.045; out.item = 'tripwire'; out.put = [0, -0.02 + up * 0.22 + (1 - one) * 0.05 + (1 - two) * 0.05, 0]; out.roll = (two - one) * 0.12; set([-0.4 + up * 0.15, 0.16 + up * 0.2 + (1 - one) * 0.1 + (k > 0.2 && k < 0.5 ? a : 0), 0.03], [0.4 - up * 0.15, 0.16 + up * 0.2 + (1 - two) * 0.12 + (k > 0.56 && k < 0.88 ? a : 0), 0.03]); break; }
-    case 'ram': { // back as far as it goes, and then the whole weight behind it
-      const T = b.t, up = 1 - smooth(T / 0.3), back = smooth((T - 0.16) / 0.44), go = Math.min(1, Math.max(0, (T - 0.62) / 0.33)) ** 2.4, after = smooth((T - 1.0) / 0.4), d = 0.55 + back * 0.17 * (1 - go) - go * 0.27 + after * 0.22, y = -0.02 - up * 0.3 + back * 0.03 * (1 - go) - after * 0.35; out.item = 'ram'; out.put = [0, y - 0.1, d]; out.tip = back * (1 - go) * 0.12; set([-0.045, y + 0.06, d - 0.08], [0.045, y + 0.06, d + 0.12]); break; }
+    case 'ram': { // hanging from both hands: the right one on the handle at the back, the left one on the handle in front
+      const R = ramming(b.t), tip = Math.sin(R.tip); out.item = 'ram'; out.size = RAM.size; out.tip = R.tip; out.carry = true; out.put = [R.side, R.y - 1.2, R.off]; const grip = (h) => [R.side, R.y - 1.2 + 0.158 * RAM.size[1] - tip * h, R.off - h]; set(grip(0.1 * RAM.size[2]), grip(-0.15 * RAM.size[2])); break; }
     case 'extinguisher': { // up on the arm, squeeze, and sweep it across
       const up = 1 - smooth(k / 0.3), w = Math.sin(smooth((k - 0.35) / 0.5) * Math.PI * 2) * 0.09, down = smooth((k - 0.86) / 0.14); out.item = 'extinguisher'; out.tip = -0.35 * (1 - up); out.put = [w, -0.26 - (up + down) * 0.35, 0.1]; set([w - 0.03, -0.16 - (up + down) * 0.35, 0.02], [w + 0.02, 0.12 - (up + down) * 0.35, 0.12]); break; }
     case 'mic': { const up = 1 - smooth(k / 0.25), m = Math.sin(smooth((k - 0.4) / 0.3) * Math.PI) * 0.1; out.item = 'mic'; out.put = [m, -0.03 - up * 0.3, 0.09 + up * 0.2]; set([m - 0.05, -0.02 - up * 0.3, 0.13 + up * 0.2], [m + 0.09, -0.05 - up * 0.3, 0.12 + up * 0.2]); break; }

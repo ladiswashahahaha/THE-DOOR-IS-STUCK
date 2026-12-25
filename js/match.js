@@ -10,7 +10,7 @@ import { Drone } from './drone.js';
 import { BLEED, bleedOut, care, finish, getUp, goDown, grab, lies, rayFallen } from './bleed.js';
 
 const EYE = 1.62, EYE_LOW = 1.0, CAM = 1.46, CAM_LOW = 0.94, EYE_FLAT = 0.36; // a player looks through the camera on their chest
-import { BACK, BLOWS, REACH, SWAP, TOSS, load, pace } from './acts.js';
+import { BACK, BLOWS, RAM, REACH, SWAP, TOSS, load, pace, ramming } from './acts.js';
 export const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0, run: false, crouch: false, prone: false, quiet: false, lean: 0, fire: false, aim: false, reload: false, use: false, melee: false, gadget: false, swap: false, vault: false, light: false };
 /** How far apart two things are, floors and all. */
 export const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, ((a.y ?? 0) - (b.y ?? 0)) * 1.4);
@@ -216,7 +216,9 @@ export class Match {
     const u = x ? 'z' : 'x', side = clamp(k.at[u] - f[u], -0.25, 0.25); f[u] += side * (1 - Math.exp(-5 * dt)); // in front of what they kick
   }
   /** Up to the work, so the hands can reach it. */
-  closeIn(f, dt) { const s = f.busy.stand, dx = s.x - f.x, dz = s.z - f.z, d = Math.hypot(dx, dz); if (d > 0.03 && d < 1.8) { const k = Math.min(1, (1.5 * dt) / d); f.x += dx * k; f.z += dz * k; } }
+  closeIn(f, dt) {
+    const b = f.busy; if (b.kind === 'ram') { const d = ramming(b.t).body; b.stand.x = b.at.x + b.nx * d; b.stand.z = b.at.z + b.nz * d; } // back, in, and on
+    const s = b.stand, dx = s.x - f.x, dz = s.z - f.z, d = Math.hypot(dx, dz); if (d > (b.kind === 'ram' ? 0.001 : 0.03) && d < 1.8) { const k = Math.min(1, ((b.kind === 'ram' ? 3.2 : 1.5) * dt) / d); f.x += dx * k; f.z += dz * k; } }
   /** Where the hands belong during a job (at), where to stand for it, and whether to go down on one knee. */
   workplace(f, b) {
     const d = facing(f.yaw), ahead = (n, y) => ({ x: f.x + d.x * n, y: f.y + y, z: f.z + d.z * n }), on = (axis, at, t, u, y, far) => { const x = axis === 'x', s = Math.sign((x ? f.z : f.x) - at) || 1, p = (n) => (x ? { x: u, z: at + s * (t / 2 + n) } : { x: at + s * (t / 2 + n), z: u }); return { at: { ...p(0), y }, stand: p(far) }; }, mid = (w) => (w.from + w.to) / 2;
@@ -228,7 +230,7 @@ export class Match {
       case 'wedge': return { ...on(b.door.axis, b.door.at, b.door.t, mid(b.door), b.door.y + 0.06, 0.55), kneel: true };
       case 'rope': return { at: { x: b.rope.axis === 'x' ? b.rope.u : b.rope.face, y: f.y + 1.42, z: b.rope.axis === 'x' ? b.rope.face : b.rope.u } };
       case 'spikes': case 'camera': case 'tripwire': return { at: { x: b.spot.x, y: b.spot.y + 0.04, z: b.spot.z }, kneel: true };
-      case 'ram': { const s = this.ramSpot(f); return s ? { at: { ...s.at, y: f.y + 1.2 }, stand: { x: s.at.x + s.hit.nx * 0.98, z: s.at.z + s.hit.nz * 0.98 } } : {}; }
+      case 'ram': { const s = this.ramSpot(f); return s ? { at: { ...s.at, y: f.y + 1.2 }, nx: s.hit.nx, nz: s.hit.nz, stand: { x: s.at.x + s.hit.nx * RAM.far, z: s.at.z + s.hit.nz * RAM.far } } : {}; }
       case 'extinguisher': return { at: ahead(0.52, 1.36) };
       case 'plant': return { at: ahead(0.5, 0.06), kneel: true };
       case 'defuse': { const v = this.device, x = f.x - v.x, z = f.z - v.z, l = Math.hypot(x, z) || 1; return { at: { x: v.x, y: v.y + 0.06, z: v.z }, stand: { x: v.x + (x / l) * 0.55, z: v.z + (z / l) * 0.55 }, kneel: true }; }
@@ -441,7 +443,7 @@ export class Match {
     if (!f.input.use) { if (f.busy && ['plant', 'defuse', 'seal', 'board', 'unboard', 'rope', 'revive'].includes(f.busy.kind)) { f.busy = null; } }
     else if (!f.busy && !f.was.use && !f.kick && !f.toss && !f.change) { const o = this.offer(f); if (o) { f.busy = { ...o, ...this.workplace(f, o), t: 0 }; f.reload = 0; this.emit('busy', { f, kind: o.kind }); } }
     const b = f.busy; if (!b) return;
-    const knock = Math.floor(b.t / 0.42); b.t += dt * f.work * pace(f); if (b.kind === 'board' && Math.floor(b.t / 0.42) !== knock) { this.emit('hammer', { f }); this.noise(f, 12); }
+    const knock = Math.floor(b.t / 0.42), was = b.t; b.t += dt * f.work * pace(f); if (b.kind === 'ram') { if (was < RAM.back && b.t >= RAM.back) this.emit('windup', { f }); if (was < RAM.go + 0.08 && b.t >= RAM.go + 0.08) this.emit('swing', { f }); } if (b.kind === 'board' && Math.floor(b.t / 0.42) !== knock) { this.emit('hammer', { f }); this.noise(f, 12); }
     if ((b.kind === 'plant' && this.device) || (b.kind === 'defuse' && !this.device)) { f.busy = null; return; } // somebody was quicker
     if (b.hit && b.t >= b.hit) { // these do their work halfway, and are put away after it
       b.hit = 0; if (b.kind === 'ram') this.ramDown(f);
@@ -488,20 +490,20 @@ export class Match {
     if (f.gadget === 'mic') return hold(1.8);
     if (f.gadget === 'extinguisher') return hold(1.7, { hit: 0.75 });
     if (f.gadget === 'firstaid') { if (this.team(f.team, true).every((o) => o.hp >= o.max || apart(o, f) > 3)) return this.emit('nope', { f, text: 'Nobody here is hurt' }); return hold(3.2); }
-    if (f.gadget === 'ram') { if (!this.ramSpot(f)) return this.emit('nope', { f, text: 'Needs a shut door or a thin wall' }); return hold(1.4, { hit: 0.95 }); }
+    if (f.gadget === 'ram') { if (!this.ramSpot(f)) return this.emit('nope', { f, text: 'Needs a shut door or a thin wall' }); return hold(RAM.time, { hit: RAM.hit }); }
     if (f.gadget === 'wedge') { const door = this.doorAhead(f); if (!door || door.wedged) return this.emit('nope', { f, text: door ? 'Already wedged' : 'Needs a shut door' }); return hold(2, { door }); }
     if (['spikes', 'camera', 'tripwire'].includes(f.gadget)) { const p = { x: f.x + d.x * 0.55, z: f.z + d.z * 0.55 }; if (!this.world.fits(p.x, p.z, f.y, 0.5, 0.15)) Object.assign(p, { x: f.x, z: f.z }); p.y = this.world.floorAt(p.x, p.z, f.y); return hold(f.gadget === 'tripwire' ? 1.9 : 1.5, { spot: { ...p, yaw: f.yaw } }); }
   }
   doorAhead(f) { const e = f.eye, d = f.look(), hit = this.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.7); return hit?.kind === 'wall' && hit.wall.kind === 'door' && !hit.wall.open ? hit.wall : null; }
   /** A shut door or a thin wall within reach, and where it would hit. */
-  ramSpot(f) {
-    const e = f.eye, d = f.look(), hit = this.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.6);
+  ramSpot(f, d = f.look()) {
+    const e = f.eye, hit = this.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.9);
     if (hit?.kind !== 'wall' || !(['door', 'boards'].includes(hit.wall.kind) || (hit.wall.soft && hit.cell === 1))) return null;
     return { hit, at: { x: e.x + d.x * hit.t, y: e.y + d.y * hit.t, z: e.z + d.z * hit.t }, d };
   }
   ramDown(f) {
-    const s = this.ramSpot(f); if (!s) return;
-    const { hit, at, d } = s, w = hit.wall; f.gadgets--; this.noise(f, 20); this.emit('gadget', { f, kind: 'ram' });
+    const b = f.busy.at, e = f.eye, x = b.x - e.x, y = b.y - e.y, z = b.z - e.z, l = Math.hypot(x, y, z) || 1, s = this.ramSpot(f, { x: x / l, y: y / l, z: z / l }); if (!s) return; // where it was aimed, wherever they look by now
+    const { hit, at, d } = s, w = hit.wall; f.gadgets--; this.noise(f, 20); this.emit('gadget', { f, kind: 'ram', at, dir: d });
     if (w.kind === 'boards') return this.unboard(w, f, d);
     if (w.kind === 'door') return this.giveWay(w, f, d);
     this.world.smash(w, (w.axis === 'x' ? at.x : at.z) - w.from, 1.0 + f.y - w.y, 0.5); this.emit('impact', { at, n: { x: hit.nx, y: hit.ny, z: hit.nz }, hit, soft: true, melee: true }); this.emit('wall', { wall: w, big: true, at, dir: d });

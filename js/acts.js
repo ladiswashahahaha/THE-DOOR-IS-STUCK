@@ -1,6 +1,10 @@
 // How a kick and a blow with the gun go, second by second. match.js moves the body with it and hits when it says so;
 // people.js, hands.js and bodycam.js pose the leg, the gun and the camera with the same numbers.
 const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+/** How badly somebody is hurt: 0 down to half their health, 1 when nearly dead. Their hands shake with it, and everything they do with them takes longer. */
+export const weak = (f) => (f.alive ? Math.max(0, Math.min(1, (0.5 - f.hp / f.max) / 0.4)) : 0);
+/** How fast shaking hands get on. */
+export const pace = (f) => 1 - 0.28 * weak(f);
 /** time: all of it. back: when they have stepped back. out: when it goes forward. hit: when it lands. */
 export const BLOWS = { boot: { time: 1.05, back: 0.36, out: 0.4, hit: 0.54 }, butt: { time: 0.66, back: 0, out: 0.1, hit: 0.22 } };
 /** How far they stand from the wall: after the step back, and with the leg out. */

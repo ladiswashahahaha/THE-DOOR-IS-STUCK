@@ -5,7 +5,7 @@ import { FIT, PLACES, assemble, crane, handFrame, lineOf, reticle, tipOf } from 
 import { Arms } from './arms.js';
 import { holdOf } from './people.js';
 import { GUNS } from './ops.js';
-import { BODY, blow, heldAt, loading, swapping, tossing, work } from './acts.js';
+import { BODY, weak, blow, heldAt, loading, swapping, tossing, work } from './acts.js';
 
 const mix = (a, b, t) => a + (b - a) * t, smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
@@ -47,6 +47,7 @@ export class Hands {
     // kicking, planting, throwing
     const { wind, thrust } = blow(f.kick); if (f.kick) { if (f.kick.style === 'boot') { const w = Math.max(wind, thrust); x += w * 0.17; y -= w * 0.07 + thrust * 0.03; z += w * 0.1; rx += w * 0.95; ry -= w * 0.25; rz -= w * 0.3; } else { const w = Math.max(wind, thrust); x += w * 0.1 - thrust * 0.12; y += w * 0.03 + thrust * 0.1; z -= w * 0.12 + thrust * 0.26; ry += w * 1.5 + thrust * 0.75; rx += w * 0.25; rz += w * 0.2; } }
     const job = f.busy?.at ? f.busy : null, toss = tossing(f.toss); this.away = mix(this.away ?? 0, (f.busy && !job) ? 1 : 0, 1 - Math.exp(-14 * dt)); const a = this.away; this.slung = mix(this.slung ?? 0, job ? 1 : 0, 1 - Math.exp(-9 * dt)); const hang = Math.max(this.slung, toss?.home ?? 0); y -= hang * 0.36 + a * 0.17; z += hang * 0.1; x += a * 0.05 - hang * 0.05; rx -= a * 0.5 + hang * 0.45; rz += hang * 0.35;
+    { const w = weak(f); rx += (Math.sin(time * 47) + Math.sin(time * 33 + 2)) * 0.0035 * w * loose; rz += (Math.sin(time * 39 + 1) + Math.sin(time * 57)) * 0.005 * w; y += Math.sin(time * 44) * 0.0012 * w * loose; }
     g.rotation.set(rx, ry, rz); g.position.set(x, y, z); if (off) { const turned = this.off ??= new THREE.Quaternion(), e = this.e ??= new THREE.Euler(0, 0, 0, 'YXZ'); turned.setFromEuler(e.set(off.pitch, off.yaw, 0)); g.position.applyQuaternion(turned); g.quaternion.premultiply(turned); }
     // at work: each hand to its place on the real thing in front of you
     let jobs = null; for (const t of this.kit.children) t.visible = false;
@@ -72,6 +73,7 @@ export class Hands {
     if (f.kick?.style === 'boot') { const w = Math.max(wind, thrust); blend(L, vec([[-0.5, -0.16 - thrust * 0.05, -0.3], [-0.5, 0.1, -0.85], [0.6, 0.7, 0]]), w); }
     if (f.vault) { const v = f.vault, u = Math.min(1, v.t), w = smooth(u / 0.18) * smooth((0.7 - u) / 0.2), p = t1.set((v.x + v.to.x) / 2 - Math.cos(f.yaw) * 0.2, Math.max(v.y, v.to.y) + 0.95, (v.z + v.to.z) / 2 + Math.sin(f.yaw) * 0.2); this.camera.worldToLocal(p); if (p.length() > 0.78) p.setLength(0.78); blend(L, { at: p.clone(), f: new THREE.Vector3(0.2, -0.3, -0.93), side: new THREE.Vector3(1, 0, 0.1), grasp: 'loose' }, w); }
     if (small && this.lower > 0.02 && !load) L.at.lerp(t1.set(-0.24, -0.42, -0.22), this.lower * (1 - ads));
+    const sick = weak(f); if (sick) { const w = sick * 0.0055, busy = load || jobs || toss || f.change ? 1.8 : 1; L.at.x += Math.sin(time * 53) * w * busy; L.at.y += Math.sin(time * 41 + 1) * w * busy; L.at.z += Math.sin(time * 61 + 2) * w * busy; }
     A.look(Math.max(0, Math.sin(-this.camera.rotation.x)));
     for (const s of ['L', 'R']) { // a hand can only go so fast, so it never jumps from one thing to the next
       const h = hand[s], was = T[s]; h.f.normalize(); h.side.normalize(); if (was && dt < 0.2) { const d = h.at.distanceTo(was.at), most = 4.2 * dt; if (d > most + 0.012) { const w = most / d; h.at.lerpVectors(was.at, h.at, w); h.f.lerpVectors(was.f, h.f, w * 1.3 > 1 ? 1 : w * 1.3); h.side.lerpVectors(was.side, h.side, w * 1.3 > 1 ? 1 : w * 1.3); } } T[s] = { at: h.at.clone(), f: h.f.clone(), side: h.side.clone() }; A.put(s, h.at, h.f, h.side);

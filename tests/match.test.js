@@ -102,6 +102,16 @@ test('a kick on a door: a step back, the boot lands on the door, and it only giv
   run(m, 0.2); const one = go(); order(one.seen, 'windup', 'swing', 'boot', 'stuck'); assert.ok(one.landed > 0.4 && one.landed < 0.7, `lands after the run-up: ${one.landed}`); assert.ok(one.back > 0.95, `steps back first: ${one.back}`); assert.equal(door.open, false); assert.equal(p.kick, null);
   order(go().seen, 'windup', 'swing', 'boot', 'door', 'slam'); assert.equal(door.open, true);
 });
+test('a reload goes step by step, rounds count when they are in, and shells one at a time', () => {
+  const m = begin(); still(m); m.skipPrep(); clearOut(m); const p = m.player; run(m, 0.2); const g = p.guns[0]; Object.assign(g, { id: 'rifle', ammo: 0, spare: 60 }); g.s = tune('rifle', g.parts, { aim: 2, hands: 2 });
+  const steps = (l) => l.filter((e) => e.type === 'load').map((e) => e.step); let seen = run(m, 0.05, { reload: true }); assert.ok(p.reload > 2.5); seen.push(...run(m, 1)); assert.equal(g.ammo, 0); seen.push(...run(m, 2.6)); assert.deepEqual(steps(seen), ['out', 'drop', 'cloth', 'in', 'bolt']); assert.equal(g.ammo, 30); assert.equal(p.reload, 0);
+  Object.assign(g, { id: 'shotgun', ammo: 2, spare: 30 }); g.s = tune('shotgun', g.parts, { aim: 2, hands: 2 }); run(m, 0.05, { reload: true }); run(m, 1.75); assert.equal(g.ammo, 4); run(m, 0.05, { fire: true }); run(m, 0.8); assert.equal(p.reload, 0); assert.equal(g.ammo, 4, 'stops when you want to shoot');
+  g.s = tune('rifle', g.parts, { aim: 2, hands: 2 }); Object.assign(g, { id: 'rifle', ammo: 5 }); p.hp = 5; run(m, 0.05, { reload: true }); assert.ok(run(m, 3.0) && p.reload > 0, 'shaking hands take longer'); run(m, 1.3); assert.equal(p.reload, 0);
+});
+test('changing guns and throwing take their time', () => {
+  const m = begin('attack', opsOf('attack').find((o) => ['flash', 'smoke', 'frag'].includes(o.gadget))?.id); still(m); m.skipPrep(); clearOut(m); const p = m.player; run(m, 0.2); run(m, 0.05, { swap: true }); assert.equal(p.gun, 0); run(m, 0.6); assert.equal(p.gun, 1); assert.ok(p.change); run(m, 0.6); assert.equal(p.change, null);
+  p.gadget = 'smoke'; p.gadgets = 1; const a = run(m, 0.05, { gadget: true }); assert.ok(a.some((e) => e.type === 'toss')); assert.equal(m.thrown.length, 0); const b = run(m, 1.1).map((e) => e.type); assert.ok(b.includes('pin') && b.includes('gadget')); assert.equal(p.gadgets, 0);
+});
 test('lying down is low and slow, fits through a kicked hole, and you only get up where there is room', () => {
   const m = begin(); still(m); m.skipPrep(); clearOut(m); const p = m.player, { wall: w, along, near, away, yaw } = thinWall(m.world), x = w.axis === 'x', past = () => (x ? p.z : p.x) - w.at, go = (s, i) => run(m, s, { yaw, ...i });
   place(p, (near.x + away.x) / 2, (near.z + away.z) / 2, yaw); const from = past(); go(1, { prone: true }); assert.equal(p.flat, 1); assert.ok(p.eye.y < 0.45); m.world.smash(w, along, 0.3, 0.36);
@@ -111,7 +121,7 @@ test('lying down is low and slow, fits through a kicked hole, and you only get u
 test('boards block a doorway, stop nobody forever, and can be shot to look through', () => {
   for (const level of [0, 1, 2]) {
     const m = begin('defend', 'plasters'); still(m); const { world } = m, o = world.openings.find((q) => { if (q.type === 'window' || q.ext || q.level !== level || !world.canBoard(q)) return false; return [-1, 1].every((s) => world.fits(q.axis === 'x' ? q.x : q.at + s, q.axis === 'x' ? q.at + s : q.z, q.y, 1.76)); }), x = o.axis === 'x', y = o.y + 1.4, from = x ? { x: o.x, y, z: o.at - 1 } : { x: o.at - 1, y, z: o.z }, to = x ? { ...from, z: o.at + 1 } : { ...from, x: o.at + 1 };
-    clearOut(m); place(m.player, from.x, from.z, x ? Math.PI : -Math.PI / 2, o.y); assert.equal(m.offer(m.player).kind, 'board'); run(m, 2, { use: true, yaw: m.player.yaw }); assert.ok(world.boarded(o)); assert.equal(world.clear(from, to), false); assert.ok(world.path(from.x, from.z, to.x, to.z, null, o.y, o.y), 'bots still know a way');
+    clearOut(m); place(m.player, from.x, from.z, x ? Math.PI : -Math.PI / 2, o.y); assert.equal(m.offer(m.player).kind, 'board'); run(m, 2.9, { use: true, yaw: m.player.yaw }); assert.ok(world.boarded(o)); assert.equal(world.clear(from, to), false); assert.ok(world.path(from.x, from.z, to.x, to.z, null, o.y, o.y), 'bots still know a way');
     const d = m.drones[0]; Object.assign(d, { x: from.x, z: from.z, y: o.y }); for (let k = 0; k < 40; k++) { if (x) d.z += 0.05; else d.x += 0.05; d.settle(); } assert.ok((x ? d.z : d.x) < o.at + 0.4, 'and no drone gets under them');
     const w = o.boards; world.smash(w, (x ? from.x : from.z) - w.from, 1.4, 0.12); assert.equal(world.clear(from, to), true); const dir = x ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }; for (let k = 0; k < 3; k++) m.batter(w, m.player, dir, { ...to, y: o.y + 1 }); assert.equal(world.boarded(o), false);
   }
@@ -144,15 +154,15 @@ test('parts change the gun', () => {
 });
 test('a door wedge adds three kicks, a ram opens it anyway', () => {
   const m = alone('defend', custom({ ability: 'wedge' })), door = m.world.doors.find((d) => d.opening.axis === 'x' && !d.opening.ext), kicks = door.kicks; place(m.player, door.opening.x, door.opening.at - 1, Math.PI, door.opening.y);
-  run(m, 0.05, { gadget: true }); run(m, 1.4); assert.equal(door.kicks, kicks + 3); assert.equal(m.player.gadgets, 2); run(m, 0.05, { gadget: true }); assert.equal(m.player.busy, null);
-  const n = alone('attack', custom({ ability: 'ram' })), d2 = n.world.doors.find((d) => d.opening.axis === 'x' && !d.opening.ext); place(n.player, d2.opening.x, d2.opening.at - 1, Math.PI, d2.opening.y); run(n, 0.05, { gadget: true }); run(n, 0.8); assert.ok(d2.open);
-  const b = alone('attack', custom({ ability: 'ram' })), o = b.world.openings.find((q) => q.type !== 'window' && !q.ext && q.axis === 'x' && b.world.canBoard(q)); b.world.board(o, 1); assert.ok(b.world.boarded(o)); place(b.player, o.x, o.at - 1, Math.PI, o.y); run(b, 0.05, { gadget: true }); run(b, 0.8); assert.equal(b.world.boarded(o), false);
+  run(m, 0.05, { gadget: true }); run(m, 2.2); assert.equal(door.kicks, kicks + 3); assert.equal(m.player.gadgets, 2); run(m, 0.05, { gadget: true }); assert.equal(m.player.busy, null);
+  const n = alone('attack', custom({ ability: 'ram' })), d2 = n.world.doors.find((d) => d.opening.axis === 'x' && !d.opening.ext); place(n.player, d2.opening.x, d2.opening.at - 1, Math.PI, d2.opening.y); run(n, 0.05, { gadget: true }); run(n, 1.1); assert.ok(d2.open);
+  const b = alone('attack', custom({ ability: 'ram' })), o = b.world.openings.find((q) => q.type !== 'window' && !q.ext && q.axis === 'x' && b.world.canBoard(q)); b.world.board(o, 1); assert.ok(b.world.boarded(o)); place(b.player, o.x, o.at - 1, Math.PI, o.y); run(b, 0.05, { gadget: true }); run(b, 1.1); assert.equal(b.world.boarded(o), false);
 });
 test('nobody sees through smoke until it clears', () => {
   const m = alone('attack', custom({ ability: 'smoke' })), a = { x: 14.8, y: 1.6, z: 7.2 }, b = { x: 23, y: 1.6, z: 7.2 }; assert.ok(m.sees(a, b)); m.cloud({ x: 19, z: 7.2, y: 0, r: 3.2, life: 14, by: m.player }); run(m, 2); assert.ok(!m.sees(a, b)); assert.ok(m.world.clear(a, b)); run(m, 13); assert.ok(m.sees(a, b));
 });
 test('a tripwire blinds the attacker who walks into it, not the defender', () => {
-  const m = alone('defend', custom({ ability: 'tripwire' })); place(m.player, 21, 7.2, Math.PI / 2); run(m, 0.05, { gadget: true }); assert.equal(m.placed.length, 1); const p = m.placed[0]; place(m.player, p.x, p.z, -Math.PI / 2); run(m, 0.2); assert.equal(m.placed.length, 1);
+  const m = alone('defend', custom({ ability: 'tripwire' })); place(m.player, 21, 7.2, Math.PI / 2); run(m, 0.05, { gadget: true }); run(m, 2.1); assert.equal(m.placed.length, 1); const p = m.placed[0]; place(m.player, p.x, p.z, -Math.PI / 2); run(m, 0.2); assert.equal(m.placed.length, 1);
   const foe = m.team('attack')[0]; place(foe, p.x, p.z, 0); assert.ok(run(m, 0.1).some((e) => e.type === 'flash')); assert.ok(foe.stun > 1); assert.equal(m.player.stun, 0);
 });
 test('a flashbang and a frag do what they say', () => {
@@ -168,7 +178,7 @@ test('gadgets upstairs stay upstairs', () => {
 });
 test('a ram opens a thin wall on an upper floor', () => {
   const m = alone('attack', custom({ ability: 'ram' })), w = m.world; let done = false;
-  for (const wall of w.walls) { if (done || wall.kind !== 'wall' || wall.ext || !wall.soft || wall.y < 1) continue; for (let k = wall.from + 1; k < wall.to - 1 && !done; k += 0.5) { const x = wall.axis === 'x' ? k : wall.at - 0.8, z = wall.axis === 'x' ? wall.at - 0.8 : k; if (!w.canReinforce(wall, k - wall.from) || !w.fits(x, z, wall.y, 1.8, 0.35) || Math.abs(w.floorAt(x, z, wall.y + 0.1) - wall.y) > 0.05) continue; done = true; const yaw = wall.axis === 'x' ? Math.PI : -Math.PI / 2, d = wall.axis === 'x' ? [0, 1] : [1, 0]; place(m.player, x, z, yaw, wall.y); run(m, 0.05, { gadget: true, yaw }); run(m, 0.8, { yaw }); assert.equal(w.ray(x, wall.y + 1, z, d[0], 0, d[1], 1.2), null, wall.id); } }
+  for (const wall of w.walls) { if (done || wall.kind !== 'wall' || wall.ext || !wall.soft || wall.y < 1) continue; for (let k = wall.from + 1; k < wall.to - 1 && !done; k += 0.5) { const x = wall.axis === 'x' ? k : wall.at - 0.8, z = wall.axis === 'x' ? wall.at - 0.8 : k; if (!w.canReinforce(wall, k - wall.from) || !w.fits(x, z, wall.y, 1.8, 0.35) || Math.abs(w.floorAt(x, z, wall.y + 0.1) - wall.y) > 0.05) continue; done = true; const yaw = wall.axis === 'x' ? Math.PI : -Math.PI / 2, d = wall.axis === 'x' ? [0, 1] : [1, 0]; place(m.player, x, z, yaw, wall.y); run(m, 0.05, { gadget: true, yaw }); run(m, 1.1, { yaw }); assert.equal(w.ray(x, wall.y + 1, z, d[0], 0, d[1], 1.2), null, wall.id); } }
   assert.ok(done);
 });
 test('the player brings their own loadout and a bot steps aside for it', () => { const m = begin('defend', custom({ ability: 'camera' })); assert.equal(m.team('defend').length, 5); assert.equal(m.team('defend').filter((f) => f.gadget === 'camera').length, 1); });
@@ -182,12 +192,12 @@ for (const { id } of MAPS) test(`${id}: every window with room on both sides can
 });
 for (const { id } of MAPS) test(`${id}: both sites have walls that take steel, and it lands on that floor`, () => {
   const m = new Match({ map: id, side: 'defend', seed: dice(5) }); m.prepare(); m.begin('plasters'); still(m);
-  for (const s of m.brief.sites) { assert.ok(s.seals.length >= 3); const q = s.seals[0], w = m.world.walls[q.wall], at = w.from + q.along, t = w.axis === 'x' ? { x: at, z: w.at } : { x: w.at, z: at }, p = q.inside; for (const f of m.fighters) if (f !== m.player) place(f, m.map.spawns[0].x, m.map.spawns[0].z); Object.assign(m.player, { x: p.x, z: p.z, y: p.y, plates: 1, busy: null, was: {} }); const yaw = Math.atan2(-(t.x - p.x), -(t.z - p.z)); run(m, 0.1, { yaw }); assert.equal(m.offer(m.player)?.kind, 'seal'); run(m, 3, { yaw, use: true }); assert.equal(m.player.plates, 0); assert.ok(w.cells.includes(2)); }
+  for (const s of m.brief.sites) { assert.ok(s.seals.length >= 3); const q = s.seals[0], w = m.world.walls[q.wall], at = w.from + q.along, t = w.axis === 'x' ? { x: at, z: w.at } : { x: w.at, z: at }, p = q.inside; for (const f of m.fighters) if (f !== m.player) place(f, m.map.spawns[0].x, m.map.spawns[0].z); Object.assign(m.player, { x: p.x, z: p.z, y: p.y, plates: 1, busy: null, was: {} }); const yaw = Math.atan2(-(t.x - p.x), -(t.z - p.z)); run(m, 0.1, { yaw }); assert.equal(m.offer(m.player)?.kind, 'seal'); run(m, 3.6, { yaw, use: true }); assert.equal(m.player.plates, 0); assert.ok(w.cells.includes(2)); }
 });
 test('leaning looks round a corner, stops at a wall, and bots do it too', () => {
   const m = begin(); still(m); m.skipPrep(); const p = m.player, w = m.world.walls.find((q) => q.kind === 'wall' && q.axis === 'x' && !q.ext && q.y === 0 && m.world.fits((q.from + q.to) / 2, q.at + 0.35, 0, 1.76)), x = (w.from + w.to) / 2; for (const f of m.fighters) if (f !== p) place(f, m.map.spawns[0].x, m.map.spawns[0].z);
   Object.assign(p, { x, z: w.at + 0.35, y: 0 }); run(m, 0.5, { yaw: -Math.PI / 2, lean: -1 }); assert.ok(Math.abs(p.lean) < 0.6, 'the wall is in the way'); 
-  let n = 0; const g = new Match({ player: false, seed: dice(3) }); g.prepare(); g.begin(); while (g.phase !== 'done' && g.phase !== 'over') { g.step(1 / 30); g.events.length = 0; for (const f of g.fighters) if (Math.abs(f.lean) > 0.5) n++; } assert.ok(n > 30, `${n}`);
+  let n = 0; for (const s of [3, 5]) { const g = new Match({ player: false, seed: dice(s) }); g.prepare(); g.begin(); while (g.phase !== 'done' && g.phase !== 'over') { g.step(1 / 30); g.events.length = 0; for (const f of g.fighters) if (Math.abs(f.lean) > 0.5) n++; } } assert.ok(n > 30, `${n}`);
 });
 test('most lamps are out, but one burns on every floor and none over a site', () => {
   for (const { id } of MAPS) { useMap(id); const on = MAP.lamps.filter((l) => l.on); assert.ok(on.length < MAP.lamps.length * 0.3, id); for (const n of new Set(MAP.lamps.map((l) => l.level))) assert.ok(on.some((l) => l.level === n), `${id}, floor ${n}`); }

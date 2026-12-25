@@ -1,7 +1,7 @@
 // The camera strapped to somebody's chest. It is a moment behind the gun, swings past and settles, and goes up and down
 // with every step. shake: how much of all that.
 import { Euler, Quaternion } from 'three';
-import { blow } from './acts.js';
+import { blow, weak } from './acts.js';
 
 const gap = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** A spring that follows a moving goal. */
@@ -25,8 +25,8 @@ export class Arms {
     this.wind = clamp(this.wind + (f.running ? dt / 6 : -dt / 5), 0, 1); this.gasp = Math.max(0, this.gasp - dt); this.holding = steady && ads > 0.6 && speed < 0.6 && this.gasp <= 0; this.air = clamp(this.air + (this.holding ? -dt / 3.6 : dt / 4), 0, 1); if (this.air <= 0) this.gasp = 2.2;
     this.sum += gap(this.last, yaw); this.last = yaw; pull(s.x, this.sum, stiff, 0.66, dt); pull(s.y, pitch, stiff, 0.68, dt); if (Math.abs(this.sum - s.x.x) > most) s.x.x = this.sum - Math.sign(this.sum - s.x.x) * most; if (Math.abs(pitch - s.y.x) > most) s.y.x = pitch - Math.sign(pitch - s.y.x) * most;
     pull(s.kickX, 0, 9, 0.5, dt); pull(s.kickY, 0, 9, 0.55, dt); this.stride += dt * speed * 2.75;
-    const move = Math.min(1, speed / 2.8), size = (f.stats.sway ?? 1) * (0.0115 - ads * 0.0055) * (1 - 0.35 * f.low) * (1 - 0.6 * f.flat) * (1 + move * 1.2 + this.wind * 2.2 + (f.hp < 50 ? 0.7 : 0) + (this.gasp > 0 ? 1 : 0)) * (this.holding ? 0.16 : 1), t = this.t, foot = 0.0065 * move * (1 - ads * 0.35);
-    const x = drift(t * 1.1, 3) * size + Math.cos(this.stride) * foot, y = drift(t * 1.25, 8) * size + Math.sin(t * (1.6 + this.wind * 2.4)) * size * 0.55 + Math.cos(this.stride * 2 + 0.8) * foot * 0.8;
+    const move = Math.min(1, speed / 2.8), size = (f.stats.sway ?? 1) * (0.0115 - ads * 0.0055) * (1 - 0.35 * f.low) * (1 - 0.6 * f.flat) * (1 + move * 1.2 + this.wind * 2.2 + weak(f) * 1.5 + (this.gasp > 0 ? 1 : 0)) * (this.holding ? 0.16 : 1), t = this.t, foot = 0.0065 * move * (1 - ads * 0.35);
+    const sick = weak(f) * (1 - ads * 0.45), x = (Math.sin(t * 51) + Math.sin(t * 37 + 1)) * 0.0021 * sick + drift(t * 1.1, 3) * size + Math.cos(this.stride) * foot, y = (Math.sin(t * 46 + 2) + Math.sin(t * 59)) * 0.0021 * sick + drift(t * 1.25, 8) * size + Math.sin(t * (1.6 + this.wind * 2.4)) * size * 0.55 + Math.cos(this.stride * 2 + 0.8) * foot * 0.8;
     this.yaw = yaw + (s.x.x - this.sum) + x + s.kickX.x; this.pitch = clamp(s.y.x + y + s.kickY.x, -1.5, 1.5); this.heat = Math.max(0, this.heat - dt * 2.6); const q = 1 - Math.exp(-16 * dt), up = this.climb * q; this.climb -= up; this.drift = this.slide * q; this.slide -= this.drift; return up;
   }
 }
@@ -50,6 +50,7 @@ export class Bodycam {
     this.bow = (this.bow ?? 0) + ((f.busy?.kneel ? 1 : 0) - (this.bow ?? 0)) * (1 - Math.exp(-6 * dt)); const bow = this.bow * Math.max(0, pitch + 0.95);
     const lean = (wind * 0.05 + thrust * 0.13) * boot; camera.position.set(e.x + c * x + n * lean, e.y + y - thrust * 0.05 * boot, e.z - n * x + c * lean);
     const cy = yaw + lagY + (drift(t, 1) * 0.0055 * shake + Math.cos(a) * 0.0085 * w) * breathe + r(), cp = pitch + lagP + (drift(t, 5) * 0.005 * shake + Math.cos(a * 2 + 1.1) * 0.0075 * w) * breathe + clamp(s.hitX.x, -0.5, 0.5) - bow + (boot === 1 ? -0.1 * wind - 0.2 * thrust : -0.02 * wind) - (s.ahead.v * 0.0011 * shake) + r(), cr = -f.lean * 0.17 + s.roll.x * loose * 1.6 + Math.cos(a + 0.5) * 0.0095 * w + drift(t, 9) * 0.004 * shake + clamp(s.hitZ.x, -0.5, 0.5) + (thrust * 0.075 - wind * 0.02) * boot + r();
+    if (this.bow > 0.01) { camera.position.x -= Math.sin(yaw) * 0.13 * this.bow; camera.position.z -= Math.cos(yaw) * 0.13 * this.bow; camera.position.y -= 0.14 * this.bow; } // bent over the work
     camera.rotation.set(cp, cy, cr); const z = 1 + (f.stats.zoom - 1) * ads * 0.6, want = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) / z) * 180) / Math.PI + run * 3; if (Math.abs(camera.fov - want) > 0.02) { camera.fov += (want - camera.fov) * (1 - Math.exp(-18 * dt)); camera.updateProjectionMatrix(); }
     // where the gun points, seen from the camera
     const q = (this.q ??= new Quaternion()).setFromEuler((this.e ??= new Euler(0, 0, 0, 'YXZ')).set(cp, cy, cr)).invert(), g = (this.g ??= new Quaternion()).setFromEuler(this.e.set(gun?.pitch ?? pitch, gun?.yaw ?? yaw, 0)); q.multiply(g); this.e.setFromQuaternion(q); this.off.yaw = this.e.y; this.off.pitch = this.e.x; return this.off;

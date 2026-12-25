@@ -9,7 +9,7 @@ import { Brain, planRound } from './bots.js';
 import { Drone } from './drone.js';
 
 const EYE = 1.62, EYE_LOW = 1.0, CAM = 1.46, CAM_LOW = 0.94, EYE_FLAT = 0.36; // a player looks through the camera on their chest
-import { BACK, BLOWS, REACH, SWAP, TOSS, load } from './acts.js';
+import { BACK, BLOWS, REACH, SWAP, TOSS, load, pace } from './acts.js';
 export const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0, run: false, crouch: false, prone: false, quiet: false, lean: 0, fire: false, aim: false, reload: false, use: false, melee: false, gadget: false, swap: false, vault: false, light: false };
 /** How far apart two things are, floors and all. */
 export const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, ((a.y ?? 0) - (b.y ?? 0)) * 1.4);
@@ -256,15 +256,16 @@ export class Match {
   }
   /** The hands go through it step by step; the rounds count from the moment they are in the gun. */
   loading(f, dt, fire) {
-    const l = f.load, g = f.guns[f.gun], was = l.t, P = l.plan; if (fire && P.close && g.ammo > 0 && l.t < P.close) { l.t = P.close; l.short = true; } // shells: enough is enough
-    l.t += dt * l.rate; f.reload = Math.max(0, (P.T - l.t) / l.rate);
+    const l = f.load, g = f.guns[f.gun], P = l.plan; if (fire && P.close && g.ammo > 0 && l.t < P.close) { l.t = P.close + 0.001; l.short = true; } // shells: enough is enough
+    const was = l.t;
+    const rate = l.rate * pace(f); l.t += dt * rate; f.reload = Math.max(0, (P.T - l.t) / rate);
     for (const [t, step] of P.marks) if (t >= was && t < l.t) { this.emit('load', { f, id: g.id, step }); if (step === 'in') { const n = Math.min(P.close ? 1 : f.stats.clip - g.ammo, g.spare); g.ammo += n; g.spare -= n; } }
     if (l.t >= P.T) { f.reload = 0; f.load = null; }
   }
-  changing(f, dt) { const c = f.change; c.t += dt; if (!c.done && c.t >= c.time * SWAP.change) { c.done = true; f.gun = c.to; f.bloom = 0; } if (c.t >= c.time) f.change = null; }
+  changing(f, dt) { const c = f.change; c.t += dt * pace(f); if (!c.done && c.t >= c.time * SWAP.change) { c.done = true; f.gun = c.to; f.bloom = 0; } if (c.t >= c.time) f.change = null; }
   /** Pin out, arm back, and it leaves the hand where they are looking by then. */
   tossing(f, dt) {
-    const s = f.toss, was = s.t; s.t += dt; if (was < TOSS.pin && s.t >= TOSS.pin) this.emit('pin', { f });
+    const s = f.toss, was = s.t; s.t += dt * pace(f); if (was < TOSS.pin && s.t >= TOSS.pin) this.emit('pin', { f });
     if (was < TOSS.out && s.t >= TOSS.out) { const e = f.sight, d = s.d ?? f.look(); this.thrown.push({ kind: s.kind, x: e.x + d.x * 0.3, y: e.y, z: e.z + d.z * 0.3, vx: d.x * 10 + f.vx, vy: d.y * 10 + 2.6, vz: d.z * 10 + f.vz, t: THROWN[s.kind], by: f, team: f.team }); f.gadgets--; this.emit('gadget', { f, kind: s.kind }); }
     if (s.t >= TOSS.time) f.toss = null;
   }
@@ -286,7 +287,7 @@ export class Match {
       if (who) {
         const at = { x: o.x + d.x * who.t, y: o.y + d.y * who.t, z: o.z + d.z * who.t }, dist = gone + who.t, fall = 1 - 0.4 * clamp((dist - s.far) / s.far, 0, 1);
         this.emit('flesh', { at, dir: d, head: who.head, f: who.f });
-        this.hurt(who.f, s.damage * power * fall * (who.head ? (s.pellets > 1 ? 2 : 4.5) : who.legs ? 0.75 : 1), f, { head: who.head, how: s.name });
+        this.hurt(who.f, s.damage * power * fall * (who.head ? (s.pellets > 1 ? 2 : 4.5) : who.legs ? 0.75 : 1), f, { head: who.head, how: s.name, spot: at });
         return at;
       }
       const at = { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t };
@@ -409,7 +410,7 @@ export class Match {
     if (!f.input.use) { if (f.busy && ['plant', 'defuse', 'seal', 'board', 'unboard', 'rope'].includes(f.busy.kind)) { f.busy = null; } }
     else if (!f.busy && !f.was.use && !f.kick && !f.toss && !f.change) { const o = this.offer(f); if (o) { f.busy = { ...o, ...this.workplace(f, o), t: 0 }; f.reload = 0; this.emit('busy', { f, kind: o.kind }); } }
     const b = f.busy; if (!b) return;
-    const knock = Math.floor(b.t / 0.42); b.t += dt * f.work; if (b.kind === 'board' && Math.floor(b.t / 0.42) !== knock) { this.emit('hammer', { f }); this.noise(f, 12); }
+    const knock = Math.floor(b.t / 0.42); b.t += dt * f.work * pace(f); if (b.kind === 'board' && Math.floor(b.t / 0.42) !== knock) { this.emit('hammer', { f }); this.noise(f, 12); }
     if ((b.kind === 'plant' && this.device) || (b.kind === 'defuse' && !this.device)) { f.busy = null; return; } // somebody was quicker
     if (b.hit && b.t >= b.hit) { // these do their work halfway, and are put away after it
       b.hit = 0; if (b.kind === 'ram') this.ramDown(f);
@@ -456,7 +457,7 @@ export class Match {
     if (f.gadget === 'firstaid') { if (this.team(f.team, true).every((o) => o.hp >= o.max || apart(o, f) > 3)) return this.emit('nope', { f, text: 'Nobody here is hurt' }); return hold(3.2); }
     if (f.gadget === 'ram') { if (!this.ramSpot(f)) return this.emit('nope', { f, text: 'Needs a shut door or a thin wall' }); return hold(1.4, { hit: 0.95 }); }
     if (f.gadget === 'wedge') { const door = this.doorAhead(f); if (!door || door.wedged) return this.emit('nope', { f, text: door ? 'Already wedged' : 'Needs a shut door' }); return hold(2, { door }); }
-    if (['spikes', 'camera', 'tripwire'].includes(f.gadget)) { const p = { x: f.x + d.x * 0.7, z: f.z + d.z * 0.7 }; if (!this.world.fits(p.x, p.z, f.y, 0.5, 0.15)) Object.assign(p, { x: f.x, z: f.z }); p.y = this.world.floorAt(p.x, p.z, f.y); return hold(f.gadget === 'tripwire' ? 1.9 : 1.5, { spot: { ...p, yaw: f.yaw } }); }
+    if (['spikes', 'camera', 'tripwire'].includes(f.gadget)) { const p = { x: f.x + d.x * 0.55, z: f.z + d.z * 0.55 }; if (!this.world.fits(p.x, p.z, f.y, 0.5, 0.15)) Object.assign(p, { x: f.x, z: f.z }); p.y = this.world.floorAt(p.x, p.z, f.y); return hold(f.gadget === 'tripwire' ? 1.9 : 1.5, { spot: { ...p, yaw: f.yaw } }); }
   }
   doorAhead(f) { const e = f.eye, d = f.look(), hit = this.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.7); return hit?.kind === 'wall' && hit.wall.kind === 'door' && !hit.wall.open ? hit.wall : null; }
   /** A shut door or a thin wall within reach, and where it would hit. */

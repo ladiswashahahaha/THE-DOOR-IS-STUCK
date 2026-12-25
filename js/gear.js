@@ -4,14 +4,14 @@ import * as THREE from 'three';
 // Where things go on each gun, in its own space: x right, y up, z backwards. sight: foot of the sight. eye: height you look along.
 // near: how far the gun comes back when you aim. hip: where it sits otherwise. end: tip of the barrel. under: where a grip hangs. side: where a laser sits.
 export const FIT = {
-  rifle: { sight: [0.036, -0.36], hip: [0.085, -0.118, -0.09], near: 0.1, end: [0.002, -0.785], under: [-0.024, -0.645], laser: [0, 0.036, -0.61], off: [0, 0, 0] },
-  smg: { sight: [0.036, -0.34], hip: [0.085, -0.118, -0.11], near: 0.08, end: [0.002, -0.72], under: [-0.028, -0.61], laser: [0, 0.036, -0.475], off: [0, 0, 0.03] },
-  shotgun: { sight: [0.0335, -0.32], hip: [0.085, -0.123, -0.09], near: 0.09, end: [0.012, -0.88], under: [-0.042, -0.54], laser: [0, 0.0335, -0.41], off: [0, -0.005, -0.02] },
-  marksman: { sight: [0.038, -0.35], hip: [0.085, -0.123, -0.06], near: 0.09, end: [0.002, -0.965], under: [-0.022, -0.69], laser: [0, 0.038, -0.7], off: [0, 0, -0.02] },
-  lmg: { sight: [0.044, -0.34], hip: [0.09, -0.133, -0.08], near: 0.09, end: [0.006, -0.86], under: [-0.029, -0.66], laser: [0.036, -0.012, -0.6], off: [0, -0.004, -0.02] },
-  pistol: { iron: 0.025, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.002, -0.467], off: [0.004, -0.052, 0.265] },
-  revolver: { iron: 0.032, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.006, -0.496], off: [0.004, -0.052, 0.265] },
-  autopistol: { iron: 0.028, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.003, -0.518], off: [0.004, -0.052, 0.265] },
+  rifle: { torch: [0.04, 0.002, -0.63], sight: [0.036, -0.36], hip: [0.085, -0.118, -0.09], near: 0.1, end: [0.002, -0.785], under: [-0.024, -0.645], laser: [0, 0.036, -0.61], off: [0, 0, 0] },
+  smg: { torch: [0.04, 0.002, -0.55], sight: [0.036, -0.34], hip: [0.085, -0.118, -0.11], near: 0.08, end: [0.002, -0.72], under: [-0.028, -0.61], laser: [0, 0.036, -0.475], off: [0, 0, 0.03] },
+  shotgun: { torch: [0.036, 0.0, -0.62], sight: [0.0335, -0.32], hip: [0.085, -0.123, -0.09], near: 0.09, end: [0.012, -0.88], under: [-0.042, -0.54], laser: [0, 0.0335, -0.41], off: [0, -0.005, -0.02] },
+  marksman: { torch: [0.04, 0.002, -0.74], sight: [0.038, -0.35], hip: [0.085, -0.123, -0.06], near: 0.09, end: [0.002, -0.965], under: [-0.022, -0.69], laser: [0, 0.038, -0.7], off: [0, 0, -0.02] },
+  lmg: { torch: [0.044, 0.0, -0.66], sight: [0.044, -0.34], hip: [0.09, -0.133, -0.08], near: 0.09, end: [0.006, -0.86], under: [-0.029, -0.66], laser: [0.036, -0.012, -0.6], off: [0, -0.004, -0.02] },
+  pistol: { torch: [0, -0.03, -0.42], iron: 0.025, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.002, -0.467], off: [0.004, -0.052, 0.265] },
+  revolver: { torch: [0, -0.034, -0.42], iron: 0.032, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.006, -0.496], off: [0.004, -0.052, 0.265] },
+  autopistol: { torch: [0, -0.03, -0.45], iron: 0.028, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.003, -0.518], off: [0.004, -0.052, 0.265] },
 };
 const EYE = { dot: 0.033, holo: 0.0345, scope: 0.047 }, LONG = { none: 0, suppressor: 0.133, brake: 0.04 };
 /** The height of the line of sight above the gun's own middle. */
@@ -19,16 +19,25 @@ export const lineOf = (g) => FIT[g.id].iron ?? FIT[g.id].sight[0] + EYE[g.parts.
 /** The tip of whatever is on the barrel. */
 export function tipOf(g, out) { const [y, z] = FIT[g.id].end; return out.set(0, y, z - 0.02 - LONG[g.parts?.muzzle ?? 'none']); }
 
+// The flashlight every gun has. Its glass only shows as lit while it is on.
+const BODY = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.42, metalness: 0.85, name: 'torchbody' }), LENS = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.6, 7.8), name: 'torchlens' }), DULL = new THREE.MeshStandardMaterial({ color: 0x30343a, roughness: 0.08, metalness: 0.4 }); let tube, clamp_, face;
+export const lightUp = (mats) => { mats.lit(BODY); mats.lit(DULL); };
+function torch([x, y, z]) {
+  tube ??= new THREE.LatheGeometry([[0, 0.045], [0.0085, 0.045], [0.01, 0.043], [0.01, 0.036], [0.0092, 0.035], [0.0092, -0.012], [0.0125, -0.022], [0.0135, -0.026], [0.0135, -0.044], [0.0122, -0.046], [0.0112, -0.044]].map(([r, h]) => new THREE.Vector2(r, h)).reverse(), 20).rotateX(Math.PI / 2); clamp_ ??= new THREE.BoxGeometry(0.02, 0.012, 0.03); face ??= new THREE.CircleGeometry(0.0115, 20).rotateY(Math.PI);
+  const g = new THREE.Group(), put = (geo, m, name, px = 0, py = 0, pz = 0) => { const q = new THREE.Mesh(geo, m); q.name = name; q.position.set(px, py, pz); g.add(q); }; g.name = 'torch'; g.position.set(x, y, z);
+  put(tube, BODY, 'tube'); put(clamp_, BODY, 'clamp', x ? -0.014 : 0, x ? 0 : 0.014, 0.01); put(face, DULL, 'glass', 0, 0, -0.0425); put(face, LENS, 'lens', 0, 0, -0.0435); g.children[3].visible = false; return g;
+}
 /** A gun as somebody carries it. The magazine is always its second child, the rail ahead of the sight its third. */
 export function assemble(models, g) {
   const all = new THREE.Group(), fit = FIT[g.id], add = (name, x, y, z) => { const m = models[name].clone(true); m.name = name; m.position.set(x, y, z); all.add(m); return m; };
   add('gun_' + g.id, 0, 0, 0); add('mag_' + g.id, 0, 0, 0);
-  if (!g.parts) return all;
+  if (!g.parts) { all.add(torch(fit.torch)); return all; }
   add('rail_' + g.id, 0, 0, 0);
   const { sight, muzzle, grip } = g.parts;
   add('sight_' + sight, 0, ...fit.sight);
   if (muzzle !== 'none') add('muzzle_' + muzzle, 0, ...fit.end);
   if (grip === 'laser') add('grip_laser', ...fit.laser); else if (grip !== 'none') add('grip_' + grip, 0, ...fit.under);
+  all.add(torch(fit.torch));
   return all;
 }
 /** What you see when you look through a sight. Sits just behind the gun's sight, at the height of the eye. */

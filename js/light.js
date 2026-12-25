@@ -24,8 +24,8 @@ export class LightField {
     this.uniforms.uFieldMin.value.set(this.x0, this.y0, this.z0); this.uniforms.uFieldSize.value.set(NX * S, NY * S, NZ * S); this.uniforms.uFieldTop.value = map.top + 0.02;
     // lamps, and smaller lights that never cast a real shadow
     const out = { e: [1, 0], w: [-1, 0], s: [0, 1], n: [0, -1] };
-    this.lights = [...map.lamps.map((l) => ({ ...l, power: l.power * 0.62 })), ...map.porch.map(([x, z, side, level = 0]) => ({ x: x + out[side][0] * 0.8, y: level * STOREY + 2.2, z: z + out[side][1] * 0.8, glow: [1, 0.75, 0.45], power: 2.4 })),
-      ...map.props.filter((p) => p.kind === 'lamp').map((p) => ({ x: p.x, y: p.y + 1.4, z: p.z, glow: [1, 0.62, 0.3], power: 1.6 })), ...map.props.filter((p) => p.kind === 'vending').map((p) => ({ x: p.x + [0, 1, 0, -1][p.turn] * 0.7, y: p.y + 1.2, z: p.z + [1, 0, -1, 0][p.turn] * 0.7, glow: [0.8, 0.9, 1], power: 0.9 }))];
+    this.lights = [...map.lamps.filter((l) => l.on).map((l) => ({ ...l, power: l.power * 0.62 })), ...map.porch.map(([x, z, side, level = 0]) => ({ x: x + out[side][0] * 0.8, y: level * STOREY + 2.2, z: z + out[side][1] * 0.8, glow: [1, 0.75, 0.45], power: 1.3 })).filter((_, k) => k % 3 === 0),
+      ...map.props.filter((p) => p.kind === 'lamp' && p.on).map((p) => ({ x: p.x, y: p.y + 1.4, z: p.z, glow: [1, 0.62, 0.3], power: 1.6 })), ...map.props.filter((p) => p.kind === 'vending').map((p) => ({ x: p.x + [0, 1, 0, -1][p.turn] * 0.7, y: p.y + 1.2, z: p.z + [1, 0, -1, 0][p.turn] * 0.7, glow: [0.8, 0.9, 1], power: 0.9 }))];
     this.solid = new Uint8Array(n); this.indoors = new Uint8Array(n);
     for (let i = 0; i < n; i++) { const [x, y, z, , gy] = this.at(i), level = Math.floor(gy / UP), r = map.rooms.find((r) => r.level === level && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1); if (r) this.indoors[i] = 1; if (gy % UP === UP - 1 && r && !(map.holes[level + 1] ?? []).some((h) => x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1)) this.solid[i] = 1; if (!r && y < 0) this.solid[i] = 1; }
   }

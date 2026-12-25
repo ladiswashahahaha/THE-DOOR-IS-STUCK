@@ -9,12 +9,13 @@ import { Post } from './post.js';
 import { People } from './people.js';
 import { Hands } from './hands.js';
 import { Effects } from './effects.js';
-import { Lasers, Studio } from './gear.js';
+import { Lasers, Studio, lightUp } from './gear.js';
 import { Ropes } from './ropes.js';
 import { Drones } from './drones.js';
+import { Torches } from './torches.js';
 
 const MOON = new THREE.Vector3(0.55, 0.62, -0.42).normalize();
-export const QUALITY = { low: { name: 'Fast', post: 0, scale: 0.8, spots: 1, shadow: 512, moon: 1024, max: 1 }, medium: { name: 'Balanced', post: 1, scale: 1, spots: 2, shadow: 512, moon: 2048, max: 1.25 }, high: { name: 'Beautiful', post: 2, scale: 1, spots: 3, shadow: 1024, moon: 2048, max: 2 } };
+export const QUALITY = { low: { name: 'Fast', post: 0, scale: 0.8, spots: 1, torches: 2, shadow: 512, moon: 1024, max: 1 }, medium: { name: 'Balanced', post: 1, scale: 1, spots: 1, torches: 3, shadow: 512, moon: 2048, max: 1.25 }, high: { name: 'Beautiful', post: 2, scale: 1, spots: 2, torches: 4, shadow: 1024, moon: 2048, max: 2 } };
 
 export class View {
   constructor(canvas) {
@@ -24,7 +25,7 @@ export class View {
     this.field = new LightField(); this.mats = new Materials(this.field, r); this.scene.environment = surroundings(r); this.post = new Post(r); this.post.exposure = 1.15; this.look = {};
     this.moon = new THREE.DirectionalLight(new THREE.Color(0.5, 0.68, 1), 1.15); this.moon.castShadow = true; Object.assign(this.moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 90 }); this.moon.shadow.bias = -0.0006; this.moon.shadow.normalBias = 0.03; this.scene.add(this.moon, this.moon.target);
     this.flash = new THREE.PointLight(0xffc27a, 0, 11, 1.6); this.scene.add(this.flash); this.street = new THREE.SpotLight(new THREE.Color(1, 0.72, 0.42), 130, 24, 1.0, 0.9, 1.7); this.scene.add(this.street, this.street.target);
-    this.spots = []; this.setQuality('high'); this.tick = 0;
+    lightUp(this.mats); this.torches = new Torches(this.scene); this.spots = []; this.setQuality('high'); this.tick = 0;
   }
   async load(progress = () => {}) {
     const l = new GLTFLoader(), files = ['models', 'people', 'gear'], got = files.map(() => 0); l.setMeshoptDecoder(MeshoptDecoder); this.models = {};
@@ -50,7 +51,7 @@ export class View {
     const q = this.q = QUALITY[id] ?? QUALITY.high; this.qid = id;
     for (const s of this.spots) { this.scene.remove(s.light, s.light.target); s.light.dispose(); }
     this.spots = Array.from({ length: q.spots }, () => { const l = new THREE.SpotLight(0xffffff, 0, 9, 1.16, 0.35, 1.9); l.castShadow = true; l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.camera.near = 0.12; l.shadow.bias = -0.002; l.shadow.normalBias = 0.02; l.shadow.radius = 2.5; this.scene.add(l, l.target); return { light: l, lamp: null, k: 0 }; });
-    this.moon.shadow.mapSize.set(q.moon, q.moon); this.moon.shadow.map?.dispose(); this.moon.shadow.map = null; this.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); this.resize();
+    this.torches.setQuality(q); this.moon.shadow.mapSize.set(q.moon, q.moon); this.moon.shadow.map?.dispose(); this.moon.shadow.map = null; this.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); this.resize();
   }
   resize() { const w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, this.q.max) * this.q.scale; this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.post.size(Math.max(2, Math.floor(w * k)), Math.max(2, Math.floor(h * k)), this.q.post); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   /** A new round: a house nobody has shot at yet. */
@@ -58,14 +59,14 @@ export class View {
     this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose(); this.lasers?.dispose();
     this.match = match; this.world = match.world; this.house = new House(this.scene, this.mats, this.models, this.world); this.house.sky.material.uniforms.moon.value.copy(MOON);
     { const { x, z, arm } = match.world.map.street; this.street.position.set(x + arm[0], 5.2, z + arm[1]); this.street.target.position.set(x + arm[0] * 1.6, 0, z + arm[1] * 1.6 + 0.4); }
-    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player); this.lasers = new Lasers(this.scene); this.effects = new Effects(this.scene, this.mats, this.house, this); this.ropes?.dispose(); this.ropes = new Ropes(this.scene, match); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; }
+    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player); this.lasers = new Lasers(this.scene); this.effects = new Effects(this.scene, this.mats, this.house, this); this.ropes?.dispose(); this.ropes = new Ropes(this.scene, match); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.torches.start(match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; }
   }
   /** Whose arms and gun are in the picture: yours, or those of whoever you are watching. */
   hold(f) { if (this.hands.f === f) return; this.hands.dispose(); this.hands = new Hands(this.camera, this.models, f); }
   lights(dt) {
     const c = this.camera.position, d = this.camera.getWorldDirection(new THREE.Vector3());
     const score = (l) => { const x = l.x - c.x, z = l.z - c.z, far = Math.hypot(x, z, (l.y - 0.4 - c.y) * 3); return far - (x * d.x + z * d.z) * 0.35; }; // the lamps on your own floor first
-    const best = [...this.world.map.lamps].sort((a, b) => score(a) - score(b)).slice(0, this.spots.length);
+    const best = this.world.map.lamps.filter((l) => l.on).sort((a, b) => score(a) - score(b)).slice(0, this.spots.length);
     for (const s of this.spots) if (s.lamp && !best.includes(s.lamp)) { s.k = Math.max(0, s.k - dt * 2.5); if (!s.k) s.lamp = null; }
     for (const l of best) if (!this.spots.some((s) => s.lamp === l)) { const s = this.spots.find((s) => !s.lamp); if (s) { s.lamp = l; s.k = 0.02; const p = s.light; p.position.set(l.x, l.kind === 'pendant' ? l.base + 2.13 : l.y, l.z); p.target.position.set(l.x, l.base, l.z + 0.001); p.color.setRGB(...l.glow); p.angle = l.kind === 'pendant' ? 1.12 : 1.38; p.penumbra = l.kind === 'pendant' ? 0.3 : 0.6; s.fresh = true; } }
     for (const s of this.spots) { if (s.lamp && best.includes(s.lamp)) s.k = Math.min(1, s.k + dt * 2.5); s.light.intensity = s.lamp ? s.lamp.power * 1.9 * s.k : 0; }
@@ -74,7 +75,7 @@ export class View {
     this.tick++; const turn = this.tick % (this.spots.length + 1); this.spots.forEach((s, k) => { s.light.shadow.autoUpdate = false; s.light.shadow.needsUpdate = s.fresh || (k === turn && s.k > 0); s.fresh = false; }); this.moon.shadow.autoUpdate = false; this.moon.shadow.needsUpdate = turn === this.spots.length || this.tick < 4; this.renderer.shadowMap.needsUpdate = true;
   }
   draw(dt) {
-    this.house.update(); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lasers.draw(this.match); this.lights(dt); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
+    this.house.update(); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lasers.draw(this.match); this.lights(dt); this.torches.draw(dt, this.camera, this.people.hidden, this.people, this.hands); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
     this.drones.draw(dt); this.ropes.draw(); this.look.time = (this.look.time ?? 0) + dt; this.look.dt = dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
   }
 }

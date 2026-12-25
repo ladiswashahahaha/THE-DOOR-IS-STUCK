@@ -9,12 +9,13 @@ import { Brain, planRound } from './bots.js';
 import { Drone } from './drone.js';
 
 const EYE = 1.62, EYE_LOW = 1.0, CAM = 1.46, CAM_LOW = 0.94, EYE_FLAT = 0.36; // a player looks through the camera on their chest
-export const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0, run: false, crouch: false, prone: false, quiet: false, lean: 0, fire: false, aim: false, reload: false, use: false, melee: false, gadget: false, swap: false, vault: false };
+export const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0, run: false, crouch: false, prone: false, quiet: false, lean: 0, fire: false, aim: false, reload: false, use: false, melee: false, gadget: false, swap: false, vault: false, light: false };
 /** How far apart two things are, floors and all. */
 export const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, ((a.y ?? 0) - (b.y ?? 0)) * 1.4);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const facing = (yaw, pitch = 0) => ({ x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) });
 
+const BEAM = { far: 24, wide: 0.93 }, DARK = 4.5; // flashlights: metres, cosine of the edge. DARK: how far you see somebody in a black room
 const THROWN = { flash: 1.5, smoke: 1.4, frag: 3 }; // seconds before they go off
 
 export class Fighter {
@@ -23,7 +24,7 @@ export class Fighter {
     const k = clean(kit, team), able = ABILITIES[k.ability], b = body(k.stats), parts = { sight: k.sight, muzzle: k.muzzle, grip: k.grip }, op = typeof kit === 'string' ? kit : null;
     Object.assign(this, { id, name, team, op, bot, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, low: 0, flat: 0, lie: 0, lean: 0, vx: 0, vz: 0, vy: 0, kit: k, title: k.name, max: b.max, pace0: b.pace, tread: b.tread, work: b.work, hp: b.max, alive: true, up: 1, ads: 0,
       guns: [[k.gun, parts], [k.arm, null]].map(([id, on]) => { const s = tune(id, on, k.stats); return { id, parts: on, s, ammo: s.clip, spare: s.spare }; }), gun: 0, wait: 0, reload: 0, bloom: 0, held: false, gadgets: able.count, gadget: k.ability, busy: null, plates: team === 'defend' ? RULES.plates : 0,
-      stun: 0, slow: 0, melee: 0, vault: null, rope: null, spotted: 0, stepped: 0, was: {}, kills: 0, input: { ...IDLE }, hurtFrom: null, hurtAt: -9 });
+      stun: 0, slow: 0, melee: 0, vault: null, rope: null, spotted: 0, stepped: 0, was: {}, kills: 0, input: { ...IDLE }, hurtFrom: null, hurtAt: -9, light: !bot, glow: 0, spot: null, shotAt: -9 });
   }
   get stats() { return this.guns[this.gun].s; }
   get tall() { return this.flat > 0.5 ? FLAT : TALL + (LOW - TALL) * this.low; }
@@ -75,7 +76,7 @@ export class Match {
   step(dt, input = null) {
     if (!['prep', 'action', 'end'].includes(this.phase)) return;
     this.time += dt; this.roundTime += dt; this.clock -= dt;
-    this.world.refresh();
+    this.world.refresh(); this.shine();
     const mine = this.phase === 'prep' ? this.drones.find((d) => d.f === this.player) : null; // attackers spend the setup behind a drone
     if (this.player && input) this.player.input = mine ? { ...IDLE, yaw: this.player.yaw } : input;
     if (this.phase === 'prep') for (const d of this.drones) d.step(dt, d === mine ? input ?? IDLE : null);
@@ -196,6 +197,7 @@ export class Match {
     const i = f.input, was = f.was, g = f.guns[f.gun], s = f.stats, pressed = (k) => i[k] && !was[k];
     f.ads = clamp(f.ads + (i.aim && !f.running && f.reload <= 0 && !f.busy && !f.vault ? dt : -dt) / (f.bot ? 0.16 : s.raise), 0, 1); if (f.running) f.wait = Math.max(f.wait, 0.22); // after a sprint the gun has to come up first
     f.bloom = Math.max(0, f.bloom - dt * 5);
+    if (f.bot ? !!i.torch !== f.light : pressed('light')) { f.light = !f.light; this.emit('torch', { f }); }
     if (this.phase === 'end') { f.busy = null; f.was = { ...i }; return; }
     this.useThings(f, dt);
     if (f.reload > 0 && (f.reload -= dt) <= 0) { const n = Math.min(s.clip - g.ammo, g.spare); g.ammo += n; g.spare -= n; f.reload = 0; }
@@ -211,7 +213,7 @@ export class Match {
     f.was = { ...i };
   }
   shoot(f, g, s) {
-    g.ammo--; f.wait = s.delay; this.noise(f, s.loud);
+    g.ammo--; f.wait = s.delay; f.shotAt = s.quiet ? -9 : this.time; this.noise(f, s.loud);
     const e = f.sight, move = Math.hypot(f.vx, f.vz) / PACE.run, cone = s.pellets > 1 ? s.spread * (1 - 0.35 * f.ads) : (f.bot ? 1 : 0.18) * ((s.spread * (1 - 0.93 * f.ads) + move * 0.03 * (1 - 0.6 * f.ads)) * (1 - 0.25 * f.low) * (1 - 0.3 * f.flat) + f.bloom * 0.012 * (1 - 0.75 * f.ads)); // a player's gun wanders by itself, and bullets go where the barrel points
     f.bloom = Math.min(1, f.bloom + 0.2 * s.climb);
     const ends = [];
@@ -396,6 +398,37 @@ export class Match {
   }
   /** Something nobody can see through. */
   cloud(c) { const n = { age: 0, ...c }; this.clouds.push(n); this.emit('cloud', { c: n }); }
+  // ---------- Light ----------
+  /** How brightly everyone stands in the light, and where their flashlights end. A few people a step is enough. */
+  shine() {
+    const n = this.fighters.length; this.turn = ((this.turn ?? 0) + 1) % n;
+    for (const k of [this.turn, (this.turn + (n >> 1)) % n]) {
+      const f = this.fighters[k]; if (!f.alive) { f.light = false; f.spot = null; continue; }
+      f.glow = this.lampLight(f.chest);
+      if (!f.light) { f.spot = null; continue; }
+      const e = f.sight, d = f.look(), t = Math.max(0.1, (this.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, BEAM.far)?.t ?? BEAM.far) - 0.1); f.spot = { x: e.x + d.x * t, y: e.y + d.y * t, z: e.z + d.z * t, t };
+    }
+  }
+  /** Light from the lamps that still work, or the moon outside. 0: black, 1: well lit. */
+  lampLight(p) {
+    let sum = roomAt(p.x, p.z, p.y - 1) ? 0 : 0.35;
+    for (const l of this.world.map.lamps) { if (!l.on) continue; const x = l.x - p.x, y = l.y - 0.15 - p.y, z = l.z - p.z, d2 = x * x + y * y + z * z; if (d2 > 64 || Math.abs(y) > 2.6) continue; if (this.world.clear(p, { x: l.x, y: l.y - 0.15, z: l.z })) sum += l.power / (d2 + 1.5) * 0.8; }
+    return Math.min(1, sum);
+  }
+  /** Is somebody's flashlight on this spot? */
+  beamOn(p, except = null) {
+    for (const f of this.fighters) {
+      if (!f.light || !f.alive || f === except) continue; const e = f.sight, x = p.x - e.x, y = p.y - e.y, z = p.z - e.z, d = Math.hypot(x, y, z); if (d > BEAM.far) continue; const l = f.look();
+      if ((x * l.x + y * l.y + z * l.z) / (d || 1) > BEAM.wide && this.world.clear(e, p)) return Math.min(1, 1.25 - d / BEAM.far);
+    }
+    return 0;
+  }
+  /** From how far away you can make somebody out: how much light they stand in, whether they carry some, whether they just fired. */
+  seenFrom(o, at) {
+    if (this.time - o.shotAt < 0.35) return 34; let far = 0;
+    if (o.light) { const e = o.eye, l = o.look(), x = at.x - e.x, z = at.z - e.z, d = Math.hypot(x, z) || 1; far = (x * l.x + z * l.z) / d > 0.5 ? 34 : 13; if (far === 34) return far; }
+    return Math.max(far, DARK + 30 * Math.min(1, o.glow * 1.5), DARK + 30 * this.beamOn(o.chest, o)) * (o.pace > 1.2 ? 1.2 : 1);
+  }
   /** Can somebody at a see b? Walls and thick smoke are in the way; bullets don't mind the smoke. */
   sees(a, b) {
     for (const c of this.clouds) {

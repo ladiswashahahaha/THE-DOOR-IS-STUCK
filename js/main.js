@@ -63,7 +63,7 @@ function hold() { if (thumbs) return; try { const p = canvas.requestPointerLock?
 let ctrl = false; const whole = () => !!document.fullscreenElement;
 async function fill() {
   if (opts.full !== 'on' || thumbs) return;
-  try { if (!whole()) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await navigator.keyboard?.lock?.([...Object.keys(KEYS).filter((k) => !k.startsWith('Mouse')), 'ControlLeft', 'ControlRight', 'KeyT', 'KeyN']); ctrl = whole() && !!navigator.keyboard?.lock; } catch { ctrl = false; }
+  try { if (!whole()) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await navigator.keyboard?.lock?.([...Object.keys(KEYS).filter((k) => !k.startsWith('Mouse')), 'ControlLeft', 'ControlRight', 'KeyN']); ctrl = whole() && !!navigator.keyboard?.lock; } catch { ctrl = false; }
 }
 document.addEventListener('fullscreenchange', () => { if (whole()) return; ctrl = false; navigator.keyboard?.unlock?.(); down.delete('crouch'); pause(); });
 // the last net: closing or leaving in the middle of a match asks first
@@ -82,7 +82,7 @@ addEventListener('blur', () => { clearKeys(); pause(); }); addEventListener('con
 
 // ---------- Keys ----------
 const down = new Set(), taps = new Set(); let low = false, flat = false, soft = false, holdB = 0, tilt = 0; // crouched, lying down, walking quietly
-const KEYS = { KeyW: 'ahead', ArrowUp: 'ahead', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyC: 'crouch', KeyZ: 'prone', KeyX: 'quiet', KeyQ: 'leanleft', KeyE: 'leanright', KeyF: 'use', KeyG: 'gadget', KeyV: 'melee', KeyR: 'reload', Space: 'vault', Digit1: 'gun1', Digit2: 'gun2', Tab: 'score', Mouse0: 'fire', Mouse2: 'aim', Mouse1: 'gadget', Mouse3: 'melee' };
+const KEYS = { KeyW: 'ahead', ArrowUp: 'ahead', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', ShiftLeft: 'run', ShiftRight: 'run', KeyC: 'crouch', KeyZ: 'prone', KeyX: 'quiet', KeyQ: 'leanleft', KeyE: 'leanright', KeyF: 'use', KeyG: 'gadget', KeyV: 'melee', KeyR: 'reload', KeyT: 'light', Space: 'vault', Digit1: 'gun1', Digit2: 'gun2', Tab: 'score', Mouse0: 'fire', Mouse2: 'aim', Mouse1: 'gadget', Mouse3: 'melee' };
 function press(what) { if (!what) return; if (!down.has(what)) taps.add(what); down.add(what); if (what === 'crouch' && (opts.crouch === 'toggle' || thumbs)) low = !low; if (what === 'crouch' && flat) { flat = false; if (opts.crouch === 'toggle' || thumbs) low = true; } if (what === 'prone') { flat = !flat; low = false; } if (what === 'quiet') soft = !soft; if (what === 'leanleft') tilt = tilt < 0 ? 0 : -1; if (what === 'leanright') tilt = tilt > 0 ? 0 : 1; if (what === 'run' && !down.has('aim')) tilt = 0; if ((what === 'run' && !down.has('aim')) || (what === 'vault' && flat)) { low = flat = soft = false; tilt = 0; } }
 function clearKeys() { down.clear(); taps.clear(); assist.reset(); }
 addEventListener('keydown', (e) => {
@@ -98,7 +98,7 @@ addEventListener('wheel', (e) => { if (screen !== 'play') return; e.preventDefau
 /** What the player is doing right now. Quick taps between two frames still count. */
 function input(stickL) {
   const f = match.player, on = (k) => down.has(k) || taps.has(k); let x = on('right') - on('left'), z = on('back') - on('ahead'); if (stickL && (stickL.x || stickL.y)) { x = stickL.x; z = stickL.y; }
-  const swap = on('swap') || (taps.has('gun1') && f.gun !== 0) || (taps.has('gun2') && f.gun !== 1), i = { ...IDLE, x, z, yaw: flying ? yaw : arms.yaw, pitch: flying ? pitch : arms.pitch, run: on('run') || stairs > 0, crouch: opts.crouch === 'toggle' || thumbs ? low : on('crouch'), prone: flat, quiet: soft, lean: opts.lean === 'toggle' && !thumbs ? tilt : on('leanright') - on('leanleft'), fire: on('fire'), aim: on('aim'), reload: on('reload'), use: on('use'), melee: on('melee'), gadget: on('gadget'), swap, vault: on('vault') };
+  const swap = on('swap') || (taps.has('gun1') && f.gun !== 0) || (taps.has('gun2') && f.gun !== 1), i = { ...IDLE, x, z, yaw: flying ? yaw : arms.yaw, pitch: flying ? pitch : arms.pitch, run: on('run') || stairs > 0, crouch: opts.crouch === 'toggle' || thumbs ? low : on('crouch'), prone: flat, quiet: soft, lean: opts.lean === 'toggle' && !thumbs ? tilt : on('leanright') - on('leanleft'), fire: on('fire'), aim: on('aim'), reload: on('reload'), use: on('use'), melee: on('melee'), gadget: on('gadget'), swap, vault: on('vault'), light: on('light') };
   return i;
 }
 /** The nearest button in that direction. */
@@ -138,6 +138,7 @@ function happened(m, me) {
     case 'door': E.door(e); play('door', at(e.door.opening)); view.field.touch(e.door.opening.x, e.door.opening.z, e.door.y); break; case 'hammer': play('stuck', e.f === me ? null : at(e.f), 0.55); break; case 'boarded': play('stuck', at(e.wall.opening)); view.field.touch(e.wall.opening.x, e.wall.opening.z, e.wall.y); break;
     case 'crack': E.planks(e, 5); play('crash', e.at, 0.6); play('stuck', e.at); break; case 'unboarded': E.planks(e, e.neat ? 4 : 16); play(e.neat ? 'stuck' : 'door', at(e.wall.opening)); view.field.touch(e.wall.opening.x, e.wall.opening.z, e.wall.y); break;
     case 'glass': E.glass(e); play('glass', at(e.pane.opening, 1.5)); break;
+    case 'torch': play('dry', e.f === me ? null : at(e.f, 1.3), 0.6); break;
     case 'boom': E.boom(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z, e.wall.y); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y - e.at.y, seen.z - e.at.z); shake = Math.max(shake, clamp(1.4 - d / 9, 0, 1)); if (d < 8) { pad.rumble(1, 0.4); cam.jolt(2.6 * (1 - d / 8), (Math.random() - 0.5) * 6 * (1 - d / 8), 0.5); } } break;
     case 'flash': E.flash(e); play('flash', e.at); break; case 'cloud': E.cloud(e); play(e.c.white ? 'spray' : 'hiss', at(e.c, 0.5)); break; case 'burst': E.burst(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z, e.at.y); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y - e.at.y, seen.z - e.at.z); shake = Math.max(shake, clamp(1.2 - d / 9, 0, 1)); if (d < 8) { pad.rumble(1, 0.35); cam.jolt(2.2 * (1 - d / 8), (Math.random() - 0.5) * 5 * (1 - d / 8), 0.4); } } break; case 'beep': play('beep', at(e.at)); break; case 'clink': play('clink', e.at); break; case 'planted': play('thunk', at(e.f)); break;
     case 'busy': if (e.kind === 'seal') play('drill', e.f === me ? null : at(e.f)); if (e.kind === 'firstaid') play('firstaid', e.f === me ? null : at(e.f)); if (e.kind === 'plant' || e.kind === 'defuse') play('tick', at(e.f)); break;

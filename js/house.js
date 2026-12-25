@@ -255,13 +255,13 @@ export class House {
     for (const p of this.map.props) {
       const base = SIZES[p.kind], big = p.kind === 'biggnome' ? 4 : 1; O.position.set(p.x, p.y, p.z); O.rotation.set(0, (p.turn * Math.PI) / 2 + (p.kind === 'van' ? Math.PI : p.kind === 'chair' ? Math.PI + (hash(p.x, p.z) - 0.5) * 0.5 : p.kind === 'gnome' ? (hash(p.x, p.z) - 0.5) * 0.9 : 0), 0); O.scale.set((p.w / (p.look === 'counter_sink' ? 1.3 : wide[p.look] ?? base[0])) * big, (p.h / base[1]) * big, (p.d / base[2]) * big); O.updateMatrix(); M.copy(O.matrix); N.getNormalMatrix(M);
       const room = this.map.rooms.find((r) => r.level === p.level && p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1), key = room?.id ?? `out${p.x > (this.map.x0 + this.map.x1) / 2}${p.z > (this.map.z0 + this.map.z1) / 2}`, h = rooms.get(key) ?? new Heap(); rooms.set(key, h);
-      for (const s of this.parts(names[p.kind] ?? p.look)) { const g = h.part(s.m), k = g.p.length / 3; for (let j = 0; j < s.p.length; j += 3) { v.set(s.p[j], s.p[j + 1], s.p[j + 2]).applyMatrix4(M); g.p.push(v.x, v.y, v.z); v.set(s.n[j], s.n[j + 1], s.n[j + 2]).applyMatrix3(N).normalize(); g.n.push(v.x, v.y, v.z); } for (const q of s.u) g.u.push(q); for (const q of s.i) g.i.push(q + k); }
+      for (const s of this.parts(names[p.kind] ?? p.look)) { const g = h.part(p.kind === 'lamp' && !p.on && s.m === 'bulb' ? 'white' : s.m), k = g.p.length / 3; for (let j = 0; j < s.p.length; j += 3) { v.set(s.p[j], s.p[j + 1], s.p[j + 2]).applyMatrix4(M); g.p.push(v.x, v.y, v.z); v.set(s.n[j], s.n[j + 1], s.n[j + 2]).applyMatrix3(N).normalize(); g.n.push(v.x, v.y, v.z); } for (const q of s.u) g.u.push(q); for (const q of s.i) g.i.push(q + k); }
     }
     this.props = kept[this.map.id] = new THREE.Group(); for (const [key, h] of rooms) { const g = new THREE.Group(); g.name = key; h.meshes(this.mats, g); this.props.add(g); }
     this.group.add(this.props);
   }
   lamps() {
-    this.shades = this.map.lamps.map((l) => { const m = this.model(l.kind, false); m.position.set(l.x, l.base + (l.kind === 'pendant' ? 2.08 : HIGH), l.z); if (l.kind === 'tube' && l.across) m.rotation.y = Math.PI / 2; this.group.add(m); return m; });
+    this.shades = this.map.lamps.map((l) => { const m = this.model(l.kind, false); if (!l.on) m.traverse((o) => { if (o.isMesh && ['bulb', 'domeglass', 'tube'].includes(o.material.name)) o.material = this.mats.get('white'); }); m.position.set(l.x, l.base + (l.kind === 'pendant' ? 2.08 : HIGH), l.z); if (l.kind === 'tube' && l.across) m.rotation.y = Math.PI / 2; this.group.add(m); return m; });
   }
   openings() {
     const h = new Heap(), glass = new THREE.MeshStandardMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, envMapIntensity: 0.5, depthWrite: false }); this.mats.lit(glass);

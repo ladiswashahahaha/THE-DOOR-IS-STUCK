@@ -4,6 +4,7 @@ import { View } from './view.js';
 import { Match, IDLE } from './match.js';
 import { RULES, SKILLS } from './ops.js';
 import { MODES, foes, goalText } from './modes.js';
+import { Range } from './range.js';
 import { KitScreen } from './kitscreen.js';
 import { floorPlan } from './plan.js';
 import { MAP, MAPS, roomAt } from './map.js';
@@ -67,12 +68,13 @@ const buttons = () => [...document.querySelectorAll(`#${screen} button, #${scree
 function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } if (!Object.hasOwn(MODES, opts.mode)) opts.mode = 'alarm'; $('modeabout').textContent = MODES[opts.mode].about; $('skillabout').textContent = (SKILLS[opts.skill] ?? SKILLS.normal).about; flair.setup(opts, MAPS, SKILLS); }
 const GO = {
   kit: () => { back = screen; show('kit'); kits.open(screenSide(), back === 'pick'); if (thumbs) $('kitlist').firstChild.focus(); }, record: () => { back = screen; show('record'); }, finishes: () => { back = 'title'; kits.page = 'skin'; show('kit'); kits.open(opts.side, false); if (thumbs) $('kitopts').firstChild?.focus(); },
-  play: () => show('setup'), title: () => { if (friends.active) friends.leave(); leave(); career.stop(); match = null; playing = false; flying = null; whirr(null); if (whole()) document.exitFullscreen().catch(() => {}); free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => { if (back === 'pick') cards(); show(back); },
+  range: () => { match = new Range({ side: opts.side, kit: kits.chosen(opts.side), best: opts.course ?? null, sky: opts.sky }); flair.kick(() => { match.begin(); enter(); }); }, rangekit: () => { back = 'pause'; show('kit'); kits.open(match.side, false); }, rangenew: () => { match.course = null; match.again(); view.start(match); resume(); },
+  play: () => show('setup'), title: () => { if (friends.active) friends.leave(); leave(); career.stop(); match = null; playing = false; flying = null; whirr(null); if (whole()) document.exitFullscreen().catch(() => {}); free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => { if (back === 'pick') cards(); if (match?.range && screen === 'kit') { match.equip(kits.chosen(kits.side), kits.side); view.start(match); hud.start(match); } show(back); },
   friends: () => { show('friends'); rooms.fill(); }, host: () => rooms.host(), startroom: () => friends.start(), leaveroom: () => { friends.leave(); GO.friends(); },
   start: () => { if (friends.active) { home(); show('room'); rooms.fill(); return; } match = new Match({ map: opts.map, sky: opts.sky, mode: opts.mode, side: opts.side, skill: opts.skill, name: 'You', size: [+opts.ours, +opts.theirs] }); nextRound(); }, begin: () => (friends.active ? begin() : flair.kick(begin)), resume: () => resume(), quit: () => { if (friends.hosting) friends.finish(true); else GO.title(); },
 };
 addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b || flair.kicking) return; wake(); play('ui'); if (b.classList.contains('big')) play('thunk', null, 0.4); if (b.dataset.go === 'begin' && !friends.active) hold(); // the mouse has to be asked for in the click itself
+  const b = e.target.closest('button'); if (!b || flair.kicking) return; wake(); play('ui'); if (b.classList.contains('big')) play('thunk', null, 0.4); if ((b.dataset.go === 'begin' && !friends.active) || b.dataset.go === 'range') hold(); // the mouse has to be asked for in the click itself
   if (b.dataset.go) GO[b.dataset.go](); else if (b.dataset.card) { opts.slot[match.side] = +b.dataset.card; save(); cards(); } else if (b.dataset.spot) places(+b.dataset.spot); else if (b.dataset.v) { opts[b.parentElement.dataset.set] = b.dataset.v; save(); marked(); if (b.parentElement.dataset.set === 'quality') view.setQuality(opts.quality); }
 });
 for (const k of ['sens', 'aimsens', 'fov', 'bright', 'volume']) $(k).addEventListener('input', (e) => { opts[k] = +e.target.value; if (k === 'volume') setVolume(opts.volume); if (k === 'bright') view.post.exposure = opts.bright; save(); });
@@ -101,7 +103,7 @@ function leave() { ending.reset(); setVolume(opts.volume); view.look.dead = 0; }
 function begin() { if (friends.active) { bring(!friends.sure); if (friends.sure) fill(); rooms.count(); return; } match.begin(kits.chosen(match.side), startAt); enter(); }
 /** Into the round. */
 function enter() {
-  leave(); demo = null; career.start(match, friends.active ? friends.set.skill : Object.keys(SKILLS).find((k) => SKILLS[k] === match.skill)); view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
+  leave(); demo = null; if (match.range) career.stop(); else career.start(match, friends.active ? friends.set.skill : Object.keys(SKILLS).find((k) => SKILLS[k] === match.skill)); view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
   flying = match.drones.find((d) => d.f === match.player) ?? null; if (flying) { yaw = flying.yaw; pitch = 0; } cam.reset(match.player); arms.reset(match.player.yaw, 0); view.drones.hidden = flying; low = flat = soft = false; tilt = 0;
 }
 /** Which building to play in, and what it is like outside. */
@@ -130,7 +132,7 @@ document.addEventListener('fullscreenchange', () => { if (whole()) return; ctrl 
 addEventListener('beforeunload', (e) => { if ((match || friends.active) && screen !== 'title') { e.preventDefault(); e.returnValue = ''; } });
 function free() { if (document.pointerLockElement) document.exitPointerLock(); }
 function resume() { playing = true; clearKeys(); show('play'); hold(); }
-function pause() { if (!playing || screen !== 'play') return; playing = friends.active; $('pause').querySelector('h2').textContent = playing ? 'Menu' : 'Paused'; clearKeys(); free(); $('pausetext').textContent = `${match.map.name}, round ${match.round}. ${match.score[0]} to ${match.score[1]}.`; show('pause'); }
+function pause() { if (!playing || screen !== 'play') return; playing = friends.active; $('pause').querySelector('h2').textContent = playing ? 'Menu' : 'Paused'; clearKeys(); free(); $('ranging').hidden = !match.range; $('pausetext').textContent = match.range ? 'Nobody here but you. Changing your loadout also puts everything back.' : `${match.map.name}, round ${match.round}. ${match.score[0]} to ${match.score[1]}.`; show('pause'); }
 document.addEventListener('pointerlockchange', () => { const was = locked; locked = document.pointerLockElement === canvas; if (was && !locked && playing && !thumbs) pause(); });
 canvas.addEventListener('mousedown', () => { if (screen === 'play' && !locked) hold(); });
 addEventListener('mousemove', (e) => {
@@ -183,7 +185,7 @@ function thumbsIn(dt) {
 const names = () => { const n = (w) => buttonName(w, pad.brand); return thumbs ? { use: n('use'), melee: n('melee'), vault: n('vault'), fire: n('fire'), gadget: n('gadget'), climb: 'Left stick' } : { climb: 'W S', use: 'F', melee: 'V', vault: 'Space', fire: 'Click', gadget: 'G' }; };
 
 // ---------- What happened ----------
-const floorSound = (f) => { const r = roomAt(f.x, f.z, f.y); return !r ? (match ?? demo)?.sky.id === 'snow' ? 'snow' : 'grass' : { wood: 'wood', tile: 'tile', concrete: 'tile', carpet: 'soft' }[r.floor]; }, at = (f, y = 1.2) => ({ x: f.x, y: (f.wall ? f.wall.y : f.y ?? 0) + y, z: f.z }), muzzle = new THREE.Vector3(); let lastHole = 0;
+const floorSound = (f) => { const r = roomAt(f.x, f.z, f.y); return !r ? (match ?? demo)?.sky.id === 'snow' ? 'snow' : 'grass' : { wood: 'wood', tile: 'tile', concrete: 'tile', carpet: 'soft' }[r.floor]; }, at = (f, y = 1.2) => ({ x: f.x, y: (f.wall ? f.wall.y : f.y ?? 0) + y, z: f.z }), muzzle = new THREE.Vector3(); let lastHole = 0, rebuilt = false; // rebuilt: the shooting range is whole again, and has to be drawn as if new
 /** Bullets that go close by your head. */
 function passing(e, f) { const c = f.eye, a = e.from; for (const b of (e.ends ?? []).slice(0, 3)) { const q = b.at ?? b, d = [q.x - a.x, q.y - a.y, q.z - a.z], l = Math.hypot(...d); if (!(l > 1)) continue; const t = clamp(((c.x - a.x) * d[0] + (c.y - a.y) * d[1] + (c.z - a.z) * d[2]) / (l * l), 0, 1), p = { x: a.x + d[0] * t, y: a.y + d[1] * t, z: a.z + d[2] * t }, near = Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z); if (t * l > 3 && near < 2) { snap(p, near); return; } } }
 function happened(m, me) {
@@ -217,13 +219,15 @@ function happened(m, me) {
     case 'gadget': if (['flash', 'smoke', 'frag'].includes(e.kind)) play('throw', e.f === seen ? null : at(e.f)); if (e.kind === 'spikes' || e.kind === 'tripwire') play('spikes', at(e.f, 0.1)); if (e.kind === 'camera') play('camera', at(e.f, 0.3)); if (e.kind === 'wedge') play('thunk', at(e.f));
       if (e.kind === 'ram') { const c = e.at ?? at(e.f), own = e.f === seen; play('boot', c); play('thunk', c); play('slam', c, 0.7, 0.02); if (seen) { const d = Math.hypot(seen.x - c.x, seen.y + 1 - c.y, seen.z - c.z), n = own ? 1 : Math.max(0, 0.45 * (1 - d / 6)); if (n) { cam.jolt(-3 * n, (own ? -1.6 : Math.random() - 0.5) * n, 0.9 * n); shake = Math.max(shake, 0.95 * n); } if (e.f === me) pad.rumble(1, 0.3); } } break;
     case 'ouch': play('spikes', at(e.f, 0.1)); play('hurt', at(e.f)); break; case 'gnomeSaw': if (m.side === e.p.team) play('spotted'); break; case 'gnomeDown': play('clink', at(e.p, 0.2)); break;
+    case 'target': if (e.what === 'paper') { E.puff(e.at, { x: e.dir.x * 0.6, y: 0.1, z: e.dir.z * 0.6 }, 0.03, 0.35, 0.4, E.shade(e.at), 0.3); play('plaster', e.at, 0.5); } else play({ steel: 'steel', down: 'slam', up: 'scuff', friend: 'lose' }[e.what], e.what === 'friend' ? null : e.what === 'steel' ? e.at : at(e.at, 0.6), e.what === 'down' ? 0.35 : e.what === 'steel' ? 1.6 : 0.8); break;
+    case 'course': if (e.what === 'beep') play('beep'); else if (e.what === 'go') play('go'); else { play('win'); hud.note(e.text, 7); if (e.best) { opts.course = e.time; save(); } } break; case 'rebuilt': rebuilt = true; yaw = e.yaw; pitch = 0; break;
     case 'nope': if (e.f === me) hud.note(e.text, 1.4); break; case 'empty': case 'dry': if (e.f === me) play('dry'); break; case 'reload': break; case 'load': if (e.step === 'drop') view.effects.drops(e, view.hands, seen, (q) => handle(e.id, 'drop', q, floorSound(e.f))); else handle(e.id, e.step, e.f === seen ? null : at(e.f)); break; case 'pin': play('pin', e.f === seen ? null : at(e.f)); break; case 'toss': break; case 'swap': play('draw', e.f === seen ? null : at(e.f)); break;
     case 'vault': play('jump', e.f === me ? null : at(e.f)); break; case 'lie': if (e.f === seen) cam.jolt(-1.1, 0.3, 0.7); play('lie', e.f === me ? null : at(e.f, 0.1)); break; case 'land': if (e.f === seen) cam.jolt(-1.6, 0.4, 1.1); play('land', e.f === me ? null : at(e.f, 0.1)); break;
     case 'go': if (!demo) { play('go'); if (flying) { flying = null; whirr(null); yaw = me.yaw; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.post.fresh = true; low = flat = soft = false; tilt = 0; clearKeys(); } } break;
     case 'mark': if (e.d === flying) { play(e.f ? 'shutter' : 'ui'); } else if (e.f && m.side === e.d.team) play('spotted'); break; case 'droneDown': E.impact({ at: e.at, n: { x: 0, y: 1, z: 0 }, hit: { kind: 'floor' }, soft: false }); play(e.d === flying ? 'static' : 'steel', e.d === flying ? null : e.at); break; case 'droneUp': if (e.d === flying) { yaw = e.d.yaw; pitch = 0; } break; case 'droneHop': play('drone', e.d === flying ? null : at(e.d, 0.1)); break;
     case 'finish': if (!demo) { play(e.mine ? 'win' : 'lose'); flair.finish(e, m, RULES.wins); } break;
   }
-  m.events.length = 0;
+  m.events.length = 0; if (rebuilt) { rebuilt = false; view.start(m); cam.reset(me); arms.reset(yaw, 0); }
 }
 // ---------- The loop ----------
 let peeping = null; const bend = { turn: 0, tip: 0 };

@@ -194,7 +194,7 @@ test('most lamps are out, but one burns on every floor and none over a site', ()
 });
 test('the flashlight switches on and off, lights somebody up, and gives its owner away', () => {
   const m = begin('attack'); m.skipPrep(); still(m); const [me, foe] = [m.player, m.team('defend')[0]]; m.lampLight = () => 0; me.light = false; me.pace = foe.pace = 0; clearOut(m);
-  const s = SPAWNS[0], a = s.yaw; place(me, s.x, s.z, a); const at = (d) => place(foe, s.x - Math.sin(a) * d, s.z - Math.cos(a) * d, a + Math.PI); at(1); m.shine = () => {}; for (const f of m.fighters) f.glow = 0;
+  const s = SPAWNS[0], a = s.yaw + Math.PI / 2; place(me, s.x, s.z, a); const at = (d) => place(foe, s.x - Math.sin(a) * d, s.z - Math.cos(a) * d, a + Math.PI); at(1); m.shine = () => {}; for (const f of m.fighters) f.glow = 0;
   let far = 1; while (far < 9 && (at(far + 1), m.world.clear(me.eye, foe.chest))) far++; at(far); const dark = m.seenFrom(foe, me.eye); assert.ok(dark < 6, 'hard to see in the dark');
   run(m, 0.05, { light: true }); assert.equal(me.light, true); at(far); assert.ok(m.seenFrom(foe, me.eye) > 20, 'my beam shows them'); assert.ok(m.seenFrom(me, foe.eye) > 30, 'and shows them me');
   run(m, 0.05); run(m, 0.05, { light: true }); assert.equal(me.light, false);

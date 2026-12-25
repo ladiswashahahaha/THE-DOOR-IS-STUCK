@@ -41,7 +41,7 @@
   <section id="title" hidden>
     <h1>THE DOOR<br>IS STUCK</h1>
     <p class="lead">Five people want to leave a smoke alarm with a dying battery in your house. Five people would rather they didn't.</p>
-    <nav><button data-go="play" class="big">Play with bots</button><button data-go="friends">Play with friends</button><button data-go="kit">Loadouts</button><button data-go="settings">Settings</button><button data-go="help">How to play</button></nav>
+    <nav><button data-go="play" class="big">Play with bots</button><button data-go="friends">Play with friends</button><button data-go="kit">Loadouts</button><button data-go="record">Service record</button><button data-go="settings">Settings</button><button data-go="help">How to play</button></nav>
   </section>
   <section id="setup" hidden>
     <h2>New match</h2>
@@ -91,6 +91,13 @@
       </div>
     </div>
   </section>
+  <section id="record" hidden>
+    <div id="recrank"></div>
+    <div id="rectiles"></div>
+    <div class="recgrid"><div><h3>Your guns</h3><div id="recguns"></div><div id="recmaps"></div></div><div><h3 id="recnexthead"></h3><div id="recnext"></div></div></div>
+    <p class="small">Your record is kept in this browser, on this computer.</p>
+    <nav class="flat"><button data-go="back" class="big">Done</button><button data-go="finishes">Change finishes</button></nav>
+  </section>
   <section id="settings" hidden>
     <h2>Settings</h2>
     <div class="row"><span>Picture</span><div class="pick" data-set="quality"><button data-v="low">Fast</button><button data-v="medium">Balanced</button><button data-v="high">Beautiful</button><button data-v="ultra">Ultra</button></div></div>
@@ -112,6 +119,7 @@
     <p><b>With friends:</b> one of you makes a room and sends the others the link or the five-letter code. Every team can have one to five people, and bots take the free places. The match runs on the computer of whoever made the room: when they close the game, the room is gone. Whoever comes in during a round plays from the next one.</p>
     <p>There is no crosshair. Your gun has weight: it follows your hands, sways, and shoots where the barrel points. Aim down the sight, stand still, and hold your breath for a long shot.</p>
     <p>Shut doors are stuck. Kick them down. Boards take three kicks, or a few shots to look through. Thin walls can be shot through, kicked in or blown open. Brick and steel can't, except by a breaching charge on steel.</p>
+    <p>Every round you finish gives experience, more of it against better bots. Ranks and feats give you new finishes for your guns, under <b>Loadouts</b>. They change how a gun looks, never how it shoots.</p>
     <table><tbody>
       <tr><th></th><th>Keyboard and mouse</th><th>Controller</th></tr>
       <tr><td>Move, sprint</td><td>W A S D, Shift</td><td>Left stick, click it</td></tr>
@@ -136,7 +144,7 @@
     <h2>Paused</h2><p class="lead" id="pausetext"></p>
     <nav><button data-go="resume" class="big">Carry on</button><button data-go="settings">Settings</button><button data-go="help">How to play</button><button data-go="quit">Leave the match</button></nav>
   </section>
-  <section id="over" hidden><div id="overscore"></div><h2 id="overtitle"></h2><p class="lead" id="overtext"></p><ol id="overrounds"></ol><nav class="flat"><button data-go="start" class="big">Play again</button><button data-go="title">Main menu</button></nav></section>
+  <section id="over" hidden><div id="overscore"></div><h2 id="overtitle"></h2><p class="lead" id="overtext"></p><ol id="overrounds"></ol><div id="overxp" hidden></div><nav class="flat"><button data-go="start" class="big">Play again</button><button data-go="title">Main menu</button></nav></section>
   <section id="broken" hidden><h2>This browser can't draw the house</h2><p class="lead" id="brokentext"></p></section>
 </main>
 <script type="module" src="js/main.js"></script>

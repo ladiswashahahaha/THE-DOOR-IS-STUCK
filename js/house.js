@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import { CELL, HIGH, STOREY } from './map.js';
 import { SIZES, cut } from './maps/build.js';
 import { work } from './acts.js';
-import { MADE, flat, roof, shell } from './shell.js';
+import { MADE, flat, puddle, roof, shell } from './shell.js';
 
 // finish: material, metres per tile, and what runs along the bottom
 const FINISH = {
   mint: { mat: 'w_mint', per: 1, low: 'skirt' }, stripe: { mat: 'wallpaper', per: 1.05, low: 'panel' }, sand: { mat: 'w_teal', per: 1.05, low: 'panel' }, cream: { mat: 'w_cream', per: 1, low: 'panel' },
   block: { mat: 'concrete', per: 1.6 }, tiles: { mat: 'w_white', per: 0.8, low: 'skirt' }, white: { mat: 'w_white', per: 0.8, low: 'skirt' }, floral: { mat: 'pines', per: 1.05, low: 'panel' }, green: { mat: 'w_green', per: 1, low: 'panel' },
-  brick: { mat: 'brick', per: 1.1 }, siding: { mat: 'siding', per: 1.4 }, siding2: { mat: 'w_panel', per: 1.4 }, door: { mat: 'walnut', per: 0.7 },
+  pool: { mat: 'w_pool', per: 0.3 }, brick: { mat: 'brick', per: 1.1 }, siding: { mat: 'siding', per: 1.4 }, siding2: { mat: 'w_panel', per: 1.4 }, door: { mat: 'walnut', per: 0.7 },
 };
 const shapes = {}, kept = {}; // models as numbers, and the furniture of every building seen so far
 const hash = (a, b, c = 0) => { const s = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Math.floor(s); };
@@ -48,7 +48,8 @@ export class House {
     Object.assign(this, { scene, mats, models, world, group: new THREE.Group(), loose: new Map(), seen: new Map() });
     scene.add(this.group);
     mats.tinted('w_mint', 'paint', [0.55, 0.74, 0.66]); mats.tinted('w_teal', 'wallpaper', [1.5, 1.0, 0.78]); mats.tinted('w_cream', 'paint', [0.98, 0.86, 0.66]); mats.tinted('w_white', 'paint', [1.2, 1.24, 1.2], { roughness: 0.7 }); mats.tinted('w_green', 'paint', [0.24, 0.33, 0.27]);
-    mats.tinted('w_panel', 'siding', [0.62, 0.74, 0.8]); mats.lit(mats.get('concrete'));
+    mats.tinted('w_panel', 'siding', [0.62, 0.74, 0.8]); mats.lit(mats.get('concrete')); mats.tinted('w_pool', 'tile', [0.72, 1.12, 1.22], { roughness: 0.6 }); mats.tinted('w_line', 'tile', [0.05, 0.1, 0.2], { roughness: 0.6 });
+    mats.list.water ??= mats.lit(new THREE.MeshStandardMaterial({ color: 0x0b1f22, transparent: true, opacity: 0.5, roughness: 0.03, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     this.map = world.map; this.walls = new THREE.Group(); this.group.add(this.walls);
     for (const w of world.walls) this.seen.set(w, w.version);
     this.mergeWalls(); this.fixed(); this.furniture(); this.lamps(); this.openings(); this.outside();
@@ -232,9 +233,10 @@ export class House {
   // ---------- What never moves ----------
   fixed() {
     const h = new Heap(), m = this.map; shell(h, this.world);
-    for (const r of m.rugs) h.box('rug', r.x - r.w / 2, r.y, r.z - r.d / 2, r.x + r.w / 2, r.y + 0.012, r.z + r.d / 2, 1.1, 'd');
+    for (const r of m.rugs) h.box(r.mat, r.x - r.w / 2, r.y, r.z - r.d / 2, r.x + r.w / 2, r.y + 0.012, r.z + r.d / 2, 1.1, 'd');
+    for (const p of m.puddles) puddle(h, 'water', p);
     h.meshes(this.mats, this.group);
-    this.pictures = []; for (const p of m.pictures) this.portrait(p.x, p.y, p.z, p.turn, p.s);
+    this.pictures = []; for (const n of m.notices ?? []) this.notice(...n); for (const p of m.pictures) this.portrait(p.x, p.y, p.z, p.turn, p.s);
     for (const s of m.sites) this.letter(s);
   }
   /** A big A or B on the wall of a site, so you know when you have arrived. */
@@ -243,6 +245,13 @@ export class House {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const mat = this.mats.lit(new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
     const clear = (w, a, b) => { for (let u = Math.floor((a - w.from) / CELL); u < (b - w.from) / CELL; u++) for (let v = 12; v < 24; v++) if (!w.whole[v * w.nu + u]) return false; return true; };
     for (const w of this.world.walls) { if (w.kind !== 'wall' || w.level !== s.level) continue; const low = s.rooms.includes(w.low), high = s.rooms.includes(w.high); if (low === high) continue; const n = low ? -1 : 1; for (let u = w.from + 0.8; u < w.to - 0.8; u += 0.5) if (clear(w, u - 0.6, u + 0.6)) { const p = new THREE.Mesh(this.tile ??= new THREE.PlaneGeometry(0.95, 0.95), mat), q = w.at + n * (w.t / 2 + 0.006); p.position.set(w.axis === 'x' ? u : q, w.y + 1.9, w.axis === 'x' ? q : u); p.rotation.y = w.axis === 'x' ? (n > 0 ? 0 : Math.PI) : n > 0 ? Math.PI / 2 : -Math.PI / 2; p.receiveShadow = true; this.group.add(p); this.pictures.push({ g: p, x: p.position.x, z: p.position.z, y: p.position.y }); break; } }
+  }
+  /** An enamel sign on a wall. The first line is the biggest. w: how wide; every line makes it higher. */
+  notice(text, x, y, z, turn, w) {
+    const lines = text.split('\n'), H = 90 + lines.length * 120, c = document.createElement('canvas'); c.width = 640; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#e8e6dc'; g.fillRect(0, 0, 640, H); g.strokeStyle = g.fillStyle = '#173a5c'; g.lineWidth = 12; g.strokeRect(20, 20, 600, H - 40); g.textAlign = 'center'; g.textBaseline = 'middle'; lines.forEach((l, k) => { g.font = '700 108px Door, sans-serif'; g.fillText(l, 320, 112 + k * 120, 540); });
+    g.fillStyle = '#6b4a2c'; for (let k = 0; k < 90; k++) { g.globalAlpha = hash(k, 5) * 0.4; g.fillRect(hash(k, 1, x) * 640, hash(k, 2, x) ** 0.3 * H, 1 + hash(k, 3) * 6, 1 + hash(k, 4) * 16); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const p = new THREE.Mesh(new THREE.PlaneGeometry(w, (w * H) / 640), this.mats.lit(new THREE.MeshStandardMaterial({ map: t, roughness: 0.4 }))), o = new THREE.Group(); p.position.z = 0.012; p.receiveShadow = true; o.add(p);
+    o.position.set(x, y, z); o.rotation.y = (turn * Math.PI) / 2; this.group.add(o); this.pictures.push({ g: o, x, z, y });
   }
   portrait(x, y, z, turn, s) {
     const g = new THREE.Group(), h = new Heap(), w = 0.18 * s, t = 0.055 * s, k = 0.24 * s;
@@ -298,6 +307,7 @@ export class House {
       const inside = -o.out, mid = (o.a + o.b) / 2, w = o.b - o.a;
       put(o.a, o.b, o.y0 - 0.001, o.y0 + 0.03, -T - 0.04, T + 0.06 * inside); for (const [a, b, c, d] of [[o.a, o.a + 0.05, o.y0, o.y1], [o.b - 0.05, o.b, o.y0, o.y1], [o.a, o.b, o.y1 - 0.06, o.y1], [o.a, o.b, o.y0 + 0.03, o.y0 + 0.08]]) put(a, b, c, d, -0.03, 0.03);
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.08, o.y1 - o.y0 - 0.1), glass); pane.position.set(o.x, Y + (o.y0 + o.y1) / 2, o.z); if (!x) pane.rotation.y = Math.PI / 2; this.group.add(pane); this.glass[o.pane.id] = pane;
+      if (!o.ext) continue; // no curtains or blinds between two rooms
       for (let y = o.y1 - 0.08; y > o.y1 - 0.42; y -= 0.036) { O.position.set(x ? mid : o.at + inside * (T - 0.05), Y + y, x ? o.at + inside * (T - 0.05) : mid); O.rotation.set(0, x ? 0 : Math.PI / 2, 0); O.rotateX(inside * (x ? 0.6 : 0.6)); O.scale.set(w - 0.06, 1, 1); O.updateMatrix(); slats.push(O.matrix.clone()); }
       put(o.a - 0.35, o.b + 0.35, 2.29, 2.315, inside * (T + 0.06) - 0.012, inside * (T + 0.06) + 0.012, 'brass');
       for (const s of [-1, 1]) { const flip = x ? inside : -inside, c = this.model((s * flip < 0) ? 'curtain_l' : 'curtain_r'); const u = mid + s * (w / 2 + 0.32); c.position.set(x ? u : o.at + inside * (T + 0.02), Y, x ? o.at + inside * (T + 0.02) : u); c.rotation.y = x ? (inside > 0 ? 0 : Math.PI) : inside > 0 ? Math.PI / 2 : -Math.PI / 2; this.group.add(c); }

@@ -4,6 +4,7 @@ import { weak } from './acts.js';
 import { roomAt, siteAt } from './map.js';
 import { DOOR, DUCK, VAULT } from './world.js';
 import { rescue } from './bleed.js';
+import { attackGoal, defendGoal, foes, inLine, insideGoal } from './modes.js';
 
 const gap = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, ((a.y ?? 0) - (b.y ?? 0)) * 1.4); // as match.js counts it
@@ -14,7 +15,7 @@ const still = { x: 0, z: 0, run: false, crouch: false, prone: false, quiet: fals
 export function planRound(m) {
   const { brief, random } = m, shuffle = (l) => [...l].sort(() => random() - 0.5);
   // two at each site and one who walks about. Whoever starts at a site keeps it.
-  const defenders = m.team('defend'), used = [new Set(), new Set()];
+  const defenders = m.team('defend'), used = [new Set([m.seat]), new Set([m.seat])];
   defenders.forEach((f, k) => {
     if (!f.bot) return; const own = f.home === 2 ? -1 : f.home, roams = own < 0, s = brief.sites[roams ? 0 : own], spots = roams ? brief.roam : s.anchors, taken = used[Math.max(0, own)];
     const post = roams ? spots[Math.floor(random() * Math.min(5, spots.length))] : shuffle(spots).find((p) => !taken.has(p)) ?? spots[0]; taken.add(post);
@@ -26,7 +27,7 @@ export function planRound(m) {
   for (let round = 0; round < 2; round++) for (const f of guards) { const near = brief.sites[f.brain.site].boards.map((id) => m.world.openings[id]).filter((o) => !taken.has(o) && m.world.canBoard(o)).sort((a, b) => far(a, f.brain.post) - far(b, f.brain.post))[0]; if (near && random() < 0.7) { taken.add(near); f.brain.boards.push(near); } }
   guards.forEach((f) => { f.brain.liesDown = f.stats.pellets === 1 && random() < 0.35; });
   // the attackers settle on one of the two, and go in by different ways, some by the balconies
-  const goal = (m.target = Math.floor(random() * 2)), site = m.sites[goal], plan = brief.sites[goal], attackers = m.team('attack').filter((f) => f.bot);
+  const goal = (m.target = m.goal?.mode === 'secure' || m.goal?.found ? m.goal.site : Math.floor(random() * 2)), site = m.sites[goal], plan = brief.sites[goal], attackers = m.team('attack').filter((f) => f.bot);
   // whoever starts together goes in together, by a way in near them that nobody else has
   const ways = new Map(), charges = shuffle(plan.charges);
   for (const f of attackers) if (!ways.has(f.gate)) ways.set(f.gate, brief.entries.filter((o) => ![...ways.values()].includes(o)).map((o) => ({ o, far: far(o, f.gate) * 0.55 + 0.6 * far(o, site) + random() * 11 })).sort((a, b) => a.far - b.far)[0].o);
@@ -49,7 +50,7 @@ export class Brain {
   }
   get skill() { return this.m.skill; }
   /** The nearest person on the other team, if this bot always knows where people are. Not other bots: a team without people against it has to look and listen. */
-  get prey() { const { f, m } = this; if (!this.skill.knows) return null; let best = null; for (const o of m.fighters) if (!o.bot && o.alive && o.team !== f.team && !m.arriving(o) && (!best || far(o, f) < far(best, f))) best = o; return best; }
+  get prey() { const { f, m } = this; if (!this.skill.knows) return null; let best = null; for (const o of m.fighters) if (!o.bot && o.alive && foes(o, f) && !m.arriving(o) && (!best || far(o, f) < far(best, f))) best = o; return best; }
   /** Somebody shot it: that tells it roughly where from. */
   hit(by) { if (!this.foe) { this.last = { x: by.x, y: by.y, z: by.z, at: this.m.time }; this.alarm = 2.5; } }
 
@@ -75,7 +76,7 @@ export class Brain {
   sense() {
     const { f, m } = this, e = f.eye, d = f.look(); let best = null, near = Infinity;
     if (f.stun <= 0.4) for (const o of m.fighters) {
-      if (!o.alive || o.team === f.team) continue;
+      if (!o.alive || !foes(o, f)) continue;
       const dx = o.x - e.x, dz = o.z - e.z, dist = Math.hypot(dx, dz), front = (dx * d.x + dz * d.z) / (dist || 1);
       if (front < (dist < 2.2 ? -0.2 : 0.35) && o !== this.foe) continue;
       if (dist > 34 || (dist > 5 && m.arriving(o))) continue;
@@ -97,7 +98,7 @@ export class Brain {
   beams(e, d) {
     const { f, m } = this; if (this.last && m.time - this.last.at < 0.8) return;
     for (const o of m.fighters) {
-      const p = o.spot; if (!p || !o.alive || o.team === f.team) continue; const x = p.x - e.x, z = p.z - e.z, l = Math.hypot(x, z); if (l > 9 || Math.abs(p.y - e.y) > 2.5 || (l > 1 && (x * d.x + z * d.z) / l < 0.3) || !m.world.clear(e, p)) continue;
+      const p = o.spot; if (!p || !o.alive || !foes(o, f)) continue; const x = p.x - e.x, z = p.z - e.z, l = Math.hypot(x, z); if (l > 9 || Math.abs(p.y - e.y) > 2.5 || (l > 1 && (x * d.x + z * d.z) / l < 0.3) || !m.world.clear(e, p)) continue;
       const off = 0.15 * Math.hypot(o.x - f.x, o.z - f.z); this.last = { x: o.x + (m.random() - 0.5) * off, y: o.y, z: o.z + (m.random() - 0.5) * off, at: m.time - 0.5, heard: true }; this.alarm = Math.max(this.alarm, 1.6); return;
     }
   }
@@ -165,9 +166,10 @@ export class Brain {
       if (d > 5) return v;
       this.cover ??= this.free(...(() => { const a = m.brief.sites[m.sites.indexOf(v.site)].anchors, p = a[f.id % a.length]; return [p.x, p.z, p.y]; })()); return far(this.cover, f) > 0.7 ? this.cover : null;
     }
+    if (m.goal) { const to = defendGoal(this, k); if (to !== undefined) return to; }
     if (this.last && m.time - this.last.at < 5 && f.hp > 45 && (this.roams || (siteAt(this.last.x, this.last.z, this.last.y) === m.sites[this.site] && this.lost > 3 && f.id % 2))) return far(this.last, f) > (this.prey ? 1.2 : 4) && roomAt(this.last.x, this.last.z, this.last.y) ? this.last : null;
     // two or more of them near the other site? One comes over to help.
-    if (!this.roams && !this.moved && !this.foe && f.id % 2 && m.roundTime > 40) { const other = m.sites[1 - this.site], here = m.sites[this.site], seen = [...m.known.defend].filter(([o, s]) => o.alive && m.time - s.at < 6).map(([, s]) => s); if (seen.filter((s) => far(s, other) < 11).length >= 2 && !seen.some((s) => far(s, here) < 11)) { this.moved = true; this.site = 1 - this.site; const a = m.brief.sites[this.site].anchors; this.post = a[Math.floor(m.random() * a.length)]; this.watch = []; } }
+    if (!m.goal && !this.roams && !this.moved && !this.foe && f.id % 2 && m.roundTime > 40) { const other = m.sites[1 - this.site], here = m.sites[this.site], seen = [...m.known.defend].filter(([o, s]) => o.alive && m.time - s.at < 6).map(([, s]) => s); if (seen.filter((s) => far(s, other) < 11).length >= 2 && !seen.some((s) => far(s, here) < 11)) { this.moved = true; this.site = 1 - this.site; const a = m.brief.sites[this.site].anchors; this.post = a[Math.floor(m.random() * a.length)]; this.watch = []; } }
     if (this.roams && (this.moveOn ??= m.time + 14 + m.random() * 14) < m.time) { this.moveOn = m.time + 16 + m.random() * 14; const r = m.random() < 0.6 ? m.brief.roam : m.brief.sites[Math.floor(m.random() * 2)].anchors; this.post = r[Math.floor(m.random() * r.length)]; this.watch = []; }
     if (far(f, post) > 0.6) return this.post;
     if (this.liesDown && this.clearFlat()) k.prone = true; else if (this.crouchy ??= m.random() < 0.55) k.crouch = !this.roams;
@@ -178,6 +180,7 @@ export class Brain {
   attack(k) {
     const { f, m, spot } = this, v = m.device, left = m.clock, room = roomAt(f.x, f.z, f.y);
     if (this.phase === 'enter' && room) { this.phase = 'inside'; this.pause = 0.5 + m.random(); }
+    if (m.goal) { const to = attackGoal(this, k); if (to !== undefined) return to; }
     if (f.rope && !this.rope) { k.z = 1; return null; } // no way in up here: down again
     if (v && !f.rope) { // it is chirping: stay near it, out of sight, and look at it now and then
       this.phase = 'inside'; if (this.guard !== v) { this.guard = v; const a = m.brief.sites[m.sites.indexOf(v.site)].anchors.filter((p) => far(p, v) > 1.4); this.cover = a[f.id % a.length] ?? spot; this.watch = []; }
@@ -207,6 +210,7 @@ export class Brain {
     if (near) { const l = Math.hypot(f.x - near.x, f.z - near.z) || 1; this.want = { x: near.x, z: near.z, y: near.y }; return this.free(near.x + ((f.x - near.x) / l) * 4, near.z + ((f.z - near.z) / l) * 4, f.y); }
     if (this.backed > m.time) return null;
     if (this.pause > 0 && !f.busy) return null;
+    if (m.goal) return insideGoal(this, k);
     const site = m.sites[this.site], here = siteAt(f.x, f.z, f.y) === site;
     if (here) { // whoever is nearest to their own corner puts it down, the others cover
       const inside = m.team('attack', true).filter((o) => siteAt(o.x, o.z, o.y) === site), busy = inside.find((o) => o.busy?.kind === 'plant'), first = busy ?? inside.filter((o) => o.bot).sort((a, b) => far(a, a.brain.spot) - far(b, b.brain.spot))[0];
@@ -236,12 +240,12 @@ export class Brain {
     this.sideWait -= dt; if (this.sideWait <= 0) { this.sideWait = 0.5 + m.random() * 1.1; this.side = m.random() < 0.35 ? 0 : m.random() < 0.5 ? -1 : 1; this.ducks = m.random() < 0.25; }
     k.x = this.side * 0.8; k.crouch = this.ducks; if (f.flat > 0.3 && this.sees && this.liesDown) { k.prone = true; k.x = 0; }
     if (f.stats.pellets > 1 && dist > 7) k.z = -1; // a shotgun wants to be close
-    if (['plant', 'defuse'].includes(f.busy?.kind) && (!this.sees || f.busy.t > f.busy.time * 0.7)) { k.use = true; k.x = 0; k.crouch = true; return; }
+    if (['plant', 'defuse', 'free'].includes(f.busy?.kind) && (!this.sees || f.busy.t > f.busy.time * 0.7)) { k.use = true; k.x = 0; k.crouch = true; return; }
     this.rest -= dt;
     const on = Math.hypot(gap(this.yaw, this.aimYaw ?? 0), this.pitch - (this.aimPitch ?? 0));
     const calm = ((f.team === 'defend') !== !!m.device ? 0.85 : 0.95) * (f.pace > 1 ? 1.3 : 0.8) * (foe.pace > 0.6 ? 0.85 : 1.35); // whoever waits sees whoever walks first
     const ready = this.seen > skill.react * calm * (1 + dist / 30) && this.rest <= 0 && f.stun <= 0.4;
-    if (ready && on < 0.03 + 0.28 / Math.max(1, dist) && (this.sees || (this.lost < 0.6 && m.random() < skill.walls))) {
+    if (ready && on < 0.03 + 0.28 / Math.max(1, dist) && (this.sees || (this.lost < 0.6 && m.random() < skill.walls)) && !inLine(m, f, foe)) {
       const g = f.stats; k.fire = g.auto || !f.was.fire;
       if (k.fire && f.wait <= 0) { this.burst++; if (g.auto ? this.burst > (dist < 6 ? 9 : 4) + m.random() * 3 : m.random() < 0.3) { this.burst = 0; this.rest = (0.18 + m.random() * 0.35) * skill.rest; } }
     }

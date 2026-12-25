@@ -34,6 +34,8 @@ export const SIZES = {
   // made of boxes, in js/shell.js
   rack: [2.6, 2.3, 0.9], reception: [2.8, 1.12, 0.7], pillar: [0.5, 2.7, 0.5], screen: [1.8, 1.5, 0.08], pool: [2.6, 0.86, 1.45], crate: [1.1, 1.1, 1.1], locker: [1.2, 1.9, 0.5], vending: [0.95, 1.9, 0.8], boiler: [0.95, 1.95, 0.95],
   worktop: [2.4, 0.92, 0.8], piano: [1.5, 1.25, 0.65], stack: [2.2, 2.2, 0.62], plinth: [1.2, 0.5, 1.2], biggnome: [0.96, 2.0, 0.96], pallet: [1.2, 1.25, 1.0],
+  column: [0.5, 2.7, 0.5], duck: [1.7, 1.9, 2.2], cubicle: [1.1, 2.05, 1.1], cloak: [1.8, 1.8, 0.45], bleacher: [2.4, 0.46, 0.5], marble: [2.0, 0.5, 0.6], shower: [0.9, 2.1, 0.8], floats: [1.5, 1.35, 0.5], lifeguard: [0.85, 2.3, 0.95], diving: [0.7, 1.0, 1.4], turnstile: [0.9, 1.05, 0.6],
+  pump: [1.9, 1.3, 0.95], filter: [1.4, 2.3, 1.4], pipes: [3.2, 0.36, 0.5],
   gardenwall: [3.6, 2.6, 0.34], container: [6.1, 2.6, 2.44], truck: [6.8, 3.0, 2.4],
 };
 
@@ -55,7 +57,7 @@ export function rampAt(s, x, z) {
 }
 
 export function build(plan) {
-  const below = plan.below ?? 0, rooms = [], walls = [], props = [], stairs = [], decks = [], rugs = [], pictures = [], holes = plan.levels.map(() => []);
+  const below = plan.below ?? 0, rooms = [], walls = [], props = [], stairs = [], decks = [], rugs = [], puddles = [], pictures = [], holes = plan.levels.map(() => []);
   const fail = (text) => { throw new Error(`${plan.id}: ${text}`); };
   plan.levels.forEach((l, level) => {
     const y = (level - below) * STOREY; l.y = y;
@@ -143,7 +145,7 @@ export function build(plan) {
       lamps.push({ x: round(x), z: round(z), y: r.y + { tube: 2.55, dome: 2.5, pendant: 1.98 }[r.lamp], base: r.y, level: r.level, kind: r.lamp, room: r, glow: r.glow, power: r.power, across: d > w });
     }
   }
-  for (const r of rooms) { for (const [x, z, w, d] of r.rugs ?? []) rugs.push({ x: r.x0 + x, z: r.z0 + z, w, d, y: r.y }); for (const [side, along, h = 1.65, s = 0.9] of r.pictures ?? []) { const g = 0.09, wall = { n: [along, 0, 0], s: [along, r.z1 - r.z0, 2], w: [0, along, 1], e: [r.x1 - r.x0, along, 3] }[side], out = rooms.some((q) => q.level === r.level && within(q, r.x0 + wall[0] + (side === 'w' ? -0.2 : side === 'e' ? 0.2 : 0), r.z0 + wall[1] + (side === 'n' ? -0.2 : side === 's' ? 0.2 : 0))) ? g : 0.17; pictures.push({ x: r.x0 + wall[0] + (side === 'w' ? out : side === 'e' ? -out : 0), z: r.z0 + wall[1] + (side === 'n' ? out : side === 's' ? -out : 0), y: r.y + h, turn: wall[2], s }); } }
+  for (const r of rooms) { for (const [x, z, w, d, mat = 'rug'] of r.rugs ?? []) rugs.push({ x: r.x0 + x, z: r.z0 + z, w, d, y: r.y, mat }); for (const [x, z, size] of r.puddles ?? []) puddles.push({ x: r.x0 + x, z: r.z0 + z, r: size, y: r.y }); for (const [side, along, h = 1.65, s = 0.9] of r.pictures ?? []) { const g = 0.09, wall = { n: [along, 0, 0], s: [along, r.z1 - r.z0, 2], w: [0, along, 1], e: [r.x1 - r.x0, along, 3] }[side], out = rooms.some((q) => q.level === r.level && within(q, r.x0 + wall[0] + (side === 'w' ? -0.2 : side === 'e' ? 0.2 : 0), r.z0 + wall[1] + (side === 'n' ? -0.2 : side === 's' ? 0.2 : 0))) ? g : 0.17; pictures.push({ x: r.x0 + wall[0] + (side === 'w' ? out : side === 'e' ? -out : 0), z: r.z0 + wall[1] + (side === 'n' ? out : side === 's' ? -out : 0), y: r.y + h, turn: wall[2], s }); } }
 
   const sites = plan.sites.map((s) => { const zone = rooms.filter((r) => s.rooms.includes(r.id)); if (!zone.length) fail(`site ${s.id} has no room`); const r = zone[0]; return { ...s, name: s.name ?? r.name, zone, level: r.level, y: r.y, x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 }; });
   const top = Math.max(...rooms.map((r) => r.y)) + HIGH, base = plan.levels[0].y;
@@ -151,7 +153,7 @@ export function build(plan) {
   const luck = (id) => { let n = 7; for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 9973; return n; }, dark = new Set((plan.sites ?? []).flatMap((s) => s.rooms ?? []));
   for (const n of new Set(lamps.map((l) => l.level))) { const here = lamps.filter((l) => l.level === n), can = here.filter((l) => !dark.has(l.room.id)).sort((a, b) => luck(a.room.id + a.x) - luck(b.room.id + b.x)); for (const l of (can.length ? can : here).slice(0, Math.max(1, Math.round(here.length / 7)))) l.on = true; }
   for (const p of props) if (p.kind === 'lamp') p.on = luck(p.kind + p.x + p.z) % 4 === 0;
-  return { ...plan, below, rooms, walls, props, stairs, decks, rugs, pictures, holes, slabs, rails, lamps, sites, top, base, spawns: plan.spawns, house: { x0: plan.x0, x1: plan.x1, z0: plan.z0, z1: plan.z1 } };
+  return { ...plan, below, rooms, walls, props, stairs, decks, rugs, puddles, pictures, holes, slabs, rails, lamps, sites, top, base, spawns: plan.spawns, house: { x0: plan.x0, x1: plan.x1, z0: plan.z0, z1: plan.z1 } };
 }
 
 /** Footprint of a piece of furniture as a box. */

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { HOUSE, MAP, roomAt } from './map.js';
 import { Heap } from './house.js';
+import { paint } from './paint.js';
 
 const V = (o) => new THREE.Vector3(o.x, o.y, o.z), rnd = (a = 1) => (Math.random() - 0.5) * 2 * a, UP = new THREE.Vector3(0, 0, 1);
 function dab(draw, n = 128) { const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
@@ -139,7 +140,7 @@ export class Effects {
   }
   /** An empty magazine falls out of a gun and stays where it lands. */
   drops(e, hands, seen, landed) {
-    const mine = e.f === seen, gun = mine ? hands.guns?.[e.f.gun]?.m : this.view.people.list.get(e.f)?.guns[e.f.gun]; if (!gun) return; const o = this.house.model('mag_' + e.id), q = new THREE.Quaternion(), box = new THREE.Box3().setFromObject(o), mid = box.getCenter(new THREE.Vector3()), g = new THREE.Group(); o.position.sub(mid); g.add(o); gun.updateWorldMatrix(true, false); g.position.copy(mid).applyMatrix4(gun.matrixWorld); g.quaternion.copy(gun.getWorldQuaternion(q)); this.group.add(g);
+    const mine = e.f === seen, gun = mine ? hands.guns?.[e.f.gun]?.m : this.view.people.list.get(e.f)?.guns[e.f.gun]; if (!gun) return; const o = paint(this.house.model('mag_' + e.id), e.id, e.f.guns[e.f.gun].skin, true), q = new THREE.Quaternion(), box = new THREE.Box3().setFromObject(o), mid = box.getCenter(new THREE.Vector3()), g = new THREE.Group(); o.position.sub(mid); g.add(o); gun.updateWorldMatrix(true, false); g.position.copy(mid).applyMatrix4(gun.matrixWorld); g.quaternion.copy(gun.getWorldQuaternion(q)); this.group.add(g);
     const flat = (box.max.x - box.min.x) / 2 + 0.002; (this.dropped ??= []).push({ g, v: new THREE.Vector3(e.f.vx + (Math.random() - 0.5) * 0.3, -0.5, e.f.vz + (Math.random() - 0.5) * 0.3), spin: new THREE.Vector3((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 7), floor: (this.view.match.world.floorAt(e.f.x, e.f.z, e.f.y) ?? e.f.y) + flat, t: 0, landed }); if (this.dropped.length > 24) this.group.remove(this.dropped.shift().g);
   }
   falling(dt) {

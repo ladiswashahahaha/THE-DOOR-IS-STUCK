@@ -3,7 +3,7 @@
 
 /** What each button does in the game. The numbers are the browser's "standard" layout, the same for every brand. 9 is the pause button. */
 export const PAD = {
-  7: 'fire', 6: 'aim', 0: 'vault', 1: 'crouch', 5: 'gadget', 4: 'use', 11: 'melee', 10: 'run', 2: 'reload', 3: 'swap', 14: 'leanleft', 15: 'leanright', 8: 'score',
+  7: 'fire', 6: 'aim', 0: 'vault', 1: 'crouch', 5: 'gadget', 4: 'use', 11: 'melee', 10: 'run', 2: 'reload', 3: 'swap', 12: 'light', 14: 'leanleft', 15: 'leanright', 8: 'score',
 };
 export const PAUSE = 9;
 const REST = 0.16, FULL = 0.94;  // a stick this close to the middle isn't touched, and this far out is all the way

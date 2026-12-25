@@ -144,6 +144,10 @@ export function build(plan) {
 
   const sites = plan.sites.map((s) => { const zone = rooms.filter((r) => s.rooms.includes(r.id)); if (!zone.length) fail(`site ${s.id} has no room`); const r = zone[0]; return { ...s, name: s.name ?? r.name, zone, level: r.level, y: r.y, x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 }; });
   const top = Math.max(...rooms.map((r) => r.y)) + HIGH, base = plan.levels[0].y;
+  // The power is mostly out: one lamp in seven still burns, at least one on every floor, and never one over a site.
+  const luck = (id) => { let n = 7; for (const c of id) n = (n * 31 + c.charCodeAt(0)) % 9973; return n; }, dark = new Set((plan.sites ?? []).flatMap((s) => s.rooms ?? []));
+  for (const n of new Set(lamps.map((l) => l.level))) { const here = lamps.filter((l) => l.level === n), can = here.filter((l) => !dark.has(l.room.id)).sort((a, b) => luck(a.room.id + a.x) - luck(b.room.id + b.x)); for (const l of (can.length ? can : here).slice(0, Math.max(1, Math.round(here.length / 7)))) l.on = true; }
+  for (const p of props) if (p.kind === 'lamp') p.on = luck(p.kind + p.x + p.z) % 4 === 0;
   return { ...plan, below, rooms, walls, props, stairs, decks, rugs, pictures, holes, slabs, rails, lamps, sites, top, base, spawns: plan.spawns, house: { x0: plan.x0, x1: plan.x1, z0: plan.z0, z1: plan.z1 } };
 }
 

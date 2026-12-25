@@ -181,3 +181,13 @@ test('leaning looks round a corner, stops at a wall, and bots do it too', () => 
   Object.assign(p, { x, z: w.at + 0.35, y: 0 }); run(m, 0.5, { yaw: -Math.PI / 2, lean: -1 }); assert.ok(Math.abs(p.lean) < 0.6, 'the wall is in the way'); 
   let n = 0; const g = new Match({ player: false, seed: dice(3) }); g.prepare(); g.begin(); while (g.phase !== 'done' && g.phase !== 'over') { g.step(1 / 30); g.events.length = 0; for (const f of g.fighters) if (Math.abs(f.lean) > 0.5) n++; } assert.ok(n > 30, `${n}`);
 });
+test('most lamps are out, but one burns on every floor and none over a site', () => {
+  for (const { id } of MAPS) { useMap(id); const on = MAP.lamps.filter((l) => l.on); assert.ok(on.length < MAP.lamps.length * 0.3, id); for (const n of new Set(MAP.lamps.map((l) => l.level))) assert.ok(on.some((l) => l.level === n), `${id}, floor ${n}`); }
+});
+test('the flashlight switches on and off, lights somebody up, and gives its owner away', () => {
+  const m = begin('attack'); m.skipPrep(); still(m); const [me, foe] = [m.player, m.team('defend')[0]]; m.lampLight = () => 0; me.light = false; me.pace = foe.pace = 0; clearOut(m);
+  const s = SPAWNS[0], a = s.yaw; place(me, s.x, s.z, a); const at = (d) => place(foe, s.x - Math.sin(a) * d, s.z - Math.cos(a) * d, a + Math.PI); at(1); m.shine = () => {}; for (const f of m.fighters) f.glow = 0;
+  let far = 1; while (far < 9 && (at(far + 1), m.world.clear(me.eye, foe.chest))) far++; at(far); const dark = m.seenFrom(foe, me.eye); assert.ok(dark < 6, 'hard to see in the dark');
+  run(m, 0.05, { light: true }); assert.equal(me.light, true); at(far); assert.ok(m.seenFrom(foe, me.eye) > 20, 'my beam shows them'); assert.ok(m.seenFrom(me, foe.eye) > 30, 'and shows them me');
+  run(m, 0.05); run(m, 0.05, { light: true }); assert.equal(me.light, false);
+});

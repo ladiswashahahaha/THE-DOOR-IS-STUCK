@@ -60,7 +60,7 @@ export class Materials {
           float one = length( fd.xyz ); vec3 way = one > 0.01 ? fd.xyz / one : vec3( 0.0, 1.0, 0.0 );
           float warm = clamp( fd.w, 0.3, 4.0 ); vec3 tint = vec3( sqrt( warm ), 1.0, 1.0 / sqrt( warm ) ); tint /= ( tint.x + tint.y + tint.z ) / 3.0;
           vec3 night = uNight * ( 0.75 + 0.45 * wn.y );
-          vec3 bounced = mix( ( fc.w + 0.03 * exp( - fc.w * 14.0 ) ) * tint * ( 0.92 - 0.12 * wn.y ), night, out_ );
+          vec3 bounced = mix( ( fc.w + 0.017 * exp( - fc.w * 14.0 ) ) * tint * ( 0.92 - 0.12 * wn.y ), night, out_ );
           vec3 straight = mix( fc.rgb, vec3( 0.0 ), out_ );
           irradiance = ( bounced * 2.1 + straight * ( 1.0 - one ) * 0.5 + uFlash ) * PI;
           #ifdef USE_ENVMAP

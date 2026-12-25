@@ -40,7 +40,7 @@ test('stairs take you up to another floor, and back down', () => {
   for (const { id } of MAPS) {
     const m = begin('attack', undefined, id); still(m); m.skipPrep(); clearOut(m); const p = m.player, w = m.world, start = SPAWNS[0], there = m.brief.sites.map((s) => s.anchors[0]).find((a) => Math.abs(a.y) > 1); assert.ok(there, `${id} has a site on another floor`);
     for (const d of w.doors) d.open = true; for (const g of w.panes) g.broken = true;
-    const walk = (to) => { const way = w.path(p.x, p.z, to.x, to.z, null, p.y, to.y); let i = 0; for (let t = 0; t < 90 && i < way.length; t += 1 / 60) { const q = way[i], x = q.x - p.x, z = q.z - p.z, d = Math.hypot(x, z); if (d < 0.12) { i++; continue; } m.step(1 / 60, { ...IDLE, yaw: Math.atan2(-x, -z), z: -Math.min(1, d * 3), crouch: q.kind === DUCK || way[i - 1]?.kind === DUCK, vault: q.via?.type === 'window' && d < 1 && Math.floor(t * 4) % 2 === 0 }); } assert.ok(Math.abs(p.y - to.y) < 0.1, `${id}: at height ${p.y.toFixed(2)}, wanted ${to.y}`); };
+    const walk = (to) => { const way = w.path(p.x, p.z, to.x, to.z, null, p.y, to.y); let i = 0; for (let t = 0; t < 90 && i < way.length; t += 1 / 60) { const q = way[i], x = q.x - p.x, z = q.z - p.z, d = Math.hypot(x, z); if (d < 0.12) { i++; continue; } m.step(1 / 60, { ...IDLE, yaw: Math.atan2(-x, -z), z: -Math.min(1, d * 3), crouch: q.kind === DUCK || way[i - 1]?.kind === DUCK, vault: q.via?.type === 'window' && d < 1.2 && Math.floor(t * 4) % 2 === 0 }); } assert.ok(Math.abs(p.y - to.y) < 0.1, `${id}: at height ${p.y.toFixed(2)}, wanted ${to.y}`); };
     place(p, start.x, start.z); walk(there); walk({ x: start.x, z: start.z, y: 0 });
   }
 });

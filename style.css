@@ -177,3 +177,6 @@ div.over { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 26px; }
 #menu button:disabled { opacity: 0.35; pointer-events: none; } #waiting { min-height: 1.5em; margin: 14px 0 -10px; color: var(--hot); }
 @media (max-width: 700px) { #roomteams { grid-template-columns: 1fr; gap: 16px; } .crew ol { min-height: 0; } }
 @media (max-height: 820px) { .crew ol { min-height: 0; } .crew li { padding: 1px 0; font-size: 18px; } #menu #room { padding-block: 16px; } #room .row { margin: 8px 0; } #room .small { margin: 8px 0; } #room nav { margin-top: 14px; } }
+/* The title has a button more since the shooting range: low screens get smaller ones, so that the last is still on it. */
+@media (max-height: 820px) { #title nav button { font-size: 27px; min-height: 41px; padding-block: 6px; } #title nav button.big { font-size: 42px; min-height: 56px; } }
+#ranging { display: flex; gap: 10px; flex-wrap: wrap; }

@@ -13,6 +13,7 @@ import { Lasers, Studio, handTools, lightUp } from './gear.js';
 import { Ropes } from './ropes.js';
 import { Blood } from './blood.js';
 import { Drones } from './drones.js';
+import { Targets } from './targets.js';
 import { Torches } from './torches.js';
 
 const MOON = new THREE.Vector3(0.55, 0.62, -0.42).normalize();
@@ -69,7 +70,7 @@ export class View {
     this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose(); this.lasers?.dispose();
     this.match = match; this.world = match.world; this.house = new House(this.scene, this.mats, this.models, this.world); this.house.sky.material.uniforms.moon.value.copy(MOON);
     { const { x, z, arm } = match.world.map.street; this.street.position.set(x + arm[0], 5.2, z + arm[1]); this.street.target.position.set(x + arm[0] * 1.6, 0, z + arm[1] * 1.6 + 0.4); }
-    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player, this.people.list.get(match.player)?.look); this.lasers = new Lasers(this.scene); this.effects = new Effects(this.scene, this.mats, this.house, this); this.ropes?.dispose(); this.ropes = new Ropes(this.scene, match); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.torches.start(match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; }
+    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player, this.people.list.get(match.player)?.look); this.lasers = new Lasers(this.scene); this.effects = new Effects(this.scene, this.mats, this.house, this); this.ropes?.dispose(); this.ropes = new Ropes(this.scene, match); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.targets?.dispose(); this.targets = match.targets ? new Targets(this.scene, this.mats, match) : null; this.torches.start(match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; }
   }
   /** Whose arms and gun are in the picture: yours, or those of whoever you are watching. */
   hold(f) { if (this.hands.f === f) return; this.hands.dispose(); this.hands = new Hands(this.camera, this.models, f, this.people.list.get(f)?.look); }
@@ -102,7 +103,7 @@ export class View {
   draw(dt) {
     this.pace();
     this.house.update(); this.house.works(this.match, () => alarm(this.mats)); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.blood.draw(this.match, this.people, this.world); this.lasers.draw(this.match); this.lights(dt); this.torches.draw(dt, this.camera, this.people.hidden, this.people, this.hands); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
-    this.drones.draw(dt); this.ropes.draw(); this.look.time = (this.look.time ?? 0) + dt; this.look.dt = dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
+    this.drones.draw(dt); this.targets?.draw(); this.ropes.draw(); this.look.time = (this.look.time ?? 0) + dt; this.look.dt = dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
     for (let k = 0; this.broken && LOWER[this.qid] && k < 3; k++) { this.broken = false; this.refused.add(this.qid); this.setQuality(LOWER[this.qid]); this.renderer.shadowMap.needsUpdate = true; this.post.render(this.scene, this.camera, this.look); } // the same frame again, so nobody sees the holes
     this.broken = false;
   }

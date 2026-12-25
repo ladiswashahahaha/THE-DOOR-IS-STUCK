@@ -1,6 +1,6 @@
 // A match: two teams of one to five, rounds, guns, gadgets and the smoke alarm nobody wants in their house. Knows nothing about graphics or keys: main.js
 // hands it what the player presses, bots.js what the bots would press, and what happened comes out as events.
-import { HIGH, PLANS, SITES, SPAWNS, roomAt, siteAt, useMap } from './map.js';
+import { HIGH, MAPS, PLANS, SITES, SPAWNS, roomAt, siteAt, useMap } from './map.js';
 import { briefing } from './brief.js';
 import { World, RADIUS, TALL, LOW, FLAT } from './world.js';
 import { ABILITIES, NAMES, OPS, PACE, RULES, SKILLS, opsOf } from './ops.js';
@@ -45,7 +45,7 @@ export class Match {
    *  people: everyone who isn't a bot, as { id, name, mine } (mine: on your team); me: which of them sits at this computer. Bots take the other places. */
   constructor({ map = null, mode = 'alarm', skill = 'normal', side = 'attack', name = 'You', player = true, size = [RULES.size, RULES.size], people = player ? [{ id: 'me', name, mine: true }] : [], me = 'me', seed = Math.random } = {}) {
     Object.assign(this, { size: size.map((n) => clamp(Math.round(n) || 1, 1, RULES.size)), people, me, skill: SKILLS[skill] ?? SKILLS.normal, side, mode: Object.hasOwn(MODES, mode) ? mode : 'alarm', goal: null, random: seed, score: [0, 0], round: 0, events: [], time: 0, phase: 'wait', tally: {} });
-    this.map = useMap(PLANS.some((p) => p.id === map) ? map : PLANS[Math.floor(seed() * PLANS.length)].id); // score: yours, theirs
+    this.map = useMap(PLANS.some((p) => p.id === map) ? map : MAPS[Math.floor(seed() * MAPS.length)].id); // score: yours, theirs
   }
   emit(type, data) { this.events.push(this.acting ? { type, ...data, acting: this.acting } : { type, ...data }); } // acting: whose doing it is, if they play on another computer
   other(team) { return team === 'attack' ? 'defend' : 'attack'; }
@@ -320,6 +320,7 @@ export class Match {
     const w = this.world; let o = { ...from }, power = 1, gone = 0;
     for (let n = 0; n < 7; n++) {
       const hit = w.ray(o.x, o.y, o.z, d.x, d.y, d.z, 70 - gone, true), t = hit?.t ?? 70 - gone, up = this.rayFighters(o, d, t, f), who = rayFallen(this, o, d, up?.t ?? t, f) ?? up;
+      const plate = this.struck?.(o, d, who?.t ?? t, gone, power, s, f); if (plate) return plate; // the targets of the shooting range
       if (who) {
         const at = { x: o.x + d.x * who.t, y: o.y + d.y * who.t, z: o.z + d.z * who.t }, dist = gone + who.t, fall = 1 - 0.4 * clamp((dist - s.far) / s.far, 0, 1);
         this.emit('flesh', { at, dir: d, head: who.head, f: who.f });

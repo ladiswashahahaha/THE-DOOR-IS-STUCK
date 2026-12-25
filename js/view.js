@@ -9,6 +9,7 @@ import { Post } from './post.js';
 import { People } from './people.js';
 import { Hands } from './hands.js';
 import { Effects } from './effects.js';
+import { Lasers, Studio } from './gear.js';
 import { Drones } from './drones.js';
 
 const MOON = new THREE.Vector3(0.55, 0.62, -0.42).normalize();
@@ -25,10 +26,11 @@ export class View {
     this.spots = []; this.setQuality('high'); this.tick = 0;
   }
   async load(progress = () => {}) {
-    const l = new GLTFLoader(), files = ['models', 'people'], got = files.map(() => 0); l.setMeshoptDecoder(MeshoptDecoder); this.models = {};
+    const l = new GLTFLoader(), files = ['models', 'people', 'gear'], got = files.map(() => 0); l.setMeshoptDecoder(MeshoptDecoder); this.models = {};
     const all = await Promise.all(files.map((n, i) => this.fetchAll(new URL(`../assets/${n}.glb`, import.meta.url).href, (k) => { got[i] = k; progress(got.reduce((a, b) => a + b) / files.length); }).then((b) => l.parseAsync(b, ''))));
     for (const g of all) this.unpack(g); // the later file wins where both have a model
     for (const m of ['floor', 'wallpaper', 'tile', 'pines', 'brick', 'siding', 'grass', 'carpet', 'concrete', 'shingle', 'rug', 'paint', 'gyp', 'ceil', 'trim', 'pine', 'pineold', 'walnut', 'insul', 'dust', 'stencil', 'portrait', 'steel']) this.mats.get(m);
+    this.studio = new Studio(this.renderer, this.mats, this.models); this.studio.env = this.scene.environment;
     progress(0.9); await this.mats.ready(); progress(1);
   }
   unpack(g) {
@@ -52,10 +54,10 @@ export class View {
   resize() { const w = innerWidth, h = innerHeight, k = Math.min(devicePixelRatio || 1, this.q.max) * this.q.scale; this.renderer.setPixelRatio(k); this.renderer.setSize(w, h, false); this.post.size(Math.max(2, Math.floor(w * k)), Math.max(2, Math.floor(h * k)), this.q.post); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   /** A new round: a house nobody has shot at yet. */
   start(match) {
-    this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose();
+    this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose(); this.lasers?.dispose();
     this.match = match; this.world = match.world; this.house = new House(this.scene, this.mats, this.models, this.world); this.house.sky.material.uniforms.moon.value.copy(MOON);
     { const { x, z, arm } = match.world.map.street; this.street.position.set(x + arm[0], 5.2, z + arm[1]); this.street.target.position.set(x + arm[0] * 1.6, 0, z + arm[1] * 1.6 + 0.4); }
-    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player); this.effects = new Effects(this.scene, this.mats, this.house, this); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; }
+    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player); this.lasers = new Lasers(this.scene); this.effects = new Effects(this.scene, this.mats, this.house, this); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; }
   }
   /** Whose arms and gun are in the picture: yours, or those of whoever you are watching. */
   hold(f) { if (this.hands.f === f) return; this.hands.dispose(); this.hands = new Hands(this.camera, this.models, f); }
@@ -71,7 +73,7 @@ export class View {
     this.tick++; const turn = this.tick % (this.spots.length + 1); this.spots.forEach((s, k) => { s.light.shadow.autoUpdate = false; s.light.shadow.needsUpdate = s.fresh || (k === turn && s.k > 0); s.fresh = false; }); this.moon.shadow.autoUpdate = false; this.moon.shadow.needsUpdate = turn === this.spots.length || this.tick < 4; this.renderer.shadowMap.needsUpdate = true;
   }
   draw(dt) {
-    this.house.update(); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lights(dt); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
+    this.house.update(); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lasers.draw(this.match); this.lights(dt); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
     this.drones.draw(dt); this.look.time = (this.look.time ?? 0) + dt; this.look.dt = dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
   }
 }

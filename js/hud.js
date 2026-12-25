@@ -1,8 +1,8 @@
 // The writing on the screen during a match.
 import * as THREE from 'three';
-import { OPS, RULES, TEAM_NAMES } from './ops.js';
+import { ABILITIES, RULES, TEAM_NAMES } from './ops.js';
 import { placeName } from './map.js';
-import { bent, spread } from './post.js';
+import { bent } from './post.js';
 
 const $ = (id) => document.getElementById(id), set = (e, t) => { if (e.textContent !== t) e.textContent = t; };
 const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
@@ -37,18 +37,18 @@ export class Hud {
   }
   /** Everything about the person whose camera this is. */
   body(me, watched, keys, breath, dt) {
-    const m = this.match, f = watched ?? me, h = $('health'); set(h.firstElementChild, String(Math.ceil(f.hp))); h.lastElementChild.firstElementChild.style.width = f.hp + '%'; h.className = f.hp <= 35 ? 'low' : '';
-    const g = f.guns[f.gun], s = f.stats; set($('ammo').firstElementChild, String(g.ammo)); set($('ammo').lastElementChild, String(g.spare)); $('ammo').className = g.ammo <= s.clip * 0.25 ? 'low' : ''; set($('gun'), f.reload > 0 ? 'Reloading' : s.name); set($('stance'), breath ? 'Holding breath' : f.flat > 0.5 ? 'Prone' : f.low > 0.5 ? 'Crouched' : f.input.quiet && !f.running ? 'Quiet' : ''); set($('gadget'), `${OPS[f.op].gadgetName} × ${f.gadgets}`); $('gadget').className = f.gadgets ? '' : 'none';
+    const m = this.match, f = watched ?? me, h = $('health'); set(h.firstElementChild, String(Math.ceil(f.hp))); h.lastElementChild.firstElementChild.style.width = (f.hp / f.max) * 100 + '%'; h.className = f.hp <= f.max * 0.35 ? 'low' : '';
+    const g = f.guns[f.gun], s = f.stats; set($('ammo').firstElementChild, String(g.ammo)); set($('ammo').lastElementChild, String(g.spare)); $('ammo').className = g.ammo <= s.clip * 0.25 ? 'low' : ''; set($('gun'), f.reload > 0 ? 'Reloading' : s.name); set($('stance'), breath ? 'Holding breath' : f.flat > 0.5 ? 'Prone' : f.low > 0.5 ? 'Crouched' : f.input.quiet && !f.running ? 'Quiet' : ''); set($('gadget'), `${ABILITIES[f.gadget].name} × ${f.gadgets}`); $('gadget').className = f.gadgets ? '' : 'none';
     $('cross').style.opacity = 0; // no crosshair and no hit marker: you have the gun to look at
     this.harmTime -= dt; $('harm').style.opacity = this.harmTime > 0 ? Math.min(1, this.harmTime) : 0; if (this.harmFrom && this.harmTime > 0) { const a = Math.atan2(-(this.harmFrom.x - f.x), -(this.harmFrom.z - f.z)); $('harm').style.transform = `rotate(${f.yaw - a}rad)`; }
     // what the use button does
     const p = $('prompt'), offer = !watched && me?.alive && !me.busy && m.phase !== 'end' ? m.offer(me) : null; let text = offer?.text ?? '', k = keys.use; if (!text && !watched && me?.alive && m.phase === 'action') { const e = me.eye, d = me.look(), hit = m.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.4); const over = m.boardsAt(me, 1.35); if (over && !me.flat && !(hit && hit.t < over.t - 0.1)) { text = `Break the boards. ${over.o.boards.kicks} to go`; k = keys.melee; } else if (hit?.wall?.kind === 'door' && !me.flat) { text = `Kick it. ${hit.wall.kicks} to go`; k = keys.melee; } else if (!me.flat && m.world.vaultSpot(me.x, me.z, -Math.sin(me.yaw), -Math.cos(me.yaw), me.y)) { text = 'Climb over'; k = keys.vault; } }
     const pk = text ? k + text : ''; if (pk !== this.prompt) { this.prompt = pk; if (!text) p.replaceChildren(); else { const kb = document.createElement('kbd'); kb.textContent = k; p.replaceChildren(kb, text + (offer ? ' (hold)' : '')); } }
-    const b = f.busy, w = $('work'); w.hidden = !b; if (b) { set(w.firstElementChild, { plant: 'Leaving the smoke alarm', defuse: 'Taking the battery out', seal: 'Bolting steel to the wall', board: 'Nailing boards up', unboard: 'Taking the boards down', charge: 'Placing the charge', glass: 'Listening', tin: 'Patching up' }[b.kind] ?? ''); w.lastElementChild.firstElementChild.style.width = Math.min(100, (b.t / b.time) * 100) + '%'; }
+    const b = f.busy, w = $('work'); w.hidden = !b; if (b) { set(w.firstElementChild, { plant: 'Leaving the smoke alarm', defuse: 'Taking the battery out', seal: 'Bolting steel to the wall', board: 'Nailing boards up', unboard: 'Taking the boards down', charge: 'Placing the charge', mic: 'Listening', firstaid: 'Patching up', ram: 'Swinging', wedge: 'Wedging the door', extinguisher: 'Pulling the pin' }[b.kind] ?? ''); w.lastElementChild.firstElementChild.style.width = Math.min(100, (b.t / b.time) * 100) + '%'; }
   }
   board(show) {
     const b = $('board'); b.hidden = !show; if (!show || !this.match.fighters) return; const m = this.match;
-    b.replaceChildren(...[m.side, m.other(m.side)].map((t) => { const d = document.createElement('div'), h = document.createElement('h3'); h.textContent = TEAM_NAMES[t]; d.append(h, ...m.team(t).map((f) => { const p = document.createElement('p'), a = document.createElement('span'), c = document.createElement('span'); a.textContent = `${f.name}, ${OPS[f.op].name}`; c.textContent = f.kills; p.className = (f.alive ? '' : 'out ') + (f === m.player ? 'you' : ''); p.append(a, c); return p; })); return d; }));
+    b.replaceChildren(...[m.side, m.other(m.side)].map((t) => { const d = document.createElement('div'), h = document.createElement('h3'); h.textContent = TEAM_NAMES[t]; d.append(h, ...m.team(t).map((f) => { const p = document.createElement('p'), a = document.createElement('span'), c = document.createElement('span'); a.textContent = `${f.name}, ${ABILITIES[f.gadget].name}`; c.textContent = f.kills; p.className = (f.alive ? '' : 'out ') + (f === m.player ? 'you' : ''); p.append(a, c); return p; })); return d; }));
   }
 }
 export { RULES };

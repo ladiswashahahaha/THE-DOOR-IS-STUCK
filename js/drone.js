@@ -16,7 +16,7 @@ export class Drone {
   get eye() { return { x: this.x - Math.sin(this.yaw) * 0.05, y: this.y + EYE, z: this.z - Math.cos(this.yaw) * 0.05 }; }
   look() { const c = Math.cos(this.pitch); return { x: -Math.sin(this.yaw) * c, y: Math.sin(this.pitch), z: -Math.cos(this.yaw) * c }; }
   step(dt, i) {
-    if (!this.alive) { if ((this.back -= dt) <= 0) { this.alive = true; this.place(); this.m.emit('droneUp', { d: this }); } return; }
+    if (!this.alive) { if (this.m.mirror) return; if ((this.back -= dt) <= 0) { this.alive = true; this.place(); this.m.emit('droneUp', { d: this }); } return; }
     i ??= this.drive(dt); const { m } = this; this.wait = Math.max(0, this.wait - dt); this.yaw = i.yaw; this.pitch = clamp(i.pitch, -0.7, 1.1);
     const l = Math.max(1, Math.hypot(i.x, i.z)), c = Math.cos(this.yaw), s = Math.sin(this.yaw), tx = ((i.x * c * 0.6 + i.z * s) / l) * SPEED, tz = ((-i.x * s * 0.6 + i.z * c) / l) * SPEED, up = this.y > this.floor(this.y + 0.1) + 0.02, k = 1 - Math.exp(-(up ? 1 : 6) * dt), ox = this.x, oz = this.z;
     this.vx += (tx - this.vx) * k; this.vz += (tz - this.vz) * k; this.x += this.vx * dt; this.z += this.vz * dt; this.settle();
@@ -29,6 +29,7 @@ export class Drone {
   settle() { this.m.world.settle(this, this.y - 0.2, TALL + 0.2, R); }
   /** Whoever is nearest to the middle of the picture gets marked. */
   mark() {
+    if (this.m.mirror) { this.wait = 0.35; return; } // the host looks who it is
     const { m } = this, e = this.eye, d = this.look(); let best = null, off = 0.2; this.wait = 0.35;
     for (const o of m.fighters) { if (!o.alive || o.team === this.team) continue; const c = o.chest, x = c.x - e.x, y = c.y - e.y, z = c.z - e.z, far = Math.hypot(x, y, z); if (far > MARK_FAR) continue; const a = Math.acos(clamp((x * d.x + y * d.y + z * d.z) / far, -1, 1)); if (a < off + 0.25 / far && m.sees(e, c)) { off = a; best = o; } }
     if (best) { this.marks++; m.ping(this.team, best, STAYS); m.tell(this.team, best); } m.emit('mark', { d: this, f: best });

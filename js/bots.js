@@ -135,7 +135,7 @@ export class Brain {
   settleIn(k) {
     const { f, m, seal } = this;
     if (f.gadget === 'wedge' && f.gadgets > 0 && (this.wedgeTry = (this.wedgeTry ?? 0) + 1) < 700) { // shut doors near the site first
-      const site = m.sites[this.site], o = m.world.doors.filter((d) => !d.open && !d.wedged && !this.done.has(d.id)).map((d) => d.opening).sort((a, b) => far(a, site) - far(b, site))[0];
+      const site = m.sites[this.site] ?? [...m.sites].sort((a, b) => far(a, f) - far(b, f))[0], o = m.world.doors.filter((d) => !d.open && !d.wedged && !this.done.has(d.id)).map((d) => d.opening).sort((a, b) => far(a, site) - far(b, site))[0];
       if (o && far(o, site) < 10) {
         const x = o.axis === 'x', s = Math.sign(x ? site.z - o.at : site.x - o.at) || 1, p = this.free(x ? o.x : o.at + s * 0.85, x ? o.at + s * 0.85 : o.z, o.y);
         if (far(p, f) > 0.5) return p;

@@ -4,6 +4,7 @@ import { View } from './view.js';
 import { Match, IDLE } from './match.js';
 import { RULES } from './ops.js';
 import { KitScreen } from './kitscreen.js';
+import { floorPlan } from './plan.js';
 import { MAP, MAPS, roomAt } from './map.js';
 import { Hud } from './hud.js';
 import { Pad, PAD, PAUSE, buttonName, turnSpeed } from './pad.js';
@@ -27,7 +28,7 @@ function show(id) {
   marked(); if (thumbs && id !== 'play') buttons()[0]?.focus();
 }
 const buttons = () => [...document.querySelectorAll(`#${screen} button, #${screen} input`)].filter((b) => b.offsetParent);
-function marked() { for (const p of document.querySelectorAll('.pick')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
+function marked() { for (const p of document.querySelectorAll('.pick[data-set]')) for (const b of p.children) { const on = b.dataset.v === opts[p.dataset.set]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
 const GO = {
   kit: () => { back = screen; show('kit'); kits.open(screenSide(), back === 'pick'); if (thumbs) $('kitlist').firstChild.focus(); },
   play: () => show('setup'), title: () => { match = null; playing = false; flying = null; whirr(null); if (whole()) document.exitFullscreen().catch(() => {}); free(); attract(); show('title'); }, settings: () => { if (screen !== 'settings') back = screen; show('settings'); }, help: () => { back = screen; show('help'); }, back: () => { if (back === 'pick') cards(); show(back); },
@@ -35,7 +36,7 @@ const GO = {
 };
 addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; wake(); play('ui');
-  if (b.dataset.go) GO[b.dataset.go](); else if (b.dataset.card) { opts.slot[match.side] = +b.dataset.card; save(); cards(); } else if (b.dataset.v) { opts[b.parentElement.dataset.set] = b.dataset.v; save(); marked(); if (b.parentElement.dataset.set === 'quality') view.setQuality(opts.quality); }
+  if (b.dataset.go) GO[b.dataset.go](); else if (b.dataset.card) { opts.slot[match.side] = +b.dataset.card; save(); cards(); } else if (b.dataset.spot) places(+b.dataset.spot); else if (b.dataset.v) { opts[b.parentElement.dataset.set] = b.dataset.v; save(); marked(); if (b.parentElement.dataset.set === 'quality') view.setQuality(opts.quality); }
 });
 for (const k of ['sens', 'aimsens', 'fov', 'bright', 'volume']) $(k).addEventListener('input', (e) => { opts[k] = +e.target.value; if (k === 'volume') setVolume(opts.volume); if (k === 'bright') view.post.exposure = opts.bright; save(); });
 
@@ -44,11 +45,18 @@ function nextRound() {
   match.prepare(); playing = false; free(); const a = match.side === 'attack', [A, B] = match.sites;
   $('roundline').textContent = `${match.map.name}. Round ${match.round}, ${match.score[0]} to ${match.score[1]}`; $('job').textContent = a ? 'You are attacking' : 'You are defending';
   $('jobtext').textContent = a ? `Scout with a drone first. Then leave a smoke alarm with a dying battery at A (${A.name}) or B (${B.name}), and keep them off it for ${RULES.fuse} seconds.` : `They want to leave a chirping smoke alarm at A (${A.name}) or B (${B.name}). Stop them, or take the battery out before anyone cracks. You have ${RULES.prep} seconds and steel for ${RULES.plates} walls first. Shoot their drones.`;
-  cards(); show('pick');
+  cards(); places(); show('pick');
+}
+let startAt = 0; // where the player starts, out of match.starts()
+function places(on) {
+  const m = match.map, kept = ((opts.spot ??= {})[m.id] ??= {}), names = match.starts(); if (on === undefined) startAt = kept[match.side] ?? Math.floor(Math.random() * names.length); else { startAt = on; kept[match.side] = on; save(); }
+  if (startAt >= names.length) startAt = 0;
+  $('spots').replaceChildren(...names.map((n, k) => { const b = document.createElement('button'); b.textContent = n; b.dataset.spot = k; b.className = k === startAt ? 'on' : ''; b.setAttribute('aria-pressed', k === startAt); return b; }));
+  $('plan').innerHTML = floorPlan(match, startAt); if (thumbs && on !== undefined) $('spots').children[on].focus();
 }
 function cards() { $('ops').replaceChildren(...kits.cards(match.side)); if (thumbs) $('ops').querySelector('.on')?.focus(); }
 function begin() {
-  demo = null; match.begin(kits.chosen(match.side)); view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
+  demo = null; match.begin(kits.chosen(match.side), startAt); view.start(match); hud.start(match); Object.assign(view.look, { stun: 0, hurt: 0, dead: 0 }); yaw = match.player.yaw; pitch = 0; watched = null; stairs = 0; playing = true; clearKeys(); show('play'); hold(); play('go');
   flying = match.drones.find((d) => d.f === match.player) ?? null; if (flying) { yaw = flying.yaw; pitch = 0; } cam.reset(match.player); arms.reset(match.player.yaw, 0); view.drones.hidden = flying; low = flat = soft = false; tilt = 0;
 }
 /** Which building to play in. */

@@ -173,7 +173,7 @@ test('a ram opens a thin wall on an upper floor', () => {
 });
 test('the player brings their own loadout and a bot steps aside for it', () => { const m = begin('defend', custom({ ability: 'camera' })); assert.equal(m.team('defend').length, 5); assert.equal(m.team('defend').filter((f) => f.gadget === 'camera').length, 1); });
 for (const { id } of MAPS) test(`${id}: every window with room on both sides can be climbed, quietly too`, () => {
-  const m = new Match({ map: id, side: 'attack', seed: dice(5) }); m.prepare(); m.begin('hinges'); still(m); m.skipPrep(); for (const f of m.fighters) if (f !== m.player) place(f, m.gate.x, m.gate.z); let tried = 0;
+  const m = new Match({ map: id, side: 'attack', seed: dice(5) }); m.prepare(); m.begin('hinges'); still(m); m.skipPrep(); for (const f of m.fighters) if (f !== m.player) place(f, m.map.spawns[0].x, m.map.spawns[0].z); let tried = 0;
   for (const o of m.world.openings.filter((q) => q.type === 'window')) for (const s of [1, -1]) {
     const x = o.axis === 'x', d = o.t / 2 + 0.6, px = x ? o.x : o.at + s * d, pz = x ? o.at + s * d : o.z, y = m.world.floorAt(px, pz, o.y + 0.1), to = Math.abs(y - o.y) < 0.4 && m.world.fits(px, pz, y, 1.76) ? m.world.vaultSpot(px, pz, x ? 0 : -s, x ? -s : 0, y) : null; if (!to || Math.abs(to.y - y) > 1) continue;
     for (const quiet of [false, true]) { const yaw = x ? (s > 0 ? 0 : Math.PI) : s > 0 ? Math.PI / 2 : -Math.PI / 2; Object.assign(m.player, { x: px, z: pz, y, yaw, hp: 100, vx: 0, vz: 0, vault: null, rope: null, was: {}, low: 0, air: false }); m.noises.length = 0; m.clock = 100; run(m, 1.4, { yaw, vault: true, quiet }); assert.ok((x ? m.player.z - o.at : m.player.x - o.at) * s < 0, 'on the other side'); if (quiet) assert.ok(!m.noises.some((n) => n.by === m.player && n.r === 7)); } tried++;
@@ -182,10 +182,10 @@ for (const { id } of MAPS) test(`${id}: every window with room on both sides can
 });
 for (const { id } of MAPS) test(`${id}: both sites have walls that take steel, and it lands on that floor`, () => {
   const m = new Match({ map: id, side: 'defend', seed: dice(5) }); m.prepare(); m.begin('plasters'); still(m);
-  for (const s of m.brief.sites) { assert.ok(s.seals.length >= 3); const q = s.seals[0], w = m.world.walls[q.wall], at = w.from + q.along, t = w.axis === 'x' ? { x: at, z: w.at } : { x: w.at, z: at }, p = q.inside; for (const f of m.fighters) if (f !== m.player) place(f, m.gate.x, m.gate.z); Object.assign(m.player, { x: p.x, z: p.z, y: p.y, plates: 1, busy: null, was: {} }); const yaw = Math.atan2(-(t.x - p.x), -(t.z - p.z)); run(m, 0.1, { yaw }); assert.equal(m.offer(m.player)?.kind, 'seal'); run(m, 3, { yaw, use: true }); assert.equal(m.player.plates, 0); assert.ok(w.cells.includes(2)); }
+  for (const s of m.brief.sites) { assert.ok(s.seals.length >= 3); const q = s.seals[0], w = m.world.walls[q.wall], at = w.from + q.along, t = w.axis === 'x' ? { x: at, z: w.at } : { x: w.at, z: at }, p = q.inside; for (const f of m.fighters) if (f !== m.player) place(f, m.map.spawns[0].x, m.map.spawns[0].z); Object.assign(m.player, { x: p.x, z: p.z, y: p.y, plates: 1, busy: null, was: {} }); const yaw = Math.atan2(-(t.x - p.x), -(t.z - p.z)); run(m, 0.1, { yaw }); assert.equal(m.offer(m.player)?.kind, 'seal'); run(m, 3, { yaw, use: true }); assert.equal(m.player.plates, 0); assert.ok(w.cells.includes(2)); }
 });
 test('leaning looks round a corner, stops at a wall, and bots do it too', () => {
-  const m = begin(); still(m); m.skipPrep(); const p = m.player, w = m.world.walls.find((q) => q.kind === 'wall' && q.axis === 'x' && !q.ext && q.y === 0 && m.world.fits((q.from + q.to) / 2, q.at + 0.35, 0, 1.76)), x = (w.from + w.to) / 2; for (const f of m.fighters) if (f !== p) place(f, m.gate.x, m.gate.z);
+  const m = begin(); still(m); m.skipPrep(); const p = m.player, w = m.world.walls.find((q) => q.kind === 'wall' && q.axis === 'x' && !q.ext && q.y === 0 && m.world.fits((q.from + q.to) / 2, q.at + 0.35, 0, 1.76)), x = (w.from + w.to) / 2; for (const f of m.fighters) if (f !== p) place(f, m.map.spawns[0].x, m.map.spawns[0].z);
   Object.assign(p, { x, z: w.at + 0.35, y: 0 }); run(m, 0.5, { yaw: -Math.PI / 2, lean: -1 }); assert.ok(Math.abs(p.lean) < 0.6, 'the wall is in the way'); 
   let n = 0; const g = new Match({ player: false, seed: dice(3) }); g.prepare(); g.begin(); while (g.phase !== 'done' && g.phase !== 'over') { g.step(1 / 30); g.events.length = 0; for (const f of g.fighters) if (Math.abs(f.lean) > 0.5) n++; } assert.ok(n > 30, `${n}`);
 });
@@ -194,13 +194,13 @@ test('most lamps are out, but one burns on every floor and none over a site', ()
 });
 test('the flashlight switches on and off, lights somebody up, and gives its owner away', () => {
   const m = begin('attack'); m.skipPrep(); still(m); const [me, foe] = [m.player, m.team('defend')[0]]; m.lampLight = () => 0; me.light = false; me.pace = foe.pace = 0; clearOut(m);
-  const s = SPAWNS[0], a = s.yaw; place(me, s.x, s.z, a); const at = (d) => place(foe, s.x - Math.sin(a) * d, s.z - Math.cos(a) * d, a + Math.PI); at(1); m.shine = () => {}; for (const f of m.fighters) f.glow = 0;
+  const s = SPAWNS[0], a = s.yaw + Math.PI / 2; place(me, s.x, s.z, a); const at = (d) => place(foe, s.x - Math.sin(a) * d, s.z - Math.cos(a) * d, a + Math.PI); at(1); m.shine = () => {}; for (const f of m.fighters) f.glow = 0;
   let far = 1; while (far < 9 && (at(far + 1), m.world.clear(me.eye, foe.chest))) far++; at(far); const dark = m.seenFrom(foe, me.eye); assert.ok(dark < 6, 'hard to see in the dark');
   run(m, 0.05, { light: true }); assert.equal(me.light, true); at(far); assert.ok(m.seenFrom(foe, me.eye) > 20, 'my beam shows them'); assert.ok(m.seenFrom(me, foe.eye) > 30, 'and shows them me');
   run(m, 0.05); run(m, 0.05, { light: true }); assert.equal(me.light, false);
 });
 for (const { id } of MAPS) test(`${id}: a rope goes up to the windows upstairs, in, out again and down`, () => {
-  const m = new Match({ map: id, side: 'attack', seed: dice(5) }); m.prepare(); m.begin('hinges'); still(m); m.skipPrep(); const p = m.player; for (const f of m.fighters) if (f !== p) place(f, m.gate.x, m.gate.z);
+  const m = new Match({ map: id, side: 'attack', seed: dice(5) }); m.prepare(); m.begin('hinges'); still(m); m.skipPrep(); const p = m.player; for (const f of m.fighters) if (f !== p) place(f, m.map.spawns[0].x, m.map.spawns[0].z);
   const until = (n, input, done) => { for (let k = 0; k < n && !done(); k++) m.step(1 / 60, { ...IDLE, ...input }); assert.ok(done(), JSON.stringify(input)); };
   assert.ok(m.brief.ropes.length >= 5);
   for (const r of m.brief.ropes) {
@@ -227,4 +227,22 @@ test('no surface asks for more pictures at once than a common graphics card allo
   // light field 2, mirror 2, moon 1, and at most 4 of its own (colour, bumps, shine, and one of dirt, metal or bones), then one shadow for each lamp and flashlight
   for (const [, spots, torches] of all) assert.ok(2 + 2 + 1 + 4 + +spots + +torches <= 16);
   assert.ok(!/\.map = /.test(readFileSync(new URL('../js/torches.js', import.meta.url), 'utf8')), 'a picture on a light costs a slot in every material');
+});
+
+for (const { id, name } of MAPS) test(`${name}: nobody inside can see an attacker where they start, and the bots leave them time to set off`, () => {
+  useMap(id); const w = new World(), { spawns } = w.map; assert.ok(spawns.length >= 4);
+  for (const s of spawns) for (const o of w.openings.filter((q) => q.ext)) { // from everywhere in every hole in the outside walls, with every door, pane and shutter gone
+    const x = o.axis === 'x', e = o.out * (o.t / 2 + 0.03); for (let u = o.a + 0.05; u < o.b; u += 0.2) for (let y = o.y0 + 0.05; y < o.y1; y += 0.25) for (const k of [-0.9, -0.55, 0, 0.55, 0.9]) for (const h of [0.2, 0.9, 1.4, 1.8]) {
+      const from = x ? { x: u, y: o.y + y, z: o.at + e } : { x: o.at + e, y: o.y + y, z: u }; assert.equal(w.clear(from, { x: s.x + Math.cos(s.yaw) * k, y: h, z: s.z - Math.sin(s.yaw) * k }), false, `${s.name} is seen from the ${o.type} at ${o.x}, ${o.z}, height ${o.y}`);
+    }
+  }
+  for (let seed = 1; seed <= 6; seed++) { const m = new Match({ map: id, player: false, seed: dice(seed * 31) }); m.prepare(); m.begin(); m.skipPrep(); while (m.roundTime < RULES.prep + 3) { m.step(1 / 30); assert.ok(!m.events.splice(0).some((e) => e.type === 'down' && e.f.team === 'attack'), 'an attacker is dead within three seconds'); } }
+});
+test('you start where you chose to, and the bots spread out', () => {
+  for (const { id } of MAPS) for (const side of ['attack', 'defend']) { const m = new Match({ map: id, side, seed: dice(3) }); m.prepare(); const all = m.places(); assert.equal(all.length, side === 'attack' ? m.map.spawns.length : 3); assert.equal(new Set(m.starts()).size, all.length);
+    all.forEach((p, k) => {
+      m.begin(undefined, k); assert.ok(Math.hypot(m.player.x - p.x, m.player.z - p.z) < 0.8 && Math.abs(m.player.y - p.y) < 0.2, `${id}: ${p.name}`);
+      assert.equal(new Set(m.team('attack').map((f) => f.gate)).size, 3); assert.deepEqual(m.team('defend').map((f) => f.home).sort(), [0, 0, 1, 1, 2]);
+      for (const a of m.fighters) for (const b of m.fighters) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z, a.y - b.y) > 0.5, 'nobody starts inside somebody else');
+    }); }
 });

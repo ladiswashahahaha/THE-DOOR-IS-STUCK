@@ -4,7 +4,7 @@ export default {
   id: 'house', name: '14 Larch Close', about: 'A family home. Cellar, ground floor and upstairs.', outer: 'brick', below: 1,
   x0: 0, x1: 28, z0: 0, z1: 18, yard: { x0: -11, x1: 39, z0: -10, z1: 28 }, sides: { n: 'Back Garden', s: 'Driveway', e: 'Front Garden', w: 'Side Garden' },
   sites: [{ id: 'A', rooms: ['master'] }, { id: 'B', rooms: ['games'] }],
-  spawns: [{ name: 'Front Garden', x: 36, z: 8.5, yaw: Math.PI / 2 }, { name: 'Back Garden', x: 20, z: -8, yaw: Math.PI }, { name: 'Driveway', x: 9, z: 25.5, yaw: 0 }, { name: 'Side Garden', x: -8.5, z: 14.5, yaw: -Math.PI / 2 }],
+  spawns: [{ name: 'Front Garden', x: 36, z: 8.5, yaw: Math.PI / 2, cover: [['truck', 0, 2.2]] }, { name: 'Back Garden', x: 20, z: -8, yaw: Math.PI, cover: [['gardenwall', -1.8, 1.15], ['gardenwall', 1.8, 1.15]] }, { name: 'Driveway', x: 5.6, z: 25.5, yaw: 0, cover: [['truck', 0, 2.2], ['gardenwall', 3.65, 0.6, 1]] }, { name: 'Side Garden', x: -8.5, z: 14.5, yaw: -Math.PI / 2, cover: [['gardenwall', -1.8, 1.15], ['gardenwall', 1.8, 1.15]] }],
   levels: [
     { outer: 'block', // the cellar
       rooms: [
@@ -58,7 +58,7 @@ export default {
       decks: [{ name: 'Roof Terrace', x0: 0, x1: 8, z0: 0, z1: 18, put: [[2, 3, 'planter', 1], [2.6, 14.6, 'grill'], [5.4, 2.0, 'planter'], [4.4, 13.4, 'chair', 1], [1.2, 16.6, 'plant']] }, { name: 'Outside Stairs', x0: -1.5, x1: 0, z0: 10.3, z1: 11.8 }],
     },
   ],
-  garden: [[35.0, 13.4, 'van'], [29.0, 6.0, 'planter', 1], [29.0, 11, 'planter', 1], [32, 2.2, 'hedge', 1], [32, 16.6, 'hedge', 1], [-7.6, 2.2, 'tree'], [12.4, -7.4, 'tree'], [31.8, 24.4, 'tree'], [35, -5, 'tree'], [-7.8, -6.6, 'shed'], [-1.0, 14.6, 'bins'], [7, -5, 'grill'], [20.5, -4.4, 'hedge'], [17.6, 22.6, 'hedge'], [8.6, 19.3, 'wheelie'],
+  garden: [[34.8, 16.2, 'van'], [29.0, 6.0, 'planter', 1], [29.0, 11, 'planter', 1], [32, 2.2, 'hedge', 1], [32, 16.6, 'hedge', 1], [-7.6, 2.2, 'tree'], [12.4, -7.4, 'tree'], [31.8, 24.4, 'tree'], [35, -5, 'tree'], [-7.8, -6.6, 'shed'], [-1.0, 14.6, 'bins'], [7, -5, 'grill'], [20.5, -4.4, 'hedge'], [17.6, 22.6, 'hedge'], [8.6, 19.3, 'wheelie'],
     [29.4, 9.9, 'gnome', 1], [29.3, 7.2, 'gnome', 1], [1.4, -1, 'gnome', 1], [18.9, 19.4, 'gnome', 1], [5.6, -6.6, 'biggnome', 1]],
   paths: [[28.15, 7.7, 34, 9.3], [1.2, 18.15, 6.4, 28], [34, -60, 42, 80], [-4.6, 4, -0.15, 6.4], [15, -3.4, 23, -0.15]], street: { x: 37.4, z: -1, arm: [-1.6, 0] }, porch: [[28.15, 7.7, 'e'], [-0.15, 5.9, 'w'], [7.85, 9.2, 'w', 1]], roof: { kind: 'hip', x0: 8, x1: 28, z0: 0, z1: 18, high: 3.4, chimney: [22, 6] },
   views: [[8.75, 1.45, 6.3, -0.8, -0.08, -0.05], [22.3, 1.5, 0.7, 2.25, -0.07, 0.05], [1.1, -1.5, 6.4, -0.72, -0.08, -0.04], [35.6, 1.7, 3.2, 1.75, 0.09, 0.04], [15.3, 4.5, 6.4, 0.75, -0.1, 0.05], [7.2, 4.6, 16.9, 0.35, -0.04, 0.05]],

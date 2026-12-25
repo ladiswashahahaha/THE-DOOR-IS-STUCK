@@ -8,8 +8,8 @@ import { House } from './house.js';
 import { Post } from './post.js';
 import { People } from './people.js';
 import { Hands } from './hands.js';
-import { Effects } from './effects.js';
-import { Lasers, Studio, lightUp } from './gear.js';
+import { Effects, alarm } from './effects.js';
+import { Lasers, Studio, handTools, lightUp } from './gear.js';
 import { Ropes } from './ropes.js';
 import { Drones } from './drones.js';
 import { Torches } from './torches.js';
@@ -32,7 +32,7 @@ export class View {
     const all = await Promise.all(files.map((n, i) => this.fetchAll(new URL(`../assets/${n}.glb`, import.meta.url).href, (k) => { got[i] = k; progress(got.reduce((a, b) => a + b) / files.length); }).then((b) => l.parseAsync(b, ''))));
     for (const g of all) this.unpack(g); // the later file wins where both have a model
     for (const m of ['floor', 'wallpaper', 'tile', 'pines', 'brick', 'siding', 'grass', 'carpet', 'concrete', 'shingle', 'rug', 'paint', 'gyp', 'ceil', 'trim', 'pine', 'pineold', 'walnut', 'insul', 'dust', 'stencil', 'portrait', 'steel']) this.mats.get(m);
-    this.studio = new Studio(this.renderer, this.mats, this.models); this.studio.env = this.scene.environment;
+    Object.assign(this.models, handTools(this.mats)); this.studio = new Studio(this.renderer, this.mats, this.models); this.studio.env = this.scene.environment;
     progress(0.9); await this.mats.ready(); progress(1);
   }
   unpack(g) {
@@ -75,7 +75,7 @@ export class View {
     this.tick++; const turn = this.tick % (this.spots.length + 1); this.spots.forEach((s, k) => { s.light.shadow.autoUpdate = false; s.light.shadow.needsUpdate = s.fresh || (k === turn && s.k > 0); s.fresh = false; }); this.moon.shadow.autoUpdate = false; this.moon.shadow.needsUpdate = turn === this.spots.length || this.tick < 4; this.renderer.shadowMap.needsUpdate = true;
   }
   draw(dt) {
-    this.house.update(); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lasers.draw(this.match); this.lights(dt); this.torches.draw(dt, this.camera, this.people.hidden, this.people, this.hands); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
+    this.house.update(); this.house.works(this.match, () => alarm(this.mats)); this.house.step(dt); this.field.step(this.q.post ? 2.5 : 1.5); this.people.draw(dt, this.camera); this.effects.draw(dt); this.lasers.draw(this.match); this.lights(dt); this.torches.draw(dt, this.camera, this.people.hidden, this.people, this.hands); this.flash.intensity *= Math.exp(-dt * 26); this.house.sky.position.copy(this.camera.position);
     this.drones.draw(dt); this.ropes.draw(); this.look.time = (this.look.time ?? 0) + dt; this.look.dt = dt; this.renderer.info.reset(); this.post.render(this.scene, this.camera, this.look);
   }
 }

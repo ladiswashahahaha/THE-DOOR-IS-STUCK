@@ -126,7 +126,7 @@ const names = () => { const n = (w) => buttonName(w, pad.brand); return thumbs ?
 const floorSound = (f) => { const r = roomAt(f.x, f.z, f.y); return !r ? 'grass' : { wood: 'wood', tile: 'tile', concrete: 'tile', carpet: 'soft' }[r.floor]; }, at = (f, y = 1.2) => ({ x: f.x, y: (f.wall ? f.wall.y : f.y ?? 0) + y, z: f.z }), muzzle = new THREE.Vector3(); let lastHole = 0;
 function happened(m, me) {
   const E = view.effects, seen = watched ?? me; for (const e of m.events) switch (e.type) {
-    case 'shot': { const mine = e.f === seen; if (mine) view.hands.muzzle(muzzle); else { const l = e.f.look(), q = e.from; muzzle.set(q.x + l.x * 0.75, q.y + l.y * 0.75 - 0.13, q.z + l.z * 0.75); } E.shot(e, muzzle, mine); view.people.kick(e.f); play(e.gun.quiet ? 'hush' : e.gun.sound, mine ? null : at(e.f, 1.4)); if (mine) { view.hands.fired(e.gun); cam.jolt(e.gun.kick * 34, (Math.random() - 0.5) * e.gun.kick * 60); if (e.f === me) arms.fired(e.gun.kick, me); pad.rumble(e.gun.pellets > 1 ? 0.9 : 0.35, 0.07); } break; }
+    case 'shot': { const mine = e.f === seen; if (mine) view.hands.muzzle(muzzle); else { const l = e.f.look(), q = e.from; muzzle.set(q.x + l.x * 0.75, q.y + l.y * 0.75 - 0.13, q.z + l.z * 0.75); } E.shot(e, muzzle, mine); view.people.kick(e.f); play(e.gun.quiet ? 'hush' : e.gun.sound, mine ? null : at(e.f, 1.4)); if (mine) { view.hands.fired(e.gun); cam.jolt(1.0 + e.gun.kick * 62, (Math.random() - 0.5) * (0.9 + e.gun.kick * 95), e.gun.kick * 9); if (e.f === me) arms.fired(e.gun, me, thumbs ? 0.72 : 1); pad.rumble(e.gun.pellets > 1 ? 0.9 : 0.35, 0.07); } break; }
     case 'impact': E.impact(e); if (performance.now() - lastHole > 25) { lastHole = performance.now(); play(e.hit.cell === 2 ? 'steel' : e.soft ? 'plaster' : 'hard', e.at, e.melee ? 1.6 : 1); } break;
     case 'wall': E.wall(e); { const w = e.wall, c = e.at ?? null; if (e.big) { play('crash', c ?? at({ x: (w.x0 + w.x1) / 2, y: w.y, z: (w.z0 + w.z1) / 2 })); if (c) view.field.touch(c.x, c.z, w.y); } else if ((w.hits = (w.hits ?? 0) + 1) % 8 === 0) view.field.touch(w.axis === 'x' ? clamp(me?.x ?? 0, w.x0, w.x1) : w.at, w.axis === 'x' ? w.at : clamp(me?.z ?? 0, w.z0, w.z1), w.y); } break;
     case 'flesh': E.flesh(e); play('flesh', e.at); view.people.hit(e.f, e.dir, 34, e.head); break;
@@ -134,7 +134,10 @@ function happened(m, me) {
     case 'down': hud.fell(e); play('fall', at(e.f)); if (e.f === me) { view.look.dead = 1; } break;
     case 'rope': if (e.f === me) { low = flat = false; } play('swap', e.f === me ? null : at(e.f)); break;
     case 'step': if (e.f !== me || e.loud) play(e.wall ? 'tile' : floorSound(e.f), e.f === me ? null : at(e.f, 0.1), e.f === me ? 0.45 * Math.min(1, e.loud / 6) : e.loud / 7); break;
-    case 'swing': play('swing', e.f === me ? null : at(e.f)); if (e.f === seen) cam.jolt(1.9, 0.8, 0.35); break; case 'stuck': play('stuck', at(e.door.opening)); break;
+    case 'windup': play('scuff', e.f === me ? null : at(e.f, 0.1)); break;
+    case 'swing': play('swing', e.f === me ? null : at(e.f)); break; case 'stuck': play('stuck', at(e.door.opening)); break;
+    case 'boot': E.boot(e); view.house.shudder(e.wall, e.dir, 1); play('boot', e.at); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y + 1 - e.at.y, seen.z - e.at.z), own = e.f === seen; if (own) { cam.jolt(-2.6, 1.5, 0.75); shake = Math.max(shake, 0.85); if (e.f === me) pad.rumble(1, 0.22); } else if (d < 5) { cam.jolt(0.8 * (1 - d / 5), (Math.random() - 0.5) * 2, 0.2); shake = Math.max(shake, 0.45 * (1 - d / 5)); } } break;
+    case 'slam': E.slam(e); play('slam', { ...e.at, y: e.at.y + 0.1 }); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y - e.at.y, seen.z - e.at.z); if (d < 6) { shake = Math.max(shake, 0.5 * (1 - d / 6)); cam.jolt(-0.5 * (1 - d / 6), 0, 0.35 * (1 - d / 6)); } } break;
     case 'door': E.door(e); play('door', at(e.door.opening)); view.field.touch(e.door.opening.x, e.door.opening.z, e.door.y); break; case 'hammer': play('stuck', e.f === me ? null : at(e.f), 0.55); break; case 'boarded': play('stuck', at(e.wall.opening)); view.field.touch(e.wall.opening.x, e.wall.opening.z, e.wall.y); break;
     case 'crack': E.planks(e, 5); play('crash', e.at, 0.6); play('stuck', e.at); break; case 'unboarded': E.planks(e, e.neat ? 4 : 16); play(e.neat ? 'stuck' : 'door', at(e.wall.opening)); view.field.touch(e.wall.opening.x, e.wall.opening.z, e.wall.y); break;
     case 'glass': E.glass(e); play('glass', at(e.pane.opening, 1.5)); break;
@@ -144,7 +147,7 @@ function happened(m, me) {
     case 'busy': if (e.kind === 'seal') play('drill', e.f === me ? null : at(e.f)); if (e.kind === 'firstaid') play('firstaid', e.f === me ? null : at(e.f)); if (e.kind === 'plant' || e.kind === 'defuse') play('tick', at(e.f)); break;
     case 'alarmSet': play('thunk', at(e.f, 0.2)); break;
     case 'chirp': play('chirp', { x: e.at.x, y: e.at.y + 0.1, z: e.at.z }); break; case 'alarmOff': play('swap', at(e.f, 0.2)); break; case 'sealed': play('thunk', at(e.f)); break;
-    case 'gadget': if (e.f === me) view.hands.toolUsed(e.kind); if (e.kind === 'spikes' || e.kind === 'tripwire') play('spikes', at(e.f, 0.1)); if (e.kind === 'camera') play('camera', at(e.f, 0.3)); if (e.kind === 'wedge' || e.kind === 'ram') play('thunk', at(e.f)); break;
+    case 'gadget': view.people.throws(e); if (e.f === me) view.hands.toolUsed(e.kind); if (e.kind === 'spikes' || e.kind === 'tripwire') play('spikes', at(e.f, 0.1)); if (e.kind === 'camera') play('camera', at(e.f, 0.3)); if (e.kind === 'wedge' || e.kind === 'ram') play('thunk', at(e.f)); break;
     case 'ouch': play('spikes', at(e.f, 0.1)); play('ow', at(e.f)); break; case 'gnomeSaw': if (m.side === e.p.team) play('camera', null, 0.6); break; case 'gnomeDown': play('clink', at(e.p, 0.2)); break;
     case 'nope': if (e.f === me) hud.note(e.text, 1.4); break; case 'empty': case 'dry': if (e.f === me) play('dry'); break; case 'reload': play('reload', e.f === me ? null : at(e.f)); break; case 'swap': if (e.f === me) play('swap'); break;
     case 'vault': play('jump', e.f === me ? null : at(e.f)); break; case 'land': if (e.f === seen) cam.jolt(-1.6, 0.4, 1.1); play('land', e.f === me ? null : at(e.f, 0.1)); break;
@@ -176,7 +179,7 @@ function attractStep(dt) {
 function frame(time) {
   requestAnimationFrame(frame); const dt = clamp((time - last) / 1000 || 0.016, 0, 0.1); last = time; const left = thumbsIn(dt);
   if (screen === 'play' && playing) {
-    const me = match.player; if (me.alive && !flying) pitch = clamp(pitch + arms.step(me, yaw, pitch, dt, down.has('run')), -1.5 + 0.9 * me.flat, 1.5 - 0.7 * me.flat); let i = input(left); const n = Math.max(1, Math.ceil(dt / (1 / 60)));
+    const me = match.player; if (me.alive && !flying) { pitch = clamp(pitch + arms.step(me, yaw, pitch, dt, down.has('run')), -1.5 + 0.9 * me.flat, 1.5 - 0.7 * me.flat); yaw += arms.drift; } let i = input(left); const n = Math.max(1, Math.ceil(dt / (1 / 60)));
     for (let k = 0; k < n; k++) match.step(dt / n, i);
     if (!me.alive) { const mates = match.team(match.side, true); if (match.time - me.diedAt > 1.6 && mates.length && match.phase !== 'end') { if (!watched || !watched.alive || taps.has('fire')) { watched = mates[(mates.indexOf(watched) + 1) % mates.length]; view.look.dead = 0; cam.reset(watched); } } else if (watched && !watched.alive) watched = mates[0] ?? watched; }
     taps.clear(); happened(match, me); view.people.hidden = watched ?? (flying ? null : me); lensOf();

@@ -45,7 +45,9 @@ export class Torches {
       const mine = f === own && hands?.f === f, gun = mine ? hands.guns[f.gun].m : people.list.get(f)?.guns[f.gun]; if (!gun) continue;
       for (const g of [gun]) { const lens = g.getObjectByName('lens'); if (lens) lens.visible = on; }
       if (!on && !p.k) { p.beam.visible = p.star.visible = false; continue; }
-      if (on) { gun.updateWorldMatrix(true, false); p.at.set(...FIT[f.guns[f.gun].id].torch); p.at.z -= 0.06; p.at.applyMatrix4(gun.matrixWorld); gun.getWorldQuaternion(q); p.way.copy(FORWARD).applyQuaternion(q); }
+      if (on) { gun.updateWorldMatrix(true, false); p.at.set(...FIT[f.guns[f.gun].id].torch); p.at.z -= 0.06; p.at.applyMatrix4(gun.matrixWorld); gun.getWorldQuaternion(q); p.way.copy(FORWARD).applyQuaternion(q);
+        const job = f.busy?.at ?? (f.kick?.style === 'boot' ? f.kick.at : null); if (job) p.job = job; p.aside = (p.aside ?? 0) + ((job ? 1 : 0) - (p.aside ?? 0)) * (1 - Math.exp(-12 * dt)); // hands full: the light goes on the shoulder and shines on the work
+        if (p.aside > 0.02 && p.job) { const c = f.chest, r = Math.cos(f.yaw) * 0.08, n = -Math.sin(f.yaw) * 0.08; to.set(c.x - r - Math.sin(f.yaw) * 0.12, c.y + 0.4, c.z - n - Math.cos(f.yaw) * 0.12); p.at.lerp(to, p.aside); p.way.lerp(to.set(p.job.x, p.job.y, p.job.z).sub(p.at).normalize(), p.aside).normalize(); } }
       const seen = !mine && f !== own && p.at.distanceTo(cam) < 40; p.beam.visible = p.star.visible = seen; if (!seen) continue;
       const long = clamp(f.spot?.t ?? 6, 0.5, 6), wide = Math.tan(0.2) * long; p.beam.position.copy(p.at); p.beam.quaternion.setFromUnitVectors(FORWARD, p.way); p.beam.scale.set(wide, wide, long); p.beam.material.uniforms.k.value = 0.16 * p.k; p.beam.material.uniforms.len.value = long;
       to.copy(cam).sub(p.at); const d = to.length(), face = Math.max(0, to.dot(p.way) / d), u = p.star.material.uniforms; p.star.position.copy(p.at); u.k.value = p.k * (0.02 + 0.3 * face ** 5 + 3.2 * face ** 40); u.size.value = clamp(0.12 + d * 0.05, 0.12, 1.2) * (0.5 + 1.1 * face ** 12 + 2 * face ** 40);
@@ -56,10 +58,10 @@ export class Torches {
     for (const p of want) if (!this.slots.some((s) => s.f === p.f)) { const s = this.slots.find((s) => !s.f); if (s) { s.f = p.f; s.k = p.f === own ? 1 : 0.05; s.fresh = true; } }
     this.slots.forEach((s, n) => {
       const l = s.light, p = s.f && this.list.get(s.f); if (!p) { l.intensity = 0; l.shadow.needsUpdate = false; return; }
-      if (want.includes(p)) s.k = Math.min(1, s.k + dt * 6); s.iris = (s.iris ?? 1) + (clamp((p.f.spot?.t ?? 9) / 3, 0.22, 1) - (s.iris ?? 1)) * (1 - Math.exp(-9 * dt)); l.intensity = POWER * s.k * p.k * s.iris; l.position.copy(p.at); l.target.position.copy(p.at).add(p.way); l.target.updateMatrixWorld();
+      if (want.includes(p)) s.k = Math.min(1, s.k + dt * 6); s.iris = (s.iris ?? 1) + (clamp((p.f.spot?.t ?? 9) / 3, 0.22, 1) - (s.iris ?? 1)) * (1 - Math.exp(-9 * dt)); l.intensity = POWER * s.k * p.k * s.iris * (1 - 0.72 * (p.aside ?? 0)); l.position.copy(p.at); l.target.position.copy(p.at).add(p.way); l.target.updateMatrixWorld();
       l.shadow.needsUpdate = s.fresh || p.f === own || this.tick % 2 === n % 2; s.fresh = false;
     });
     // what comes back from the wall you light up
-    const p = own && this.list.get(own); let glow = 0; if (p?.k) { const h = m.world.ray(p.at.x, p.at.y, p.at.z, p.way.x, p.way.y, p.way.z, 16); if (h) { const t = Math.max(0.05, h.t - 0.45); this.bounce.position.copy(p.at).addScaledVector(p.way, t); glow = (6.5 * p.k) / (1 + h.t * 0.22); } } this.bounce.intensity += (glow - this.bounce.intensity) * (1 - Math.exp(-14 * dt));
+    const p = own && this.list.get(own); let glow = 0; if (p?.k) { const h = m.world.ray(p.at.x, p.at.y, p.at.z, p.way.x, p.way.y, p.way.z, 16); if (h) { const t = Math.max(0.05, h.t - 0.45); this.bounce.position.copy(p.at).addScaledVector(p.way, t); glow = (6.5 * p.k * (1 - 0.5 * (p.aside ?? 0))) / (1 + h.t * 0.22); } } this.bounce.intensity += (glow - this.bounce.intensity) * (1 - Math.exp(-14 * dt));
   }
 }

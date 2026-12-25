@@ -57,7 +57,7 @@ export class Flair {
     $('standing').replaceChildren(el('b', 'us', match.score[0]), el('b', 'them', match.score[1]), squares(this.rounds, wins, true));
   }
   /** Somebody went down: counted for the results. */
-  downed(e, match) { this.follow(match); if (match.player && e.by === match.player && e.f.team !== e.by.team) this.kills++; }
+  downed(e, match) { this.follow(match); if (match.player && e.by === match.player && e.f.team !== e.by.team && e.f.team !== 'civil') this.kills++; }
   /** A round is over. */
   finish(e, match, wins) {
     this.follow(match); this.rounds.push({ mine: e.mine, why: e.why, side: match.side, kills: this.kills }); const b = $('banner'), last = Math.max(...match.score) >= wins;

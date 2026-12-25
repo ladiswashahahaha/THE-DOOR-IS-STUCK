@@ -17,11 +17,11 @@ const between = (a, b, k, turn) => a + (turn ? Math.atan2(Math.sin(b - a), Math.
 
 export class Mirror extends Match {
   /** me: which person sits here. mine: on the same team as the host. send(message, quick) goes to the host. */
-  constructor({ map, size, people, me, mine, side, round, score, send, now = () => performance.now() / 1000 }) {
-    super({ map, size, people, me }); this.mirror = true; this.same = mine; this.sendIt = send; this.seconds = now; this.round = round; this.wasOut = 0; this.sites = SITES; this.sides({ side, score });
+  constructor({ map, mode = 'alarm', size, people, me, mine, side, round, score, send, now = () => performance.now() / 1000 }) {
+    super({ map, mode, size, people, me }); this.mirror = true; this.same = mine; this.sendIt = send; this.seconds = now; this.round = round; this.wasOut = 0; this.sites = SITES; this.sides({ side, score });
   }
   sides({ side, score }) { this.side = this.same ? side : this.other(side); this.score = this.same ? [...score] : [score[1], score[0]]; }
-  prepare({ side, round, score }) { useMap(this.map.id); this.sites = SITES; this.round = round; this.sides({ side, score }); this.phase = 'pick'; }
+  prepare({ side, round, score, goal = null }) { this.goal = goal; useMap(this.map.id); this.sites = SITES; this.round = round; this.sides({ side, score }); this.phase = 'pick'; }
   // What only the host may decide. Here it does nothing.
   hurt() {} shatter() {} breakGnome() {} kick() {} batter() {} giveWay() {} unboard() {} land() {} plant() {} ping() {} tell() {} noise() {} cloud() {} ramDown() {} finish() {} judge() {} bang() {} burst() {} takeOver() {}
   emit(type, data) { if (this.mute) return; const e = { type, ...data }; if (foretold(e)) this.events.push(e); }
@@ -31,7 +31,7 @@ export class Mirror extends Match {
     useMap(b.map); this.map = this.map.id === b.map ? this.map : useMap(b.map); this.sites = SITES; this.world = new World(); this.world.locked = true;
     Object.assign(this, { round: b.round, time: b.t, clock: b.clock, over: null, device: null, falling: [], fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], events: [], roundTime: 0, snaps: [], offset: null, view: b.t, pending: [], number: 0, unsent: 0, newest: 0, slip: null });
     b.fighters.forEach((q, id) => { const f = new Fighter(id, q.name, q.team, q.kit, q.bot); Object.assign(f, { op: q.op, person: q.person, x: q.x, y: q.y, z: q.z, yaw: q.yaw, lie: q.yaw, top: q.y, gate: q.gate === null ? undefined : SPAWNS[q.gate] }); this.fighters.push(f); });
-    this.player = this.fighters.find((f) => f.person === this.me) ?? null; for (const id of b.drones) this.drones.push(new Drone(this, this.fighters[id])); this.packer = new Packer(this); this.sides(b.state); this.phase = b.state.phase;
+    this.player = this.fighters.find((f) => f.person === this.me) ?? null; for (const id of b.drones) this.drones.push(new Drone(this, this.fighters[id])); this.packer = new Packer(this); this.sides(b.state); this.phase = b.state.phase; this.goal = b.state.goal ?? null;
   }
 
   // ---------- A step of time ----------
@@ -79,12 +79,12 @@ export class Mirror extends Match {
     (m.dr ?? []).forEach(([alive, marks], k) => { const d = this.drones[k]; if (d) Object.assign(d, { alive, marks }); if (d && !alive) d.back = 1; });
     if (m.o) { for (const l of ['placed', 'charges', 'clouds']) this[l] = P.open(m.o[l]); this.device = P.open(m.o.device); if (this.device) this.device.off = m.o.off; }
     if (m.i) this.pings = P.open(m.i);
-    if (m.s) { const { phase } = this; this.sides(m.s); this.phase = m.s.phase; this.over = m.s.over && { ...m.s.over, mine: m.s.over.team === this.side }; if (m.c !== undefined) this.clock = m.c; if (phase !== this.phase) this.slip = null; }
+    if (m.s) { const { phase } = this; this.sides(m.s); this.phase = m.s.phase; this.goal = m.s.goal ?? null; this.over = m.s.over && { ...m.s.over, mine: m.s.over.team === this.side }; if (m.c !== undefined) this.clock = m.c; if (phase !== this.phase) this.slip = null; }
     for (const q of m.e ?? []) this.told(P.open(q));
   }
   told(e) {
     const t = () => (this.tally.you ??= { kills: 0, deaths: 0 }), me = this.player; if (e.type === 'finish') e.mine = e.team === this.side; if (e.type === 'droneUp') e.d?.place(); if (e.type === 'chirp' && this.device) this.device.next = 0.28 + 2.3 * Math.max(0, this.clock / RULES.fuse);
-    if (e.type === 'down' && me) { if (e.f === me) t().deaths++; else if (e.by === me) t().kills++; }
+    if (e.type === 'down' && me) { if (e.f === me) t().deaths++; else if (e.by === me && e.f?.team !== 'civil') t().kills++; }
     this.events.push(e); if (this.events.length > 500) this.events.splice(0, 200); // nobody is looking
   }
   /** Something about somebody is different. */

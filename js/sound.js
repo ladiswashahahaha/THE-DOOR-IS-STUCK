@@ -141,6 +141,8 @@ const S = {
   hammer: [0.6, 14, ['hammer', 1, 0, 1, 0.05]], crash: [0.85, 15, ['crash', 1, 0, 1, 0.08]], crack: [0.8, 14, ['crack', 1, 0, 1, 0.08]], glass: [0.8, 18, ['glass', 1, 0, 1, 0.05]],
   boom: [2.4, 48, ['boom', 1, 0, 1, 0.04]], flash: [2.1, 38, ['flash', 1, 0, 1, 0.04]], hiss: [0.4, 11, ['hiss', 1, 0, 1, 0.03]], spray: [0.55, 11, ['spray', 1, 0, 1, 0.03]],
   clink: [0.3, 8, ['clink', 1, 0, 1, 0.08]], thunk: [0.6, 12, ['thunk', 1, 0, 1, 0.05]], drill: [0.45, 13, ['drill', 1, 0, 1, 0.02]], firstaid: [0.35, 5, ['aid', 1, 0, 1, 0.03]], spikes: [0.35, 9, ['nails', 1, 0, 1, 0.08]], camera: [0.25, 6, ['latch', 1, 0, 1.1, 0.03], ['click', 0.6, 0.3, 1, 0.03]], tick: [0.3, 9, ['click', 1, 0, 1, 0.05], ['strap', 0.4, 0.12, 1, 0.08]],
+  pin: [0.26, 5, ['pin', 1, 0, 1, 0.04]], throw: [0.3, 5, ['cloth', 0.8, 0, 1, 0.1], ['swing', 0.8, 0.06, 1, 0.08], ['strap', 0.3, 0.1, 1, 0.1]], tape: [0.23, 5, ['wrap', 1, 0, 1, 0.06], ['cloth', 0.5, 0.35, 0.95, 0.1]],
+  draw: [0.24, 4, ['cloth', 1, 0, 0.95, 0.1], ['strap', 0.5, 0.2, 1, 0.1], ['cloth', 0.8, 0.45, 1.05, 0.1], ['strap', 0.4, 0.58, 1.05, 0.1], ['safety', 0.5, 0.88, 1, 0.05]],
   jump: [0.32, 5, ['cloth', 1, 0, 1, 0.1], ['strap', 0.4, 0.1, 1, 0.1]], land: [0.6, 9, ['land', 1, 0, 1, 0.06]], drone: [0.16, 7, ['clink', 0.6, 0, 1.5, 0.08], ['land', 0.5, 0, 1.8, 0.08]], shutter: [0.3, 5, ['shutter', 1, 0, 1, 0]], static: [0.35, 6, ['radio', 1, 0, 1, 0.05], ['radio', 0.7, 0.28, 0.9, 0.05], ['steel', 1, 0, 1, 0.05]],
 };
 // Only for you, straight from the speakers: the radio on your shoulder and the menu.
@@ -178,6 +180,14 @@ const STEPS = { usual: [['cloth', 0.02, 0.35], ['out', 0.17, 1], ['in', 0.655, 1
 /** Reloading. still(): is it still going on? where(): the place, or null for your own. */
 export function reload(id, time, still, where) {
   for (const [what, t, gain] of STEPS[id] ?? STEPS.usual) setTimeout(() => { if (!still() || !ready()) return; const p = place(where(), 0.34 * gain, 6); if (p) count(start(p.to, what === 'cloth' || what === 'pump' ? what : `${id}_${what}`, ctx.currentTime, 1, vary(0.03))); }, t * time * 1000);
+}
+
+// One movement of the hands on a gun: [recording, how loud]. Those with a gun of their own begin with '_'.
+const HANDS = { cloth: ['cloth', 0.5], out: ['_out', 1], in: ['_in', 1.1], bolt: ['_bolt', 1.1], pump: ['pump', 1], open: ['_open', 1], close: ['_bolt', 1.1], eject: ['_eject', 0.9], drop: ['magazine', 0.45] };
+/** Plays one movement now. step: a name from HANDS. at: where, or null for your own. floor: what a magazine falls on ('wood', 'tile', 'soft', 'grass'). */
+export function handle(id, step, at = null, floor = null) {
+  if (!ready() || !HANDS[step]) return; const [take, gain] = HANDS[step], hush = step === 'drop' && (floor === 'soft' || floor === 'grass'), name = take[0] === '_' ? id + take : take;
+  const p = place(at, 0.34 * gain * (hush ? 0.35 : 1), 6); if (p) count(start(p.to, where[name] ? name : 'strap', ctx.currentTime + 0.001, 1, vary(0.03) * (hush ? 0.8 : 1)));
 }
 
 /** The motors of the drone you drive, higher as it goes faster. null switches them off. */

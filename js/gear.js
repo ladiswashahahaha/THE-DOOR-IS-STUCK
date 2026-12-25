@@ -40,6 +40,20 @@ export function assemble(models, g) {
   all.add(torch(fit.torch));
   return all;
 }
+const FUSED = {};
+/** The same gun for somebody else's hands: everything of one material in one piece, so ten people cost less to draw. The magazine and the light stay loose. */
+export function fused(models, g) {
+  const all = assemble(models, g), loose = all.children.filter((c) => c.name.startsWith('mag_') || c === all.children[all.children.length - 1]), key = JSON.stringify([g.id, g.parts ?? 0]);
+  const pieces = (FUSED[key] ??= (() => {
+    const by = new Map(), v = new THREE.Vector3(); all.updateMatrixWorld(true);
+    for (const c of all.children) if (!loose.includes(c)) c.traverse((o) => { if (o.isMesh) (by.get(o.material) ?? by.set(o.material, []).get(o.material)).push(o); });
+    return [...by].map(([material, list]) => {
+      const pos = [], nor = [], uv = [], index = []; for (const { geometry: q, matrixWorld: m } of list) { const { position: P, normal: N, uv: U } = q.attributes, from = pos.length / 3, turn = new THREE.Matrix3().getNormalMatrix(m); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(turn).normalize(); nor.push(v.x, v.y, v.z); uv.push(U.getX(i), U.getY(i)); } for (let i = 0; i < q.index.count; i++) index.push(from + q.index.getX(i)); }
+      const geo = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) geo.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); geo.setIndex(index); return { geo, material, big: index.length > 3000 };
+    });
+  })());
+  const out = new THREE.Group(); for (const { geo, material, big } of pieces) { const m = new THREE.Mesh(geo, material); m.castShadow = big; m.receiveShadow = true; out.add(m); } for (const c of loose) { c.traverse((o) => { if (o.isMesh) o.castShadow = c.name.startsWith('mag_'); }); out.add(c); } return out;
+}
 /** What you see when you look through a sight. Sits just behind the gun's sight, at the height of the eye. */
 export function reticle(g) {
   const all = new THREE.Group(), glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 0.35, 0.2), fog: false, transparent: true, depthTest: false }), dark = new THREE.MeshBasicMaterial({ color: 0x050505, fog: false, transparent: true, depthTest: false }), part = (geo, m, x = 0, y = 0) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, 0); q.renderOrder = 50; all.add(q); };

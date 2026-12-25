@@ -18,8 +18,9 @@ export class Materials {
   }
   get(name) {
     if (this.list[name]) return this.list[name];
-    let m; const [variant] = name.split('+');
-    if (GLOW[name]) { const [c, s] = GLOW[name]; m = new THREE.MeshBasicMaterial({ color: new THREE.Color(...c).multiplyScalar(s * (name === 'bulb' ? 0.35 : 0.3)) }); }
+    let m; const [variant] = name.split('+'), man = /^((?:attack|defend)\d)_(man|visor)$/.exec(name);
+    if (man) m = this.person(man[1], man[2] === 'visor');
+    else if (GLOW[name]) { const [c, s] = GLOW[name]; m = new THREE.MeshBasicMaterial({ color: new THREE.Color(...c).multiplyScalar(s * (name === 'bulb' ? 0.35 : 0.3)) }); }
     else if (name === 'domeglass') m = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.6, 1.9) });
     else if (['portrait', 'stencil', 'dust'].includes(name)) m = this.lit(new THREE.MeshStandardMaterial({ map: this.texture(name + '_c', true), roughness: name === 'portrait' ? 0.5 : 0.95, transparent: name !== 'portrait', depthWrite: name === 'portrait', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     else {
@@ -32,6 +33,12 @@ export class Materials {
     }
     m.name = name;
     return (this.list[name] = m);
+  }
+  /** Clothes, skin and gear of one person, all in one picture. */
+  person(who, visor) {
+    const pic = (k, colour) => { const t = this.texture('../men/' + who + k, colour); t.flipY = false; return t; };
+    if (visor) return this.lit(new THREE.MeshStandardMaterial({ color: 0x0b0d10, roughness: 0.07, metalness: 0, transparent: true, opacity: 0.5, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false }));
+    return this.lit(new THREE.MeshStandardMaterial({ map: pic('_c', true), normalMap: pic('_n'), normalScale: new THREE.Vector2(1.1, -1.1), roughnessMap: pic('_r'), roughness: 1, metalness: 0 }));
   }
   /** Another tint of the same thing. */
   tinted(name, base, tint, more = {}) {

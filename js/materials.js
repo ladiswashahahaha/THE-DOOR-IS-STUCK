@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { GLOW, MATS } from './mats.js';
 
+// Photo-scanned pictures cover more wall than the drawn ones that the models and walls were measured for: how many times more.
+const SCAN = { brick: 1.55, tile: 1.6, ceil: 1.6, paint: 1.8, siding: 1.45, shingle: 1.4, concrete: 1.15, grass: 1.15 };
 const base = new URL('../assets/tex/', import.meta.url).href;
 // Surfaces that stay where they are get worn: patches, dirt along the floor, streaks below the roof, and shine that isn't even.
 const WORN = { floor: [1, 1, 0], wallpaper: [0.7, 0.8, 0], paint: [0.7, 1, 0], trim: [0.7, 1.3, 0], ceil: [0.8, 0, 0], gyp: [0.8, 0.8, 0], kwall: [0.7, 1, 0], tile: [0.9, 0.9, 0], pines: [0.7, 0.8, 0], brick: [1.1, 1, 1], siding: [1, 1, 1], grass: [1.5, 0, 0], carpet: [1.1, 0, 0], rug: [0.9, 0, 0], concrete: [1.2, 1, 0.5], shingle: [1.1, 0, 0.4], enamel: [0.5, 0.6, 0] };
@@ -31,7 +33,7 @@ export class Materials {
     return (this.textures[file] ??= (() => {
       let done; this.waiting.push(new Promise((ok) => { done = ok; }));
       const t = this.loader.load(base + file + '.webp', done, undefined, () => { console.warn('missing picture', file); done(); });
-      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.sharp; if (colour) t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = this.sharp; const size = SCAN[file.slice(0, -2)]; if (size) t.repeat.setScalar(1 / size); if (colour) t.colorSpace = THREE.SRGBColorSpace;
       return t;
     })());
   }

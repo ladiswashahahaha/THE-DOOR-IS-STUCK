@@ -1,4 +1,5 @@
 // Loadouts: checking them, and working out what they do to a gun and to the person carrying it. No graphics.
+import { skinOf } from './skins.js';
 import { ABILITIES, GUNS, OPS, PARTS, POINTS, STATS, opsOf } from './ops.js';
 
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
@@ -14,6 +15,7 @@ export function clean(raw, side) {
   out.arm = has(GUNS, k.arm) && GUNS[k.arm].slot === 'side' ? k.arm : base.arm;
   for (const p of Object.keys(PARTS)) out[p] = has(PARTS[p], k[p]) ? k[p] : Object.keys(PARTS[p])[0];
   out.ability = has(ABILITIES, k.ability) && ABILITIES[k.ability].side === side ? k.ability : base.ability;
+  out.skin = skinOf(k.skin); out.armskin = skinOf(k.armskin); // looks only
   out.stats = {}; for (const s of Object.keys(STATS)) { const n = Math.floor(Number(k.stats?.[s] ?? POINTS.usual)); out.stats[s] = Number.isFinite(n) ? Math.max(0, Math.min(POINTS.most, n)) : POINTS.usual; }
   if (spent(out.stats) > POINTS.all) for (const s of Object.keys(STATS)) out.stats[s] = POINTS.usual;
   return out;

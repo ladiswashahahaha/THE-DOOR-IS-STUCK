@@ -1,6 +1,7 @@
 // Puts guns together out of their parts, for your hands, for everybody else and for the pictures on the loadout screen.
 import * as THREE from 'three';
 import { GUNS } from './ops.js';
+import { paint, paints, recoat } from './paint.js';
 
 // Where things go on each gun, in its own space: x right, y up, z backwards. sight: foot of the sight. eye: height you look along.
 // near: how far the gun comes back when you aim. hip: where it sits otherwise. end: tip of the barrel. under: where a grip hangs. side: where a laser sits.
@@ -48,7 +49,7 @@ export function tipOf(g, out) { const [y, z] = FIT[g.id].end; return out.set(0, 
 
 // The flashlight every gun has. Its glass only shows as lit while it is on.
 const BODY = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.42, metalness: 0.85, name: 'torchbody' }), LENS = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 8.6, 7.8), name: 'torchlens' }), DULL = new THREE.MeshStandardMaterial({ color: 0x30343a, roughness: 0.08, metalness: 0.4 }); let tube, clamp_, face;
-export const lightUp = (mats) => { mats.lit(BODY); mats.lit(DULL); };
+export const lightUp = (mats) => { paints(mats); mats.lit(BODY); mats.lit(DULL); };
 function torch([x, y, z]) {
   tube ??= new THREE.LatheGeometry([[0, 0.045], [0.0085, 0.045], [0.01, 0.043], [0.01, 0.036], [0.0092, 0.035], [0.0092, -0.012], [0.0125, -0.022], [0.0135, -0.026], [0.0135, -0.044], [0.0122, -0.046], [0.0112, -0.044]].map(([r, h]) => new THREE.Vector2(r, h)).reverse(), 20).rotateX(Math.PI / 2); clamp_ ??= new THREE.BoxGeometry(0.02, 0.012, 0.03); face ??= new THREE.CircleGeometry(0.0115, 20).rotateY(Math.PI);
   const g = new THREE.Group(), put = (geo, m, name, px = 0, py = 0, pz = 0) => { const q = new THREE.Mesh(geo, m); q.name = name; q.position.set(px, py, pz); g.add(q); }; g.name = 'torch'; g.position.set(x, y, z);
@@ -69,7 +70,7 @@ function knob(all) { KNOB ??= { rod: new THREE.CylinderGeometry(0.0042, 0.0048, 
 /** A gun as somebody carries it. The magazine is always its second child, the rail ahead of the sight its third. moving: with a slide or bolt that can move. */
 export function assemble(models, g, moving = false) {
   const all = new THREE.Group(), fit = FIT[g.id], add = (name, x, y, z) => { const m = models[name].clone(true); m.name = name; m.position.set(x, y, z); all.add(m); return m; };
-  add('gun_' + g.id, 0, 0, 0); add('mag_' + g.id, 0, 0, 0);
+  add('gun_' + g.id, 0, 0, 0); add('mag_' + g.id, 0, 0, 0); paint(all, g.id, g.skin);
   if (models['slide_' + g.id]) add('slide_' + g.id, 0, 0, 0).name = 'slide'; else if (GUNS[g.id].slot === 'main' && g.id !== 'shotgun') knob(all); if (moving && (g.id === 'pistol' || g.id === 'autopistol')) carve(all.children[0], g.id, all);
   if (!g.parts) { all.add(torch(fit.torch)); return all; }
   add('rail_' + g.id, 0, 0, 0);
@@ -77,19 +78,19 @@ export function assemble(models, g, moving = false) {
   add('sight_' + sight, 0, ...fit.sight);
   if (muzzle !== 'none') add('muzzle_' + muzzle, 0, ...fit.end);
   if (grip === 'laser') add('grip_laser', ...fit.laser); else if (grip !== 'none') add('grip_' + grip, 0, ...fit.under);
-  all.add(torch(fit.torch));
+  paint(all, g.id, g.skin); all.add(torch(fit.torch));
   return all;
 }
 const FUSED = {};
 /** The same gun for somebody else's hands: everything of one material in one piece, so ten people cost less to draw. The magazine and the light stay loose. */
 export function fused(models, g) {
-  const all = assemble(models, g), loose = all.children.filter((c) => c.name.startsWith('mag_') || (c.name === 'slide' && g.id === 'bolt') || c === all.children[all.children.length - 1]), key = JSON.stringify([g.id, g.parts ?? 0]);
+  const all = assemble(models, g), loose = all.children.filter((c) => c.name.startsWith('mag_') || (c.name === 'slide' && g.id === 'bolt') || c === all.children[all.children.length - 1]), key = JSON.stringify([g.id, g.parts ?? 0, g.skin ?? 0]);
   const pieces = (FUSED[key] ??= (() => {
     const by = new Map(), v = new THREE.Vector3(); all.updateMatrixWorld(true);
     for (const c of all.children) if (!loose.includes(c)) c.traverse((o) => { if (o.isMesh) (by.get(o.material) ?? by.set(o.material, []).get(o.material)).push(o); });
     return [...by].map(([material, list]) => {
       const pos = [], nor = [], uv = [], index = []; for (const { geometry: q, matrixWorld: m } of list) { const { position: P, normal: N, uv: U } = q.attributes, from = pos.length / 3, turn = new THREE.Matrix3().getNormalMatrix(m); for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m); pos.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(turn).normalize(); nor.push(v.x, v.y, v.z); uv.push(U.getX(i), U.getY(i)); } for (let i = 0; i < q.index.count; i++) index.push(from + q.index.getX(i)); }
-      const geo = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) geo.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); geo.setIndex(index); return { geo, material, big: index.length > 3000 };
+      const geo = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) geo.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); geo.setIndex(index); geo.setAttribute('aGun', geo.attributes.position); return { geo, material, big: index.length > 3000 };
     });
   })());
   const out = new THREE.Group(); for (const { geo, material, big } of pieces) { const m = new THREE.Mesh(geo, material); m.castShadow = big; m.receiveShadow = true; out.add(m); } for (const c of loose) { c.traverse((o) => { if (o.isMesh) o.castShadow = c.name.startsWith('mag_') || c.name === 'slide'; }); out.add(c); } return out;
@@ -127,7 +128,7 @@ export class Studio {
   /** The same material, lit by the studio instead of by the house. */
   material(m) {
     if (this.plain.has(m)) return this.plain.get(m);
-    const p = m.isMeshStandardMaterial ? new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, normalScale: m.normalScale, roughnessMap: m.roughnessMap, color: m.color.clone(), roughness: m.roughness, metalness: m.metalness * 0.85, envMapIntensity: 1.7 }) : m; this.plain.set(m, p); return p;
+    const p = m.isMeshStandardMaterial ? new THREE.MeshStandardMaterial({ map: m.map, normalMap: m.normalMap, normalScale: m.normalScale, roughnessMap: m.roughnessMap, color: m.color.clone(), roughness: m.roughness, metalness: m.metalness * 0.85, envMapIntensity: 1.7 }) : m; recoat(m, p); this.plain.set(m, p); return p;
   }
   /** what: a gun ({ id, parts }) or the name of a model. Gives a canvas. */
   shoot(what, w, h) {
@@ -139,7 +140,7 @@ export class Studio {
     r.setRenderTarget(target); r.setClearColor(0, 0); r.clear(); r.render(this.scene, c); r.readRenderTargetPixels(target, 0, 0, w * 2, h * 2, data); r.setRenderTarget(was); r.setClearColor(colour, alpha); r.toneMapping = tone; r.shadowMap.needsUpdate = shadows; target.dispose(); this.scene.remove(turn);
     const out = document.createElement('canvas'); out.width = w * 2; out.height = h * 2; const g = out.getContext('2d'), img = g.createImageData(w * 2, h * 2), row = w * 8, curve = (v) => { const x = (v / 255) * 1.15; return 255 * Math.min(1, (x * (1 + x / 4)) / (1 + x * 0.55)) ** (1 / 2.2); };
     for (let y = 0; y < h * 2; y++) for (let x = 0; x < row; x += 4) { const a = (h * 2 - 1 - y) * row + x, b = y * row + x, k = data[a + 3] / 255; for (let q = 0; q < 3; q++) img.data[b + q] = k ? curve(data[a + q] / k) : 0; img.data[b + 3] = data[a + 3]; }
-    g.putImageData(img, 0, 0); if (this.done.size > 140) this.done.delete(this.done.keys().next().value); this.done.set(key, out); return out;
+    g.putImageData(img, 0, 0); if (this.done.size > 160) this.done.delete(this.done.keys().next().value); this.done.set(key, out); return out;
   }
 }
 

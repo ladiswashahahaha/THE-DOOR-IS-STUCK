@@ -27,7 +27,7 @@ export class Fighter {
   constructor(id, name, team, kit, bot) {
     const k = clean(kit, team), able = ABILITIES[k.ability], b = body(k.stats), parts = { sight: k.sight, muzzle: k.muzzle, grip: k.grip }, op = typeof kit === 'string' ? kit : null;
     Object.assign(this, { id, name, team, op, bot, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, low: 0, flat: 0, lie: 0, lean: 0, vx: 0, vz: 0, vy: 0, kit: k, title: k.name, max: b.max, pace0: b.pace, tread: b.tread, work: b.work, hp: b.max, alive: true, up: 1, ads: 0,
-      guns: [[k.gun, parts], [k.arm, null]].map(([id, on]) => { const s = tune(id, on, k.stats); return { id, parts: on, s, ammo: s.clip, spare: s.spare }; }), gun: 0, wait: 0, left: 0, reload: 0, bloom: 0, held: false, gadgets: able.count, gadget: k.ability, busy: null, plates: team === 'defend' ? RULES.plates : 0,
+      guns: [[k.gun, parts, k.skin], [k.arm, null, k.armskin]].map(([id, on, skin]) => { const s = tune(id, on, k.stats); return { id, parts: on, skin, s, ammo: s.clip, spare: s.spare }; }), gun: 0, wait: 0, left: 0, reload: 0, bloom: 0, held: false, gadgets: able.count, gadget: k.ability, busy: null, plates: team === 'defend' ? RULES.plates : 0,
       stun: 0, slow: 0, melee: 0, kick: null, vault: null, rope: null, spotted: 0, stepped: 0, was: {}, kills: 0, input: { ...IDLE }, hurtFrom: null, hurtAt: -9, bleeding: null, dead: false, light: !bot, glow: 0, spot: null, shotAt: -9 });
   }
   get stats() { return this.guns[this.gun].s; }

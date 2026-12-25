@@ -1,6 +1,7 @@
 // The screens for playing with friends: your name and the code, and the room with both teams. friends.js does the work.
 import { MAPS } from './map.js';
 import { tidyCode } from './net.js';
+import { badge } from './record.js';
 import { SKILLS } from './ops.js';
 import { TEAM_SIZES } from './friends.js';
 
@@ -36,7 +37,7 @@ export class Rooms {
     const pick = (r, list, now, off = () => false, extra = {}) => { const d = el('div', 'pick'); for (const [v, text] of list) { const b = el('button', v === now ? 'on' : '', text); Object.assign(b.dataset, { r, v, ...extra }); b.disabled = off(v); b.setAttribute('aria-pressed', v === now); d.append(b); } return d; }, row = (text, what) => { const d = el('div', 'row'); d.append(el('span', '', text), what); return d; };
     $('roomteams').replaceChildren(...[0, 1].map((t) => {
       const d = el('div', 'crew'), list = el('ol'), crew = F.crew(t), n = set.size[t], h = el('h3', '', TEAMS[t]); h.append(el('small', '', set.first === t ? 'attack first' : 'defend first'));
-      for (const p of crew) { const li = el('li', p.id === F.me ? 'you' : '', p.name), tags = [p.id === F.me && 'you', p.id === 0 && 'host'].filter(Boolean).join(', '); if (tags) li.append(el('small', '', tags)); list.append(li); } for (let k = crew.length; k < n; k++) list.append(el('li', 'bot', 'Bot'));
+      for (const p of crew) { const li = el('li', p.id === F.me ? 'you' : '', p.name); li.prepend(badge(p.level)); const tags = [p.id === F.me && 'you', p.id === 0 && 'host'].filter(Boolean).join(', '); if (tags) li.append(el('small', '', tags)); list.append(li); } for (let k = crew.length; k < n; k++) list.append(el('li', 'bot', 'Bot'));
       d.append(h, list); if (hosting) d.append(pick('size', TEAM_SIZES.map((k) => [k, String(k)]), n, (k) => busy || k < crew.length, { t })); if (F.you?.team !== t) { const b = el('button', '', crew.length < n ? `Go to ${TEAMS[t]}` : `${TEAMS[t]} is full`); Object.assign(b.dataset, { r: 'team', v: t }); b.disabled = busy || crew.length >= n; d.append(b); } return d;
     }));
     const about = (k) => el('p', 'small', k); if (hosting) $('roomset').replaceChildren(row('Building', pick('map', [['any', 'Any'], ...MAPS.map((m) => [m.id, m.name])], set.map, () => busy)), row('Bots', pick('skill', Object.entries(SKILLS).map(([k, s]) => [k, s.name]), set.skill, () => busy)), about(SKILLS[set.skill].about), row('Attack first', pick('first', TEAMS.map((n, t) => [t, n]), set.first, () => busy)), about('First to 3 rounds. The teams swap jobs every round. If you close this page, the room closes for everybody.'));

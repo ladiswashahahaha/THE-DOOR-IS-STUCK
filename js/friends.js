@@ -1,6 +1,7 @@
 // A room with friends: who is in it, on which team, what the host has set, and going from one round to the next.
 // The host's computer runs the match for everybody (relay.js); the others follow it (mirror.js). No page elements in here:
 // main.js and rooms.js do the showing.
+import { TOP } from './career.js';
 import { MAPS } from './map.js';
 import { Match } from './match.js';
 import { Mirror } from './mirror.js';
@@ -8,16 +9,17 @@ import { Room, SEATS } from './net.js';
 import { RULES, SKILLS } from './ops.js';
 import { Relay } from './relay.js';
 
-export const TALK = 1; // goes up whenever the messages change, so that an old copy of the game can't join a new one
+export const TALK = 3; // goes up whenever the messages change, so that an old copy of the game can't join a new one
 export const PICK = { first: 45, next: 25 }; // seconds to choose a loadout and a place before the round starts by itself
 export const TEAM_SIZES = [1, 2, 3, 4, 5].slice(0, RULES.size);
 const LAG = 1.2; // seconds the host waits longer than it says, for what was chosen at the last moment
 export const tidyName = (raw) => String(raw ?? '').replace(/[\p{C}\p{Z}]+/gu, ' ').trim().slice(0, 14).trim();
+const levelFrom = (v) => Math.max(1, Math.min(TOP, Math.floor(Number(v)) || 1)); // somebody's rank, as they say it is
 const stamp = () => { const t = Date.parse(globalThis.document?.lastModified ?? ''); return Number.isFinite(t) ? t : 0; }; // when this copy of the game was put online
 
 export class Friends {
-  /** on: { change(), pick(match), begin(match), stop(), closed(why), note(text) }. connect: makes the connection. */
-  constructor(on, connect = (h) => new Room(h)) { this.on = on; this.connect = connect; this.clear(); }
+  /** on: { change(), pick(match), begin(match), stop(), closed(why), note(text) }. connect: makes the connection. level(): how far this person has come. */
+  constructor(on, connect = (h) => new Room(h), level = () => 1) { Object.assign(this, { on, connect, level }); this.clear(); }
   clear() { Object.assign(this, { room: null, role: null, open: false, me: 0, code: '', people: [], set: null, phase: 'room', match: null, relay: null, picks: {}, ready: new Set(), left: 0, again: 0, warned: false }); }
   get active() { return !!this.room; }
   get hosting() { return this.role === 'host'; }
@@ -28,12 +30,12 @@ export class Friends {
 
   // ---------- Getting in and out ----------
   host(name, set = {}) {
-    this.clear(); this.role = 'host'; this.set = { map: 'any', skill: 'normal', size: [5, 5], first: 0, ...set }; this.people = [{ id: 0, name: tidyName(name) || 'Host', team: 0 }];
+    this.clear(); this.role = 'host'; this.set = { map: 'any', skill: 'normal', size: [5, 5], first: 0, ...set }; this.people = [{ id: 0, name: tidyName(name) || 'Host', team: 0, level: levelFrom(this.level()) }];
     this.room = this.connect({ open: (code) => { this.code = code; this.open = true; this.on.change(); }, join: () => {}, message: (id, m) => this.asked(id, m), leave: (id) => this.gone(id), fail: (why) => this.shut(why) }); this.room.host(); this.on.change();
   }
   join(name, code) {
     this.clear(); this.role = 'guest'; this.name = tidyName(name); this.code = code;
-    this.room = this.connect({ open: () => {}, trying: (n) => { this.again = n; this.on.change(); }, join: () => this.room.send(0, { k: 'hello', v: TALK, name: this.name, at: stamp() }), message: (id, m) => this.told(m), leave: () => this.shut('The host left, so the room is closed.'), fail: (why) => this.shut(why) }); this.room.join(code); this.on.change();
+    this.room = this.connect({ open: () => {}, trying: (n) => { this.again = n; this.on.change(); }, join: () => this.room.send(0, { k: 'hello', v: TALK, name: this.name, at: stamp(), level: levelFrom(this.level()) }), message: (id, m) => this.told(m), leave: () => this.shut('The host left, so the room is closed.'), fail: (why) => this.shut(why) }); this.room.join(code); this.on.change();
   }
   /** Out of the room. If it is the host's, that is the end of the room. */
   leave() { const r = this.room; this.clear(); r?.close(); this.on.change(); }
@@ -46,12 +48,13 @@ export class Friends {
     if (m.k === 'do') this.relay?.hear(id, m);
     else if (m.k === 'team') this.move(id, m.team);
     else if (m.k === 'ready') this.chose(id, m);
+    else if (m.k === 'level') { p.level = levelFrom(m.level); this.tell(); }
   }
   welcome(id, m) {
     const no = (why) => this.room.send(id, { k: 'no', why }); if (m.v !== TALK) return no('You and the host have different versions of the game. Both of you should reload the page, then try again.');
     const { size } = this.set, free = [0, 1].map((t) => size[t] - this.crew(t).length); if (free[0] + free[1] <= 0) return no('That room is full. The host can make the teams bigger.');
     const raw = tidyName(m.name) || 'Friend', used = new Set(this.people.map((p) => p.name.toLowerCase())); let name = raw; for (let n = 2; used.has(name.toLowerCase()); n++) name = `${raw} ${n}`;
-    const crowd = [0, 1].map((t) => this.crew(t).length), team = free[0] <= 0 ? 1 : free[1] <= 0 ? 0 : crowd[1] < crowd[0] ? 1 : 0; this.people.push({ id, name, team });
+    const crowd = [0, 1].map((t) => this.crew(t).length), team = free[0] <= 0 ? 1 : free[1] <= 0 ? 0 : crowd[1] < crowd[0] ? 1 : 0; this.people.push({ id, name, team, level: levelFrom(m.level) });
     const here = stamp(); if (here && m.at && Math.abs(here - m.at) > 60000) this.odd = name; // not a reason to keep them out
     this.tell(); this.on.note(`${name} joined${this.phase === 'play' ? '. They get in at the next round' : ''}`); if (this.phase === 'pick') { this.invite(id); this.waiting(); }
   }
@@ -86,6 +89,8 @@ export class Friends {
     const m = this.match, { 0: mine, ...rest } = this.picks; m.people = this.list(); m.begin(mine?.kit, mine?.spot ?? null, rest); this.phase = 'play'; this.tell();
     this.relay = new Relay(m, this.people.filter((p) => p.id && m.fighters.some((f) => f.person === p.id)).map((p) => p.id), (id, message, quick) => this.room?.send(id, message, quick)); this.on.begin(m);
   }
+  /** Somebody may have been promoted since. */
+  risen() { const p = this.you, level = levelFrom(this.level()); if (!p || p.level === level) return; if (this.hosting) { p.level = level; this.tell(); } else this.room.send(0, { k: 'level', level }); }
   /** The match is over, or the host ends it: back to the room. */
   finish(early = false) { if (!this.hosting) return; this.phase = 'room'; this.relay = null; this.match = null; if (early) { for (const p of this.people) if (p.id) this.room.send(p.id, { k: 'stop' }); } this.tell(); if (early) this.on.stop(); }
 

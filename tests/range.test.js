@@ -7,7 +7,7 @@ import { Range } from '../js/range.js';
 import { OPS, opsOf } from '../js/ops.js';
 
 const dice = (n) => () => ((n = (n * 16807) % 2147483647) - 1) / 2147483646;
-const range = (kit = 'locksmith', side = 'attack', best = null) => { const r = new Range({ kit: opsOf(side).some((o) => o.id === kit) ? kit : opsOf(side)[0].id, side, best, seed: dice(5) }); r.begin(); return r; };
+const range = (kit = 'hinges', side = 'attack', best = null) => { const r = new Range({ kit: opsOf(side).some((o) => o.id === kit) ? kit : opsOf(side)[0].id, side, best, seed: dice(5) }); r.begin(); return r; };
 const run = (r, s, input = {}) => { const all = []; for (let t = 0; t < s; t += 1 / 60) { r.step(1 / 60, { ...IDLE, yaw: r.player.yaw, pitch: r.player.pitch, ...input }); all.push(...r.events); r.events.length = 0; } return all; };
 /** Looks at a spot, and fires once down the sight. */
 const shoot = (r, t, v) => { const f = r.player, at = () => { const e = f.sight, x = t.x - e.x, z = t.z - e.z; return { yaw: Math.atan2(-x, -z), pitch: Math.atan2(t.y + v - e.y, Math.hypot(x, z)) }; }; for (let k = 0; k < 40; k++) { r.step(1 / 60, { ...IDLE, ...at(), aim: true }); r.events.length = 0; } r.step(1 / 60, { ...IDLE, ...at(), aim: true, fire: true }); const e = r.events.slice(); r.events.length = 0; run(r, 0.3); return e; };
@@ -34,7 +34,7 @@ test('you can do what both sides can: a rope outside and boards on a doorway', (
   const r = range(), f = r.player; Object.assign(f, { x: 11.5, z: 25, y: 0 }); f.yaw = 0; assert.equal(r.offer(f)?.kind, 'rope'); assert.equal(f.team, 'attack'); Object.assign(f, { x: 4, z: 17.2 }); f.yaw = Math.PI; assert.equal(r.offer(f)?.kind, 'board'); assert.equal(f.team, 'attack');
 });
 test('the course: hold the button, a count, targets that come up when you see them, and a time that counts the bystanders', () => {
-  const r = range('locksmith', 'attack', 200), f = r.player, s = r.map.start; Object.assign(f, { x: s.x, z: s.z }); assert.equal(r.offer(f)?.kind, 'course'); const e = run(r, 1.2, { use: true }); assert.ok(e.some((q) => q.type === 'rebuilt')); assert.equal(r.course.state, 'ready');
+  const r = range('hinges', 'attack', 200), f = r.player, s = r.map.start; Object.assign(f, { x: s.x, z: s.z }); assert.equal(r.offer(f)?.kind, 'course'); const e = run(r, 1.2, { use: true }); assert.ok(e.some((q) => q.type === 'rebuilt')); assert.equal(r.course.state, 'ready');
   run(r, 1, { z: -1 }); assert.ok(Math.hypot(f.x - s.x, f.z - s.z) < 0.1, 'nobody sets off early'); const go = run(r, 2.5); assert.ok(go.some((q) => q.type === 'course' && q.what === 'go'));
   const friend = r.targets.find((t) => t.friend); let done = null;
   for (const t of [friend, ...r.targets.filter((q) => q.course && !q.friend)]) { const n = { x: Math.sin(t.yaw), z: Math.cos(t.yaw) }; Object.assign(f, { x: t.x + n.x * 1.0, z: t.z + n.z * 1.0, y: t.y, vx: 0, vz: 0 }); run(r, 0.6); assert.ok(t.up, `comes up at ${t.x} ${t.z} ${t.y}`); r.mark(t, 100, true, 1.5, { u: 0, v: 1.62 }); done ??= r.events.find((q) => q.what === 'done'); done = run(r, 0.1).find((q) => q.what === 'done') ?? done; }

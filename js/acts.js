@@ -97,7 +97,7 @@ const BEAT = 0.42; // one blow of the hammer, as match.js counts them
 /** Where the hands are during a job, in metres from the spot being worked on: [right, up, out towards the worker]. tool: what the right hand holds, way: which way it points. */
 export function work(b, out) {
   out ??= { L: [0, 0, 0], R: [0, 0, 0], way: [0, 1, 0], tool: null, rise: 0, item: null, put: null, size: 1, tip: 0 }; const n = b.t / BEAT, p = n - Math.floor(n), lift = p < 0.62 ? smooth(p / 0.62) : 1 - ((p - 0.62) / 0.38) ** 2, k = Math.min(1, b.t / b.time), set = (L, R, way = [0, 1, 0], tool = null) => { out.L = L; out.R = R; out.way = way; out.tool = tool; };
-  out.rise = 0; out.item = null; out.put = null; out.size = 1; out.carry = false; out.tip = 0; out.roll = 0; const at = Math.floor(n) % 2 ? 0.17 : -0.12, next = (Math.floor(n) + 1) % 2 ? 0.17 : -0.12, side = at + (next - at) * smooth(p / 0.62), hum = Math.sin(b.t * 90) * 0.0025, push = Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.5);
+  out.rise = 0; out.item = null; out.put = null; out.size = 1; out.carry = false; out.flame = null; out.tip = 0; out.roll = 0; const at = Math.floor(n) % 2 ? 0.17 : -0.12, next = (Math.floor(n) + 1) % 2 ? 0.17 : -0.12, side = at + (next - at) * smooth(p / 0.62), hum = Math.sin(b.t * 90) * 0.0025, push = Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.5);
   switch (b.kind) {
     case 'board': out.rise = -0.45 + k * 0.85; set([side - 0.27, 0.05, 0.05], [side + 0.03, -0.2 + lift * 0.16, 0.09 + lift * 0.2], [0, 1, -0.25 + lift * 1.3], 'hammer'); break;
     case 'unboard': out.rise = 0.35 - k * 0.7; { const pull = Math.max(0, Math.sin(n * Math.PI)); set([side - 0.1, 0.1 - pull * 0.1, 0.16 + pull * 0.12], [side + 0.12, -0.12 - pull * 0.14, 0.2 + pull * 0.17], [-0.6, 0.55 + pull * 0.3, -0.7 + pull * 0.7], 'bar'); } break;
@@ -109,6 +109,15 @@ export function work(b, out) {
       const up = 1 - smooth(k / 0.3), turn = Math.sin(smooth((k - 0.32) / 0.3) * Math.PI * 3) * 0.035, on = smooth((k - 0.7) / 0.12), down = on * Math.max(0, Math.sin((k - 0.8) * 30)) * 0.012; out.item = 'alarm'; out.put = [0, up * 0.3, up * 0.12];
       set([-0.09, 0.05 + up * 0.3, 0.02 + up * 0.12 + turn], [0.09 - on * 0.07, 0.05 + up * 0.3 + on * 0.05 - down, 0.03 + up * 0.12 - turn]); break; }
     case 'defuse': set([-0.1, 0.05, 0.03], [0.05 + Math.cos(b.t * 7) * 0.02, 0.085 + Math.sin(b.t * 7) * 0.015, 0.02]); break;
+    case 'cutter': { // the flame goes round once, slowly, and then the piece is pushed out with the nozzle
+      const up = 1 - smooth(k / 0.14), a = smooth((k - 0.16) / 0.7) * 6.283 + 1.57, r = 0.165 * (1 - up) * (1 - smooth((k - 0.87) / 0.03)), shove = smooth((k - 0.87) / 0.03) * (1 - smooth((k - 0.93) / 0.05)), down = smooth((k - 0.94) / 0.06), x = Math.cos(a) * r, y = Math.sin(a) * r - (up + down) * 0.3 - 0.0, T = 0.45 - (up + down) * 0.2, C = Math.cos(T), S = Math.sin(T), oy = y - 0.265 * S, z = 0.03 + 0.265 * C - shove * 0.07 + (up + down) * 0.12 + hum, on = (s) => [x, oy - s * S, z + s * C]; out.item = 'cutter'; out.put = [x, oy, z]; out.tip = -T;
+      set(on(-0.03), on(0.13)); out.carry = true; out.flame = k > 0.15 && k < 0.87 ? [x, y] : null; break; }
+    case 'spreader': { // the tips go into the crack, and then it is pumping until the frame gives
+      const up = 1 - smooth(k / 0.16), pump = k > 0.16 && k < 0.8 ? (1 - Math.cos(b.t * 11.42)) / 2 : 0, wide = smooth((k - 0.18) / 0.64), down = smooth((k - 0.86) / 0.14); out.item = 'spreader'; out.size = [1 + wide * 0.75, 1, 1]; out.put = [0, -(up + down) * 0.32, 0.06 + up * 0.22 + down * 0.16]; out.tip = up * 0.4 + down * 0.5;
+      const Z = out.put[2], Y = out.put[1]; set([-0.045, Y - 0.02, Z + 0.14], [0.03, Y + 0.11 + (1 - pump) * 0.09, Z + 0.33 + pump * 0.03]); out.carry = true; break; }
+    case 'snake': { // the cable is fed in with one hand while the other holds the screen; it comes out the same way
+      const up = 1 - smooth(k / 0.1), feed = smooth((k - 0.04) / 0.1) * (1 - smooth((k - 0.93) / 0.06)), push = feed > 0 && feed < 1 ? Math.sin(b.t * 9) * 0.03 : 0; out.item = 'snake'; out.put = [0, up * 0.15, 0.16 * (1 - feed)];
+      set([-0.105, 0.33 + up * 0.15, 0.25 + 0.16 * (1 - feed)], [0.03, 0.07 + up * 0.2, 0.12 + push + 0.12 * (1 - feed)]); break; }
     case 'wedge': out.item = 'wedge'; out.put = [0, -0.03, 0.06 + (1 - push) * 0.15]; set([-0.07, 0.03, 0.1 + (1 - push) * 0.15], [0.05, 0.05 + lift * 0.14, 0.14]); break;
     case 'rope': { const a = Math.sin(b.t * 5.2) * 0.13; set([-0.03, 0.02 + a, 0.2], [0.05, -0.12 - a, 0.22]); break; } // hand over hand, until the hook bites
     case 'firstaid': { // one hand presses, the other goes round and round with the bandage

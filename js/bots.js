@@ -235,7 +235,7 @@ export class Brain {
 
   // ---------- Fighting ----------
   fight(k, dt, goal) {
-    const { f, m, foe, skill } = this, dist = Math.hypot(foe.x - f.x, foe.y - f.y, foe.z - f.z), aimAt = this.sees ? (this.aimHead ? foe.eye : { ...foe.chest, y: foe.chest.y - skill.low * (1 - 0.5 * foe.low) * (1 - foe.flat) }) : { ...this.last, y: this.last.y + 1.25 };
+    const { f, m, foe, skill } = this, dist = Math.hypot(foe.x - f.x, foe.y - f.y, foe.z - f.z), aimAt = this.sees ? (m.behind(foe, f) ? { x: foe.x, y: foe.y + (foe.low > 0.5 ? 0.75 : 0.42), z: foe.z } : this.aimHead ? foe.eye : { ...foe.chest, y: foe.chest.y - skill.low * (1 - 0.5 * foe.low) * (1 - foe.flat) }) : { ...this.last, y: this.last.y + 1.25 };
     this.want = { ...aimAt, keen: true, foe: true };
     k.aim = dist > 3 && f.stats.pellets === 1;
     this.sideWait -= dt; if (this.sideWait <= 0) { this.sideWait = 0.5 + m.random() * 1.1; this.side = m.random() < 0.35 ? 0 : m.random() < 0.5 ? -1 : 1; this.ducks = m.random() < 0.25; }
@@ -255,7 +255,7 @@ export class Brain {
   idle(k) {
     const { f, m } = this, g = f.guns[f.gun];
     if (g.ammo < f.stats.clip * 0.45 && g.spare && f.reload <= 0) k.reload = !f.was.reload;
-    if (f.gun === 1 && f.guns[0].spare + f.guns[0].ammo > 0 && !f.was.swap) k.swap = true;
+    if (f.gun === 1 && !f.guard && f.guns[0].spare + f.guns[0].ammo > 0 && !f.was.swap) k.swap = true;
     if (this.want) return;
     // heard or saw something? Look there. Otherwise keep an eye on the ways in.
     if (this.last && m.time - this.last.at < 4 && (this.alarm > 0 || !this.moving)) { this.want = { ...this.last, y: this.last.y + 1.35 }; k.aim = !this.moving && f.stats.pellets === 1; return; }
@@ -287,11 +287,17 @@ export class Brain {
     if (g.ammo <= 0 && f.reload <= 0) { if (this.foe && f.gun === 0 && f.guns[1].ammo > 0 && !f.was.swap) k.swap = true; else if (g.spare) k.reload = !f.was.reload; else if (!f.was.swap) k.swap = true; }
     if (f.gadgets <= 0 || f.was.gadget || f.busy) return;
     this.gearWait = (this.gearWait ?? 0) - 1 / 60; if (this.gearWait > 0) return;
+    if (f.gadget === 'shield') { // up when they go in or see somebody, away when there is nothing left to shoot with
+      const near = m.phase === 'action' && !f.rope && (this.phase === 'inside' || (this.entry && Math.hypot(this.entry.x - f.x, this.entry.z - f.z) < 5)) && f.guns[1].ammo + f.guns[1].spare > 0; if (near !== f.guard) { k.gadget = true; this.gearWait = 1.5; } return;
+    }
     const use = () => { k.gadget = true; this.gearWait = 5; };
     if (f.gadget === 'firstaid' && !this.sees && this.lost > 1.5 && m.team(f.team, true).some((o) => o.hp < o.max * 0.55 && far(o, f) < 2.8)) use();
     if (['spikes', 'camera', 'tripwire'].includes(f.gadget) && !this.foe && !k.use) { // next to a way in
       const o = m.world.openings.find((o) => o.type !== 'garage' && o.type !== 'slot' && !this.done.has(o.id) && Math.abs(o.y - f.y) < 1 && Math.hypot(o.x - f.x, o.z - f.z) < 2.1 && Math.hypot(o.x - f.x, o.z - f.z) > 0.7);
       if (o || (m.phase === 'prep' && m.clock < 3)) { if (o) { this.done.add(o.id); if (f.gadget === 'tripwire' && Math.abs(gap(this.yaw, toYaw(o.x - f.x, o.z - f.z))) > 0.5) { this.done.delete(o.id); this.want = { x: o.x, z: o.z, y: o.y + 0.6, keen: true }; return; } } this.want = o ? { x: o.x, z: o.z, y: o.y + 0.6 } : this.want; use(); }
+    }
+    if (f.gadget === 'cutter' && m.phase === 'action' && this.phase === 'inside' && !this.foe && !this.sees && this.last && m.time - this.last.at < 8 && far(this.last, f) < 9) { // somebody is behind this wall: a hole to shoot them through
+      const s = m.cutSpot(f), d = f.look(); if (s && (this.last.x - f.x) * d.x + (this.last.z - f.z) * d.z > 1.5) { use(); this.gearWait = 16; }
     }
     if (f.gadget === 'mic' && m.phase === 'action' && this.phase === 'inside' && !this.foe && m.team('defend', true).some((o) => far(o, f) < 9)) { use(); this.gearWait = 14; }
     const facingIt = (p) => Math.abs(gap(this.yaw, toYaw(p.x - f.x, p.z - f.z))) < 0.3;
@@ -327,9 +333,10 @@ export class Brain {
       if (past) { this.way.shift(); this.act = false; return; }
       this.want = { x: face.x, z: face.z, y: f.y + 1.3, keen: true };
       const straight = Math.abs(gap(this.yaw, toYaw(face.x - f.x, face.z - f.z))) < 0.2;
-      if (m.world.boarded(o)) { if (straight && f.melee <= 0 && !f.was.melee) k.melee = true; }
+      if (m.world.boarded(o)) { if (straight && f.gadget === 'spreader' && f.gadgets > 0 && !this.foe && !f.was.gadget && m.phase === 'action' && m.prySpot(f)) k.gadget = true; else if (straight && f.melee <= 0 && !f.was.melee) k.melee = true; }
       else if (p.kind === VAULT) { if (straight && !f.was.vault) k.vault = true; if (straight && f.was.vault) k.z = -0.4; }
-      else if (p.kind === DOOR && o.door && !o.door.open) { if (straight && f.gadget === 'ram' && f.gadgets > 0 && !f.was.gadget && m.phase === 'action' && m.ramSpot(f)) k.gadget = true; else if (straight && f.melee <= 0 && !f.was.melee) k.melee = true; }
+      else if (p.kind === DOOR && o.door && !o.door.open && straight && f.gadget === 'snake' && f.gadgets > 0 && m.phase === 'action' && this.peeked !== o.door && !this.foe) { if (!f.was.gadget && m.snakeSpot(f)) { k.gadget = true; this.peeked = o.door; } else if ((this.peekWait = (this.peekWait ?? 0) + dt) > 2) { this.peeked = o.door; this.peekWait = 0; } } // first a look under it
+      else if (p.kind === DOOR && o.door && !o.door.open) { if (straight && ((f.gadget === 'spreader' && !this.foe && m.prySpot(f)) || (f.gadget === 'ram' && m.ramSpot(f))) && f.gadgets > 0 && !f.was.gadget && m.phase === 'action') k.gadget = true; else if (straight && f.melee <= 0 && !f.was.melee) k.melee = true; }
       else this.push(k, dx, dz, d);
       return;
     }

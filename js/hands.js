@@ -1,7 +1,7 @@
 // Your own arms and gun, seen from the camera on your chest. The gun has weight: it lags, overshoots and settles, the way
 // something heavy does, and it points where you aim even when the camera hasn't caught up yet.
 import * as THREE from 'three';
-import { FIT, PLACES, assemble, crane, handFrame, lineOf, reticle, tipOf } from './gear.js';
+import { FIT, PLACES, assemble, crane, handFrame, lineOf, pinned, reticle, tipOf } from './gear.js';
 import { Arms } from './arms.js';
 import { holdOf } from './people.js';
 import { GUNS } from './ops.js';
@@ -49,6 +49,7 @@ export class Hands {
     const job = f.busy?.at ? f.busy : null, toss = tossing(f.toss); this.away = mix(this.away ?? 0, (f.busy && !job) ? 1 : 0, 1 - Math.exp(-14 * dt)); const a = this.away; this.slung = mix(this.slung ?? 0, job ? 1 : 0, 1 - Math.exp(-9 * dt)); const hang = Math.max(this.slung, toss?.home ?? 0); y -= hang * 0.36 + a * 0.17; z += hang * 0.1; x += a * 0.05 - hang * 0.05; rx -= a * 0.5 + hang * 0.45; rz += hang * 0.35;
     { const w = weak(f); rx += (Math.sin(time * 47) + Math.sin(time * 33 + 2)) * 0.0035 * w * loose; rz += (Math.sin(time * 39 + 1) + Math.sin(time * 57)) * 0.005 * w; y += Math.sin(time * 44) * 0.0012 * w * loose; }
     const r = f.rope, climb = (this.climb = mix(this.climb ?? 0, r && !load && !job && !toss && !f.change && f.ads < 0.2 && (Math.abs(r.v ?? 0) > 0.15 || r.t < 0.7) ? 1 : 0, 1 - Math.exp(-8 * dt))); if (climb > 0.01) { x += climb * 0.07; y -= climb * 0.04; rx += climb * 0.2; rz -= climb * 0.3; }
+    const sink = (this.sink = mix(this.sink ?? f.low, f.low, 1 - Math.exp(-9 * dt))), late = f.low - sink; y += late * 0.07 * loose; rx -= late * 0.16 * loose; // the gun is a moment behind the knees
     const prop = load || job || toss || f.change ? 0 : propped(f.flat); if (prop) { x += prop * 0.05; y -= prop * 0.05; rx += prop * 0.3; rz -= prop * 0.45; ry += prop * 0.2; }
     g.rotation.set(rx, ry, rz); g.position.set(x, y, z); if (off) { const turned = this.off ??= new THREE.Quaternion(), e = this.e ??= new THREE.Euler(0, 0, 0, 'YXZ'); turned.setFromEuler(e.set(off.pitch, off.yaw, 0)); g.position.applyQuaternion(turned); g.quaternion.premultiply(turned); }
     // at work: each hand to its place on the real thing in front of you
@@ -93,7 +94,7 @@ export class Hands {
     }
     if (gun.slide) gun.slide.position.z = load ? load.slide * (small ? 0.042 : 0.075) : (small && !gun.g.ammo && id !== 'revolver' ? 0.8 : Math.sin(this.cycle * Math.PI)) * (small ? 0.042 : 0.05);
     for (const t of Object.values(this.tools)) t.visible = false; const nade = toss?.held && this.tools[f.toss.kind];
-    if (nade) { const n = t1.crossVectors(L.f, L.side).normalize().clone(), up = L.side.clone().addScaledVector(L.f, 0.25).normalize(); nade.visible = true; nade.quaternion.setFromUnitVectors(UPWARD, up); nade.position.copy(L.at).addScaledVector(n, 0.03).addScaledVector(up, -0.055); const ring = this.kit.getObjectByName('ring'); ring.visible = toss.pulled && toss.pull > 0.02 && f.toss.t < 0.9; ring.position.copy(R.at).addScaledVector(R.f, 0.07); }
+    if (nade) { const n = t1.crossVectors(L.f, L.side).normalize().clone(), up = L.side.clone().addScaledVector(L.f, 0.25).normalize(); nade.visible = true; pinned(nade, !toss.pulled); nade.quaternion.setFromUnitVectors(UPWARD, up); nade.position.copy(L.at).addScaledVector(n, 0.03).addScaledVector(up, -0.055); const ring = this.kit.getObjectByName('ring'); ring.visible = toss.pulled && toss.pull > 0.02 && f.toss.t < 0.9; ring.position.copy(R.at).addScaledVector(R.f, 0.07); }
     this.guns.forEach((q, n) => { q.see.visible = n === f.gun && ads > 0.5; q.see.position.copy(q.home); if (q.g.parts) q.m.children[2].visible = !(q.g.parts.sight === 'scope' && ads > 0.5); });
   }
   /** The red dot shows where a bullet would go, wherever the eye behind it is, and is gone when that is outside the glass. */

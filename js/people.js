@@ -2,7 +2,7 @@
 // reach for wherever the gun is, bodies give a little when hit, and whoever goes down falls like a body falls.
 import * as THREE from 'three';
 import { cloneRig } from 'three';
-import { FIT, PLACES, crane, fused, handFrame, lineOf } from './gear.js';
+import { FIT, PLACES, crane, fused, handFrame, lineOf, pinned } from './gear.js';
 import { GUNS } from './ops.js';
 import { BODY, weak, blow, heldAt, loading, swapping, tossing, work, propped } from './acts.js';
 import { Body, J, Q, SIDES, V, breath, clamp, euler as e, gap, handTurn, lay, mix, smooth, stride, wristFor } from './body.js';
@@ -94,6 +94,7 @@ export class People {
     const at = V(A.hips.x * still + (G ? G.hips.x * go : 0), mix(J.Pelvis.y - 0.045 + A.hips.y, G ? G.hips.y - 0.035 : 0.86, go) - low * mix(0.42, 0.3, go) - (boot ? thrust * 0.03 + wind * 0.02 : 0), (G ? G.hips.z * go : 0) - low * 0.03 + (boot ? thrust * 0.12 - wind * 0.05 : thrust * 0.05)), feet = {};
     for (const s of SIDES) { const F = p.feet[s], g = this.ground(F.x, F.z, f.y) - f.y; feet[s] = { at: V(F.x, f.y + g + ANKLE + F.h, F.z).applyMatrix4(inv), yaw: gap(p.turn, F.yaw), rot: F.rot.clone() }; }
     const plant = (s) => { const w = t1.copy(feet[s].at).applyMatrix4(root.matrix); Object.assign(p.feet[s], { x: w.x, z: w.z, yaw: p.turn, h: 0, from: null, t: 1, live: false, was: null }); };
+    if (f.lean && !f.rope && !f.vault && !boot) { const k = f.lean * (1 - p.flat) * (1 - go * 0.7), on = k > 0 ? 'R' : 'L', off = k > 0 ? 'L' : 'R', q = Math.abs(k); at.x -= k * 0.13; at.y -= q * 0.045; feet[on].at.x -= k * 0.12; feet[off].at.y += q * 0.05; feet[off].rot.multiply(e(q * 0.42, 0, 0)); } // the weight goes onto one leg, the other heel comes up
     if (f.vault) { const v = Math.min(1, f.vault.t), a = Math.sin(v * Math.PI); const lead = Math.sin(Math.min(1, v * 1.35) * Math.PI), trail = Math.sin(clamp(v * 1.35 - 0.35, 0, 1) * Math.PI); feet.R.at.set(-0.13, 0.1 + lead * 0.52, 0.06 + lead * 0.34); feet.L.at.set(0.15, 0.1 + trail * 0.42, 0.02 - 0.34 * lead * (1 - trail) - 0.1 * trail); feet.L.rot = e(a * 0.8, 0, 0); feet.R.rot = e(-lead * 0.2, 0, 0); at.y -= a * 0.18; if (f === this.hidden) { at.z -= 0.38 * a; at.y -= 0.1 * a; for (const s of SIDES) { feet[s].at.z -= 0.2 * a; feet[s].at.y -= 0.12 * a; } } /* your own knees stay out of your camera */ plant('L'); plant('R'); }
     if (f.rope) { // sitting in the rope, feet on the wall
       const r = f.rope, wall = Math.abs((r.axis === 'x' ? f.z : f.x) - r.face) - 0.1, t = (f.y + r.u) * 1.15, slide = smooth((-(r.v ?? 0) - 2.4) / 1.2), a = Math.sin(t * Math.PI * 2) * 0.13 * (1 - slide); at.set(0, 0.74, -0.2 - slide * 0.06 + Math.sin(time * 0.9) * 0.012);
@@ -109,16 +110,16 @@ export class People {
       const c1 = Math.sin(p.phase * 2 * Math.PI) * crawl; at.lerp(t1.set(c1 * 0.03, 0.15 + Math.sin(Math.min(1, pr) * Math.PI) * 0.1, -0.56), pr);
       for (const s of SIDES) { const n = s === 'L' ? 1 : -1, up = Math.max(0, c1 * n); feet[s].at.lerp(t1.set(n * (0.2 + up * 0.12), 0.09, -1.31 + up * 0.34), pr); feet[s].yaw = mix(feet[s].yaw, n * 0.9, pr); feet[s].rot.slerp(e(1.35, 0, 0), pr); if (pr > 0.5) plant(s); }
     }
-    const part = (q, w) => q1.copy(NONE).slerp(q, w).clone(), rope = p.rope, tilt = (boot ? -0.75 * thrust + 0.1 * wind : 0.22 * thrust - 0.08 * wind) + (f.busy?.kneel ? 0.28 : 0) + p.run * 0.2 + low * 0.42 + (f.vault ? 0.4 * Math.sin(Math.PI * Math.min(1, f.vault.t)) : 0) + quick * 0.05 + accel + 0.07 - rope * 0.4, roll = -f.lean * 0.34 + (f.vault ? 0.32 * Math.sin(Math.PI * Math.min(1, f.vault.t)) : 0), blade = -0.38 * (1 - p.run * 0.8) * (1 - p.away) * (1 - rope), pitch = f.pitch, aim = p.raise * (1 - p.run) * (1 - p.away);
+    const part = (q, w) => q1.copy(NONE).slerp(q, w).clone(), rope = p.rope, tilt = (boot ? -0.75 * thrust + 0.1 * wind : 0.22 * thrust - 0.08 * wind) + (f.busy?.kneel ? 0.28 : 0) + p.run * 0.2 + low * 0.42 + (f.vault ? 0.4 * Math.sin(Math.PI * Math.min(1, f.vault.t)) : 0) + quick * 0.05 + accel + 0.07 - rope * 0.4, roll = f.lean * 0.34 + (f.vault ? -0.32 * Math.sin(Math.PI * Math.min(1, f.vault.t)) : 0), blade = -0.38 * (1 - p.run * 0.8) * (1 - p.away) * (1 - rope), pitch = f.pitch, aim = p.raise * (1 - p.run) * (1 - p.away);
     const qp = e(tilt * 0.45, 0, roll * 0.25).multiply(part(A.pelvis, still)).multiply(G ? part(G.pelvis, go * 0.85) : NONE);
     const qc = e(tilt - pitch * 0.5 + fl.x * 0.8 + 0.06 + 0.1 * aim + weak(f) * 0.16 - p.kick * 0.07, twist + blade, roll + fl.z * 0.7).multiply(part(A.chest, still)).multiply(G ? part(G.chest, go * mix(0.3, 0.75, p.run)) : NONE);
-    const qh = e(-pitch * 0.85 + 0.17 * aim + tilt * 0.15 + fl.x * 1.1, twist - 0.05 * aim, roll * 0.45 + 0.16 * aim + fl.z).multiply(part(A.head, still * (1 - aim * 0.7))).multiply(G ? part(G.head, go * 0.25) : NONE);
+    const qh = e(-pitch * 0.85 + 0.17 * aim + tilt * 0.15 + fl.x * 1.1, twist - 0.05 * aim, roll * 0.12 + 0.16 * aim + fl.z).multiply(part(A.head, still * (1 - aim * 0.7))).multiply(G ? part(G.head, go * 0.25) : NONE);
     if (pr > 0.001) { const c1 = Math.sin(p.phase * 2 * Math.PI) * crawl * 0.1; qp.slerp(e(1.5, c1, c1), pr); qc.slerp(e(1.1 - pitch * 0.3 + fl.x * 0.3, twist * 0.7, -c1), pr); qh.slerp(e(-pitch * 0.8 + 0.12, twist, 0), pr); }
     B.trunk(at, qp, qc, qh, { L: [0.16 * (1 - p.away) + 0.1, 0.03], R: [0.05, 0.05 + 0.1 * aim] });
     for (const s of SIDES) { const F = feet[s], n = s === 'L' ? 1 : -1; B.reach('leg', s, F.at, V(n * (0.14 + low * 0.22 + rope * 0.3) + Math.sin(F.yaw) * 0.7, s === 'R' ? -low * 0.5 : 0.05, 1).lerp(t2.set(n, -0.15, 0.15), pr)); B.turn(s + 'Foot', e(0, F.yaw + n * 0.13, 0).multiply(F.rot)); B.turn(s + 'Toe0', q2.copy(B.q[s + 'Foot']).multiply(p.feet[s].toes)); }
     // the gun: at the shoulder, across the chest when running, hanging when the hands are needed
     const s = f.stats, g = f.guns[f.gun], id = g.id, gun = p.guns[f.gun], small = GUNS[id].slot === 'side', ready = 1 - p.raise, eye = V(-0.03, 0.1, 0.085).applyQuaternion(qh).add(B.p.Head);
-    const qg = e(-pitch + ready * 0.42 - p.kick * 0.085 + fl.x * 0.5, twist + ready * 0.1 + Math.sin(time * 0.9) * 0.01 + Math.sin(time * 41) * 0.006 * weak(f), -f.lean * 0.3 + fl.z * 0.4), front = V(0, 0, 1).applyQuaternion(qg), above = V(0, 1, 0).applyQuaternion(qg), gp = eye.clone().addScaledVector(above, -lineOf(g) - ready * 0.1).addScaledVector(front, (small ? 0.16 : -0.1) - p.kick * 0.055 - ready * 0.02);
+    const qg = e(-pitch + ready * 0.42 - p.kick * 0.085 + fl.x * 0.5, twist + ready * 0.1 + Math.sin(time * 0.9) * 0.01 + Math.sin(time * 41) * 0.006 * weak(f), f.lean * 0.3 + fl.z * 0.4), front = V(0, 0, 1).applyQuaternion(qg), above = V(0, 1, 0).applyQuaternion(qg), gp = eye.clone().addScaledVector(above, -lineOf(g) - ready * 0.1).addScaledVector(front, (small ? 0.16 : -0.1) - p.kick * 0.055 - ready * 0.02);
     if (p.run > 0.01) { const swing = G ? G.chest.y * 0.5 : 0; gp.lerp(V(-0.15, -0.02, 0.17).applyQuaternion(qc).add(B.p.Spine2), p.run); qg.slerp(q1.copy(qc).multiply(e(0.5 + swing, 0.95 + swing, 0.3)), p.run); }
     if (p.away > 0.01) { gp.lerp(V(-0.12, -0.12, 0.17).applyQuaternion(qc).add(B.p.Spine2), p.away); qg.slerp(q1.copy(qc).multiply(e(1.15 - low * 0.95, 0.5 + low * 0.7, 0.3)), p.away); }
     if (K && !boot) { const w = Math.max(wind, thrust); gp.lerp(V(-0.1 + thrust * 0.08, 0.02 + thrust * 0.1, 0.1 + thrust * 0.42).applyQuaternion(qc).add(B.p.Spine2), w); qg.slerp(q1.copy(e(0, twist, 0)).multiply(e(-1.75 - thrust * 0.35, 0.25, 0.3)), w); } // the stock goes in first
@@ -146,7 +147,7 @@ export class People {
     if (f.change) { const hip = seen(BODY.hip), rest = { at: V(0.2, -0.36, 0.16).applyQuaternion(fwd).add(chest) }; if (small) send('L', rest.at, smooth((off0 - 0.12) / 0.3)); else send('R', hip.at, f.change.done ? smooth((off0 - 0.55) / 0.35) : smooth((off0 - 0.4) / 0.5), hip.f, hip.side); }
     if (toss) { // pin, wind-up, throw
       const T = f.toss.t; let S = seen(BODY.pouch); for (const [q, w] of [[BODY.show, smooth((T - 0.24) / 0.18)], [BODY.wind, smooth((T - 0.58) / 0.24)], [BODY.fling, smooth((T - 0.85) / 0.13)], [BODY.after, smooth((T - 0.98) / 0.2)]]) S = blend(S, seen(q), w); send('L', S.at, toss.home, S.f, S.side);
-      const P = blend(seen(BODY.pin), seen(BODY.pull), toss.pull); send('R', P.at, smooth((T - 0.2) / 0.18) * (1 - smooth((T - 0.76) / 0.25)), P.f, P.side); if (toss.held) { const up = S.side.clone().addScaledVector(S.f, 0.25).normalize(); nade = f.toss.kind; this.item(p, nade, S.at.clone().addScaledVector(up, -0.055).addScaledVector(t1.crossVectors(S.f, S.side), 0.03), q1.setFromUnitVectors(UP, up)); }
+      const P = blend(seen(BODY.pin), seen(BODY.pull), toss.pull); send('R', P.at, smooth((T - 0.2) / 0.18) * (1 - smooth((T - 0.76) / 0.25)), P.f, P.side); if (toss.held) { const up = S.side.clone().addScaledVector(S.f, 0.25).normalize(); nade = f.toss.kind; pinned(this.item(p, nade, S.at.clone().addScaledVector(up, -0.055).addScaledVector(t1.crossVectors(S.f, S.side), 0.03), q1.setFromUnitVectors(UP, up)), !toss.pulled); }
     }
     if (f.rope) { const up = Math.sin((f.y ?? 0) * 3.2) * 0.12, w = p.away; const r = f.rope, X = r.axis === 'x', near = (r.face - (X ? f.z : f.x)) * 0.46; send('L', V(f.x + (X ? Math.cos(f.yaw) * 0.12 : near), f.y + 1.42 + up, f.z + (X ? near : -Math.sin(f.yaw) * 0.12)).applyMatrix4(m1.copy(root.matrix).invert()), w, V(-0.75, 0.25, 0.6), V(0, 1, 0.2)); send('R', V(-0.24, -0.42, 0.02).applyQuaternion(fwd).add(chest), w, V(0, -0.8, 0.5), V(0.3, 0.2, 0.9)); }
     else if (f.busy?.at) { // both hands at the work, where it really is
@@ -162,7 +163,7 @@ export class People {
   }
 
   /** What the left hand holds for a moment: a shell, a loader, a grenade. */
-  item(p, name, at, turn) { if (p.items) for (const [n, o] of Object.entries(p.items)) o.visible = n === name; if (!name) return; let o = (p.items ??= {})[name]; if (!o) { o = p.items[name] = this.models[name].clone(true); p.root.add(o); } o.position.copy(at); o.quaternion.copy(turn); o.visible = !p.own; }
+  item(p, name, at, turn) { if (p.items) for (const [n, o] of Object.entries(p.items)) o.visible = n === name; if (!name) return; let o = (p.items ??= {})[name]; if (!o) { o = p.items[name] = this.models[name].clone(true); p.root.add(o); } o.position.copy(at); o.quaternion.copy(turn); o.visible = !p.own; return o; }
   /** What the right hand works with, or nothing. */
   tool(p, name, at, way, out) {
     if (p.tools) for (const [n, t] of Object.entries(p.tools)) t.visible = n === name; if (!name) return; let t = (p.tools ??= {})[name]; if (!t) { t = p.tools[name] = this.models[name].clone(); p.root.add(t); }

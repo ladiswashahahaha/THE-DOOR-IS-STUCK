@@ -161,7 +161,7 @@ div.over { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 26px; }
 @media (max-height: 820px) { h2 { font-size: clamp(40px, 5.4vw, 66px); } #setup nav button, .choices button { padding-block: 7px; min-height: 40px; } #menu #setup { padding-block: 18px; } #menu #maps { margin: 16px 0 12px; } #maps button { min-height: 27vh; } .foot { margin-top: 14px; } #menu #pick { padding-block: 16px; } #pick .lead { margin: 12px 0 12px; } .where { margin-bottom: 12px; } #plan { max-width: 230px; justify-self: end; } #ops button { padding: 8px 18px 12px; } #ops em { margin-top: 6px; } #ops canvas { max-height: 88px; object-fit: contain; margin-bottom: 0; } #pick nav { margin-top: 14px; } }
 .replay #harm, .replay #prompt, .replay #work, .replay #note, .replay #cross, .floor #harm, .floor #prompt, .floor #work { visibility: hidden; }
 #black { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
-.replay::after { content: ''; position: absolute; inset: 0; border: solid #000; border-width: 6vh 0; } #hud.replay #watching { bottom: calc(6vh + 34px); } #hud.replay > * { z-index: 1; }
+#hud.replay::after { content: ''; position: absolute; inset: 0; height: auto; background: none; border: solid #000; border-width: 6vh 0; } #hud.replay #watching { bottom: calc(6vh + 34px); } #hud.replay > * { z-index: 1; }
 .pips i.down { background: linear-gradient(0deg, currentColor 30%, #ffffff26 30%); color: var(--us); } #theirs i.down { color: var(--bad); } #marks .down { color: #ec7d69; font-weight: 700; }
 
 /* small and very big windows */

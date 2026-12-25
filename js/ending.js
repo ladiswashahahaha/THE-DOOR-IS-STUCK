@@ -20,6 +20,7 @@ export class Ending {
   get busy() { return this.stage !== 'alive' && this.stage !== 'done'; }
   /** Keeps what happened, and moves on. skip: the player pressed a button. */
   step(dt, m, me, skip) {
+    this.rec.quick = m.quick;
     for (const e of m.events) if (e.f === me && e.type === 'down') this.rec.mark(me, me.diedBy); else if (e.f === me && e.type === 'dead' && e.finish) this.rec.mark(me, me.diedBy, me.diedAt);
     this.rec.take(m); this.t += dt; const go = (stage) => { this.stage = stage; this.t = 0; };
     if (me.alive) { if (this.stage !== 'alive') { this.stop(); this.rec = new Recorder(); go('alive'); } this.black = 0; } // somebody got them back on their feet

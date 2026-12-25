@@ -1,7 +1,7 @@
 // Your own arms and gun, seen from the camera on your chest. The gun has weight: it lags, overshoots and settles, the way
 // something heavy does, and it points where you aim even when the camera hasn't caught up yet.
 import * as THREE from 'three';
-import { FIT, PLACES, assemble, crane, handFrame, lineOf, pinned, reticle, tipOf } from './gear.js';
+import { FIT, PLACES, assemble, crane, handFrame, lineOf, reticle, tipOf } from './gear.js';
 import { Arms } from './arms.js';
 import { holdOf } from './people.js';
 import { GUNS } from './ops.js';
@@ -12,7 +12,7 @@ const mix = (a, b, t) => a + (b - a) * t, smooth = (t) => { t = Math.max(0, Math
 /** A weight on a spring. stiff: how fast it comes back. calm: 1 stops dead, less swings past. */
 class Spring { constructor(stiff, calm) { Object.assign(this, { stiff, calm, x: 0, v: 0 }); } step(dt, to = 0) { const n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n; for (let i = 0; i < n; i++) { this.v += ((to - this.x) * this.stiff * this.stiff - this.v * 2 * this.calm * this.stiff) * h; this.x += this.v * h; } return this.x; } }
 
-const UPWARD = new THREE.Vector3(0, 1, 0), t1 = new THREE.Vector3();
+const UPWARD = new THREE.Vector3(0, 1, 0), t1 = new THREE.Vector3(), ROUND = new THREE.Quaternion(0, 1, 0, 0); // half a turn, so the ring faces the hand that pulls it
 // what you hold catches a little more light than the same thing across the room, or dark gloves turn into a black shape
 const NEARER = new WeakMap();
 function near(m) { let c = NEARER.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.color.multiplyScalar(1.6); NEARER.set(m, c); } return c; }
@@ -94,7 +94,7 @@ export class Hands {
     }
     if (gun.slide) gun.slide.position.z = load ? load.slide * (small ? 0.042 : 0.075) : (small && !gun.g.ammo && id !== 'revolver' ? 0.8 : Math.sin(this.cycle * Math.PI)) * (small ? 0.042 : 0.05);
     for (const t of Object.values(this.tools)) t.visible = false; const nade = toss?.held && this.tools[f.toss.kind];
-    if (nade) { const n = t1.crossVectors(L.f, L.side).normalize().clone(), up = L.side.clone().addScaledVector(L.f, 0.25).normalize(); nade.visible = true; pinned(nade, !toss.pulled); nade.quaternion.setFromUnitVectors(UPWARD, up); nade.position.copy(L.at).addScaledVector(n, 0.03).addScaledVector(up, -0.055); const ring = this.kit.getObjectByName('ring'); ring.visible = toss.pulled && toss.pull > 0.02 && f.toss.t < 0.9; ring.position.copy(R.at).addScaledVector(R.f, 0.07); }
+    if (nade) { const n = t1.crossVectors(L.f, L.side).normalize().clone(), up = L.side.clone().addScaledVector(L.f, 0.25).normalize(); nade.visible = true; nade.quaternion.setFromUnitVectors(UPWARD, up).multiply(ROUND); nade.getObjectByName('pin_' + f.toss.kind).visible = !toss.pulled; nade.position.copy(L.at).addScaledVector(n, 0.03).addScaledVector(up, -0.055); const ring = this.kit.getObjectByName('ring'); ring.visible = toss.pulled && toss.pull > 0.02 && f.toss.t < 0.9; ring.position.copy(R.at).addScaledVector(R.f, 0.07); }
     this.guns.forEach((q, n) => { q.see.visible = n === f.gun && ads > 0.5; q.see.position.copy(q.home); if (q.g.parts) q.m.children[2].visible = !(q.g.parts.sight === 'scope' && ads > 0.5); });
   }
   /** The red dot shows where a bullet would go, wherever the eye behind it is, and is gone when that is outside the glass. */

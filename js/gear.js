@@ -132,18 +132,6 @@ export class Studio {
   }
 }
 
-/** Grenades: the ring gets a mesh of its own, called 'pinring', so that it can come off. It is the loop with the most corners in the steel. */
-export function ringOff(model) {
-  const steel = []; model.traverse((o) => { if (o.isMesh && [].concat(o.material)[0].name === 'steel') steel.push(o); }); const mesh = steel[0]; if (!mesh || mesh.parent.getObjectByName('pinring')) return;
-  const g = mesh.geometry, P = g.attributes.position, I = g.index, up = Array.from({ length: P.count }, (_, i) => i), seen = new Map(), root = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
-  for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => v.toFixed(4)).join(); if (seen.has(k)) up[root(i)] = root(seen.get(k)); else seen.set(k, i); }
-  for (let i = 0; i < I.count; i += 3) { up[root(I.getX(i))] = root(I.getX(i + 1)); up[root(I.getX(i + 1))] = root(I.getX(i + 2)); }
-  const size = new Map(); for (let i = 0; i < P.count; i++) size.set(root(i), (size.get(root(i)) ?? 0) + 1); const loop = [...size].sort((a, b) => b[1] - a[1])[0][0], rest = [], own = [];
-  for (let i = 0; i < I.count; i += 3) (root(I.getX(i)) === loop ? own : rest).push(I.getX(i), I.getX(i + 1), I.getX(i + 2));
-  const part = (list) => { const q = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) q.setAttribute(n, a); q.setIndex(list); return q; }, ring = mesh.clone(); ring.name = 'pinring'; ring.geometry = part(own); mesh.geometry = part(rest); mesh.parent.add(ring);
-}
-/** Whether the ring is still on it. */
-export const pinned = (model, on) => { const r = model.getObjectByName('pinring'); if (r) r.visible = on; };
 /** A hammer, a pry bar and a drill. The right palm is at 0, the working end is along y. */
 export function handTools(mats) {
   const make = (...parts) => { const g = new THREE.Group(); for (const [geo, mat, x, y, z, rx = 0, rz = 0] of parts) { const m = new THREE.Mesh(geo, mats.get(mat)); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; g.add(m); } return g; }, box = (x, y, z) => new THREE.BoxGeometry(x, y, z), rod = (r, l, q = r) => new THREE.CylinderGeometry(r, q, l, 14);

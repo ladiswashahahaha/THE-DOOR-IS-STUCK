@@ -1,6 +1,6 @@
 # THE DOOR IS STUCK
 
-A first-person tactical shooter for the browser. Five attackers want to leave a smoke alarm with a dying battery somewhere in a building at night. Five defenders would rather not listen to it. You play one of the ten; bots play the rest.
+A first-person tactical shooter for the browser. Five attackers want to leave a smoke alarm with a dying battery somewhere in a building at night. Five defenders would rather not listen to it. You play one of the ten; bots play the rest. Each team can also be smaller, from one to five, and they don't have to be equal.
 
 **Play:** https://ladiswashahahaha.github.io/THE-DOOR-IS-STUCK/ (once GitHub Pages is on: Settings, Pages, Deploy from a branch, this branch, `/ (root)`).
 
@@ -14,6 +14,7 @@ A first-person tactical shooter for the browser. Five attackers want to leave a 
 - You pick where you start: one of four places outside, or site A, site B or the middle. Attackers start behind something tall (`cover` in `js/maps/`); a test checks that no window or door has a line of sight to them.
 - The power is mostly out: about one lamp in seven still works. Every gun has a flashlight (**T**). It lights up the room and gives you away; bots see worse in the dark, notice beams, and switch theirs on and off (`shine`, `seenFrom` in `js/match.js`, `js/torches.js`).
 - Shut doors are stuck: kick them (**V**) until they give. Thin walls can be shot through, kicked in and blown open. Defenders can bolt steel over two of them; only a breaching charge gets through that.
+- Four kinds of bots (`SKILLS` in `js/ops.js`): *Relaxed* are slow, miss a lot and aim at the body; *Serious* mostly aim at the body; *Deadly serious* often go for the head; *Yeezy* always know where you are and lock onto your head, and only smoke, flashbangs and walls help. Your own team is as good as theirs, but never knows where the enemy is without seeing or hearing them.
 - Loadouts: three for each side, made of a main gun with a sight, muzzle and grip, a sidearm, one of six abilities, and twelve points spread over six stats. Ten ready-made ones to start from; bots use those.
 - A bullet to the head kills at once and your picture goes black. Anything else that takes the last of your health puts you on the floor, out of the fight, and you bleed out in 25 seconds (**F** lets go). Any more damage finishes you. Teammates, bots too, can drag you out of sight (**V**) and patch you up (hold **F**, 4 seconds, faster with a first aid kit). Once you are dead you see the last seconds again from the camera of whoever got you. Bots die the same way.
 - WASD to move, Shift to sprint, C to crouch (Ctrl works too, but only in full screen in Chrome and Edge: anywhere else Ctrl+W would close the tab), Q/E to lean, hold F at an outside wall to go up it on a rope (attackers; W and S to climb, Space to climb in), Space to climb through windows and over low things (slowly and quietly when crouched or walking quietly), right mouse to aim, G for your gadget. The full list, with controller buttons, is under *How to play* in the game.

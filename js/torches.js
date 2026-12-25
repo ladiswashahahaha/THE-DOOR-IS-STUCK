@@ -56,7 +56,7 @@ export class Torches {
     for (const p of want) if (!this.slots.some((s) => s.f === p.f)) { const s = this.slots.find((s) => !s.f); if (s) { s.f = p.f; s.k = p.f === own ? 1 : 0.05; s.fresh = true; } }
     this.slots.forEach((s, n) => {
       const l = s.light, p = s.f && this.list.get(s.f); if (!p) { l.intensity = 0; l.shadow.needsUpdate = false; return; }
-      if (want.includes(p)) s.k = Math.min(1, s.k + dt * 6); l.intensity = POWER * s.k * p.k; l.position.copy(p.at); l.target.position.copy(p.at).add(p.way); l.target.updateMatrixWorld();
+      if (want.includes(p)) s.k = Math.min(1, s.k + dt * 6); s.iris = (s.iris ?? 1) + (clamp((p.f.spot?.t ?? 9) / 3, 0.22, 1) - (s.iris ?? 1)) * (1 - Math.exp(-9 * dt)); l.intensity = POWER * s.k * p.k * s.iris; l.position.copy(p.at); l.target.position.copy(p.at).add(p.way); l.target.updateMatrixWorld();
       l.shadow.needsUpdate = s.fresh || p.f === own || this.tick % 2 === n % 2; s.fresh = false;
     });
     // what comes back from the wall you light up

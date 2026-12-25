@@ -27,6 +27,9 @@ export function planRound(m) {
   const goal = (m.target = Math.floor(random() * 2)), site = m.sites[goal], plan = brief.sites[goal], attackers = m.team('attack').filter((f) => f.bot);
   const ways = brief.entries.map((o) => ({ o, far: far(o, m.gate) * 0.55 + 0.6 * far(o, site) + random() * 11 })).sort((a, b) => a.far - b.far).slice(0, 4), charges = shuffle(plan.charges);
   attackers.forEach((f, k) => { Object.assign(f.brain, { site: goal, entry: ways[(k >> 1) % ways.length].o, hold: 4 + random() * 7 + (k >> 1) * 9, patience: 0.8 + random() * 1.4, breach: f.gadget === 'charge' ? charges.pop() ?? null : null, spot: plan.anchors[k % plan.anchors.length] }); });
+  // one or two of them take a rope to a window upstairs
+  const ropes = brief.ropes.map((o) => ({ o, far: far(o, m.gate) * 0.3 + far(o, site) + random() * 12 })).sort((a, b) => a.far - b.far), climbers = shuffle(attackers.filter((f) => !f.brain.breach)).slice(0, Math.min(ropes.length, Math.floor(random() * 3)));
+  climbers.forEach((f, k) => { Object.assign(f.brain, { rope: ropes[k].o, other: f.brain.entry, entry: ropes[k].o, hold: 2 + random() * 9 }); });
 }
 
 export class Brain {
@@ -46,7 +49,8 @@ export class Brain {
     if (m.phase === 'prep') goal = f.team === 'defend' ? this.swat(k, dt) ? null : this.settleIn(k) : null;
     else goal = f.team === 'attack' ? this.attack(k) : this.defend(k);
     if (this.foe && (this.sees || this.lost < 0.6)) this.fight(k, dt, goal); else { this.burst = 0; if (goal) this.go(goal, k, dt); this.idle(k); }
-    if (!this.moving && !f.busy && !f.flat && !k.prone && !k.use) k.lean = this.peek();
+    if (f.rope && this.foe && this.sees) k.x = k.z = 0; // hold still to shoot
+    if (!this.moving && !f.rope && !f.busy && !f.flat && !k.prone && !k.use) k.lean = this.peek();
     this.gear(k); k.torch = this.torch(k, dt);
     if (k.vault || k.melee || k.use || k.run || (this.way?.[0]?.via && this.moving) || (f.team === 'attack' && this.moving)) k.prone = false;
     this.steer(dt, k);
@@ -155,7 +159,8 @@ export class Brain {
   attack(k) {
     const { f, m, spot } = this, v = m.device, left = m.clock, room = roomAt(f.x, f.z, f.y);
     if (this.phase === 'enter' && room) { this.phase = 'inside'; this.pause = 0.5 + m.random(); }
-    if (v) { // it is chirping: stay near it, out of sight, and look at it now and then
+    if (f.rope && !this.rope) { k.z = 1; return null; } // no way in up here: down again
+    if (v && !f.rope) { // it is chirping: stay near it, out of sight, and look at it now and then
       this.phase = 'inside'; if (this.guard !== v) { this.guard = v; const a = m.brief.sites[m.sites.indexOf(v.site)].anchors.filter((p) => far(p, v) > 1.4); this.cover = a[f.id % a.length] ?? spot; this.watch = []; }
       const thief = m.team('defend', true).find((o) => o.busy?.kind === 'defuse'); if (thief && far(f, v) < 14) { this.last = { x: v.x, y: v.y, z: v.z, at: m.time }; if (!this.sees) { k.run = true; return v; } } // that sound means somebody is at it
       return far(this.cover, f) > 0.7 ? this.cover : null;
@@ -164,8 +169,10 @@ export class Brain {
     if (this.last && this.lost > 1.2 && m.time - this.last.at < 2.5 && left > 60 && this.pause <= 0 && far(this.last, f) < 9 && !this.done.has(this.last.at)) { this.pause = 0.9 + m.random() * 1.2; this.done.add(this.last.at); }
     if (this.phase === 'enter') {
       const o = this.entry, p = o.stage;
+      if (f.rope) return this.climb(k);
       if (!this.staged) { const d = far(p, f); if (d < 0.8) this.staged = m.time; k.run = d > 6; return p; }
       if (m.time - this.staged < this.hold && left > 120) { this.want = { x: o.x, z: o.z, y: o.y + 1.3 }; k.crouch = o.type !== 'window'; return null; }
+      if (this.rope) return this.climb(k);
       return spot;
     }
     if (this.breach && f.gadgets > 0 && left > 45) { // the wall next to the room, and then stand back
@@ -187,6 +194,19 @@ export class Brain {
       if (first === f && (far(f, spot) < 0.6 || left < 14)) { if (!f.busy && this.foe) return null; k.use = true; k.crouch = true; this.want = { x: site.x, z: site.z, y: f.y + 1.1 }; return null; }
     }
     return far(spot, f) > 0.6 ? spot : null;
+  }
+
+  /** Onto the wall, up to the window, a look, and in. */
+  climb(k) {
+    const { f, m, rope: o } = this, r = f.rope, w = m.world.openings[o.id], x = w.axis === 'x'; this.moving = false; this.want = { x: o.x, z: o.z, y: o.y + 1.35, keen: true };
+    if ((this.climbed ??= m.time + 24) < m.time) { this.rope = null; this.entry = this.other; this.staged = 0; return null; }
+    if (!r) { const u = x ? f.x : f.z, p = { x: x ? u : w.at, z: x ? w.at : u }; if (f.busy?.kind !== 'rope' && far(o.stage, f) > 0.5) return o.stage; this.want = { ...p, y: f.y + 1.5, keen: true }; k.use = f.busy?.kind === 'rope' || (Math.abs(gap(this.yaw, toYaw(p.x - f.x, p.z - f.z))) < 0.3 && !f.was.use); return null; }
+    const off = (x ? o.x : o.z) - r.u, up = Math.min(o.y, r.hi) - f.y, turn = x ? Math.cos(this.yaw) : -Math.sin(this.yaw);
+    if (Math.abs(up) > 0.06) { k.z = -Math.sign(up); k.quiet = Math.abs(up) < 1.2; } if (Math.abs(off) > 0.12 && f.y > r.lo + 0.3) k.x = Math.sign(off) * Math.sign(turn || 1);
+    if (k.x || k.z) return null;
+    if (m.world.boarded(w)) { k.melee = f.melee <= 0 && !f.was.melee; return null; }
+    if ((this.hung ??= m.time + 0.5 + m.random() * 2.5) < m.time) k.vault = !f.was.vault;
+    return null;
   }
 
   // ---------- Fighting ----------

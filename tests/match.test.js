@@ -168,7 +168,7 @@ for (const { id } of MAPS) test(`${id}: every window with room on both sides can
   const m = new Match({ map: id, side: 'attack', seed: dice(5) }); m.prepare(); m.begin('hinges'); still(m); m.skipPrep(); for (const f of m.fighters) if (f !== m.player) place(f, m.gate.x, m.gate.z); let tried = 0;
   for (const o of m.world.openings.filter((q) => q.type === 'window')) for (const s of [1, -1]) {
     const x = o.axis === 'x', d = o.t / 2 + 0.6, px = x ? o.x : o.at + s * d, pz = x ? o.at + s * d : o.z, y = m.world.floorAt(px, pz, o.y + 0.1), to = Math.abs(y - o.y) < 0.4 && m.world.fits(px, pz, y, 1.76) ? m.world.vaultSpot(px, pz, x ? 0 : -s, x ? -s : 0, y) : null; if (!to || Math.abs(to.y - y) > 1) continue;
-    for (const quiet of [false, true]) { const yaw = x ? (s > 0 ? 0 : Math.PI) : s > 0 ? Math.PI / 2 : -Math.PI / 2; Object.assign(m.player, { x: px, z: pz, y, yaw, hp: 100, vx: 0, vz: 0, vault: null, was: {}, low: 0, air: false }); m.noises.length = 0; m.clock = 100; run(m, 1.4, { yaw, vault: true, quiet }); assert.ok((x ? m.player.z - o.at : m.player.x - o.at) * s < 0, 'on the other side'); if (quiet) assert.ok(!m.noises.some((n) => n.by === m.player && n.r === 7)); } tried++;
+    for (const quiet of [false, true]) { const yaw = x ? (s > 0 ? 0 : Math.PI) : s > 0 ? Math.PI / 2 : -Math.PI / 2; Object.assign(m.player, { x: px, z: pz, y, yaw, hp: 100, vx: 0, vz: 0, vault: null, rope: null, was: {}, low: 0, air: false }); m.noises.length = 0; m.clock = 100; run(m, 1.4, { yaw, vault: true, quiet }); assert.ok((x ? m.player.z - o.at : m.player.x - o.at) * s < 0, 'on the other side'); if (quiet) assert.ok(!m.noises.some((n) => n.by === m.player && n.r === 7)); } tried++;
   }
   assert.ok(tried >= 6, `${tried} windows`);
 });
@@ -190,4 +190,19 @@ test('the flashlight switches on and off, lights somebody up, and gives its owne
   let far = 1; while (far < 9 && (at(far + 1), m.world.clear(me.eye, foe.chest))) far++; at(far); const dark = m.seenFrom(foe, me.eye); assert.ok(dark < 6, 'hard to see in the dark');
   run(m, 0.05, { light: true }); assert.equal(me.light, true); at(far); assert.ok(m.seenFrom(foe, me.eye) > 20, 'my beam shows them'); assert.ok(m.seenFrom(me, foe.eye) > 30, 'and shows them me');
   run(m, 0.05); run(m, 0.05, { light: true }); assert.equal(me.light, false);
+});
+for (const { id } of MAPS) test(`${id}: a rope goes up to the windows upstairs, in, out again and down`, () => {
+  const m = new Match({ map: id, side: 'attack', seed: dice(5) }); m.prepare(); m.begin('hinges'); still(m); m.skipPrep(); const p = m.player; for (const f of m.fighters) if (f !== p) place(f, m.gate.x, m.gate.z);
+  const until = (n, input, done) => { for (let k = 0; k < n && !done(); k++) m.step(1 / 60, { ...IDLE, ...input }); assert.ok(done(), JSON.stringify(input)); };
+  assert.ok(m.brief.ropes.length >= 5);
+  for (const r of m.brief.ropes) {
+    const o = m.world.openings[r.id], x = o.axis === 'x', yaw = x ? (o.out > 0 ? 0 : Math.PI) : (o.out * Math.PI) / 2, back = yaw + Math.PI, side = () => ((x ? p.z : p.x) - o.at) * o.out; m.clock = 100;
+    Object.assign(p, { x: x ? o.x : o.at + o.out * 0.6, z: x ? o.at + o.out * 0.6 : o.z, y: 0, yaw, rope: null, vault: null, busy: null, air: false, was: {}, hp: 100 });
+    until(120, { yaw, use: true }, () => p.rope); until(300, { yaw, z: -1 }, () => p.y > o.y - 0.1); assert.ok(side() > 0.3, 'outside the wall');
+    until(120, { yaw, vault: true }, () => !p.rope && !p.vault); assert.ok(side() < 0 && Math.abs(p.y - o.y) < 0.1, 'inside');
+    until(100, { yaw: back, z: -1 }, () => side() > -0.9 && m.outside(p)); run(m, 0.05, { yaw: back }); until(120, { yaw: back, vault: true }, () => p.rope); until(200, { yaw: back, z: 1, run: true }, () => !p.rope); assert.equal(p.hp, 100); assert.ok(p.y < 0.05);
+  }
+});
+test('only attackers get a rope, and only once the round has started', () => {
+  for (const side of ['attack', 'defend']) { const m = new Match({ map: 'hotel', side, seed: dice(5) }); m.prepare(); m.begin(); still(m); const o = m.world.openings[m.brief.ropes[0].id], x = o.axis === 'x', put = () => place(m.player, x ? o.x : o.at + o.out * 0.6, x ? o.at + o.out * 0.6 : o.z), yaw = x ? (o.out > 0 ? 0 : Math.PI) : (o.out * Math.PI) / 2; put(); m.player.yaw = yaw; assert.notEqual(m.offer(m.player)?.kind, 'rope'); m.skipPrep(); put(); m.player.yaw = yaw; assert.equal(m.offer(m.player)?.kind === 'rope', side === 'attack'); }
 });

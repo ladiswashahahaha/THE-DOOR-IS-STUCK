@@ -7,7 +7,7 @@ A first-person tactical shooter for the browser. Five attackers want to leave a 
 ## How it plays
 
 - First to three rounds. The sides swap every round. Attackers hold **F** at site A or B to leave the alarm (4 seconds), then keep everyone off it for 45 seconds; or they take out every defender. Defenders win when time runs out, when no attackers are left, or by taking the battery out (6 seconds).
-- Four buildings, each with two or three floors and two sites: 14 Larch Close (a house), The Adequate Hotel, Gnome & Sons (a gnome factory) and Whisper Street Library. Pick one, or *Any*, when you start a match.
+- Five buildings, each with two or three floors and two sites: 14 Larch Close (a house), The Adequate Hotel, Gnome & Sons (a gnome factory), Whisper Street Library and Puddle Lane Baths (a swimming pool with the water let out, which you can climb or drop into). Pick one, or *Any*, when you start a match.
 - Every round starts with 30 seconds of setup that nobody can skip. Attackers drive a drone in through steel slots low in the walls, which only a drone fits through, and click to mark defenders. Defenders get ready and shoot drones.
 - You see everything through a camera on your chest. There is no crosshair: the gun has weight, lags behind your hands and shoots where the barrel points (`Arms` in `js/bodycam.js`).
 - Z lies down, X walks quietly, holding F at an open doorway or window as a defender boards it up. Boards take three kicks, or bullets.

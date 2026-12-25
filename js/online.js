@@ -23,4 +23,4 @@ export const PRIVATE = new Set([...MOTION, ...ACTIONS, 'bleeding', 'vy', 'bloom'
 
 const OWN_EVENTS = new Set(['shot', 'step', 'land', 'lie', 'vault', 'rope', 'windup', 'swing', 'torch', 'swap', 'reload', 'load', 'pin', 'toss', 'dry', 'empty', 'nope', 'busy', 'hammer', 'grab', 'letgo', 'droneHop', 'pump', 'raise']);
 /** Does whoever did this see it on their own computer before the host has heard of it? */
-export const foretold = (e) => OWN_EVENTS.has(e.type) || (e.type === 'impact' && !e.melee) || (e.type === 'gadget' && ['flash', 'smoke', 'frag'].includes(e.kind));
+export const foretold = (e) => OWN_EVENTS.has(e.type) || (e.type === 'impact' && !e.melee) || (e.type === 'gadget' && ['flash', 'smoke', 'frag', 'satchel'].includes(e.kind));

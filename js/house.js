@@ -368,7 +368,7 @@ export class House {
     for (const f of match.fighters) {
       const b = f.busy; if (!b?.at) continue; const W = work(b, (this.doing ??= {}).L ? this.doing : undefined); this.doing = W;
       if (W.item) { // what they are putting down, between their hands
-        let o = this.jobs.get(b); if (!o) { o = W.item === 'alarm' ? alarm() : this.model(W.item); this.jobs.set(b, o); this.group.add(o); } const c = Math.cos(f.yaw), n = Math.sin(f.yaw), [r, u, d] = W.put; o.position.set(b.at.x + c * r + n * d, b.at.y + u, b.at.z - n * r + c * d); o.rotation.order = 'YXZ'; o.rotation.y = W.item === 'charge' ? Math.atan2(b.spot.nx, b.spot.nz) : f.yaw + Math.PI; o.rotation.x = W.tip; o.rotation.z = -W.roll; if (W.size.length) o.scale.set(...W.size); else o.scale.setScalar(W.size); continue;
+        let o = this.jobs.get(b); if (!o) { o = W.item === 'alarm' ? alarm() : this.model(W.item); this.jobs.set(b, o); this.group.add(o); } const c = Math.cos(f.yaw), n = Math.sin(f.yaw), [r, u, d] = W.put; o.position.set(b.at.x + c * r + n * d, b.at.y + u, b.at.z - n * r + c * d); o.rotation.order = 'YXZ'; o.rotation.y = W.item === 'charge' ? Math.atan2(b.spot.nx, b.spot.nz) : f.yaw + Math.PI; o.rotation.x = W.tip; o.rotation.z = -W.roll; if (b.kind === 'mantlet') o.rotation.y = b.spot.yaw + Math.PI; if (W.size.length) o.scale.set(...W.size); else o.scale.setScalar(W.size); continue;
       }
       if (b.kind !== 'board' && b.kind !== 'seal') continue; let g = this.jobs.get(b);
       if (!g) {

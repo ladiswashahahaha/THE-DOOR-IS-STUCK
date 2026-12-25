@@ -55,6 +55,10 @@ export const ABILITIES = {
   camera: { side: 'defend', name: 'Hidden Camera', count: 3, tip: 'A camera inside a garden gnome. Points out attackers who walk past until they shoot it.' },
   extinguisher: { side: 'defend', name: 'Fire Extinguisher', count: 3, tip: 'Fills a doorway with white powder for nine seconds. Nobody sees through it.' },
   wedge: { side: 'defend', name: 'Door Wedge', count: 3, tip: 'Jams a shut door. It takes three more kicks to open.' },
+  wire: { side: 'defend', name: 'Barbed Wire', count: 3, tip: 'A roll for the floor. Attackers wade through at half speed, and it rattles. Two blows flatten it.' },
+  satchel: { side: 'defend', name: 'Remote Charge', count: 2, tip: 'Throw it, wait, and press again to set it off. It breaks thin walls, and they can shoot it.' },
+  mantlet: { side: 'defend', name: 'Folding Screen', count: 2, tip: 'A steel plate on feet, waist high. Stops every bullet, but explosions knock it flat and people climb over.' },
+  floodlight: { side: 'defend', name: 'Motion Floodlight', count: 2, tip: 'Comes on when an attacker moves in front of it, and marks them. Creeping past works, and so does shooting it.' },
   tripwire: { side: 'defend', name: 'Tripwire Flash', count: 2, tip: 'Put it across a doorway. Whoever walks into it goes blind.' },
 };
 /** Six things to be good at. Two points in each is an ordinary person. */
@@ -87,8 +91,10 @@ export const OPS = {
   doorstop: { side: 'defend', name: 'DOORSTOP', role: 'Keeps it shut', ...kit('lmg', 'dot none vertical', 'pistol', 'wedge', [3, 0, 3, 1, 1, 4]) },
   doormat: { side: 'defend', name: 'DOORMAT', role: 'Waits for you to step on it', ...kit('smg', 'holo suppressor stop', 'autopistol', 'tripwire', [1, 3, 1, 3, 3, 1]) },
   kitchen: { side: 'defend', name: 'KITCHEN', role: 'Something is always on fire', ...kit('carbine', 'dot none vertical', 'revolver', 'extinguisher', [2, 2, 2, 2, 2, 2]) },
-  neighbour: { side: 'defend', name: 'NEIGHBOUR', role: 'Sees everything, says nothing', ...kit('bolt', 'scope none none', 'hush', 'camera', [1, 2, 4, 2, 2, 1]) },
-  hedge: { side: 'defend', name: 'HEDGE', role: 'Hard to get through', ...kit('autoshotgun', 'holo none stop', 'sawnoff', 'spikes', [3, 1, 1, 3, 1, 3]) },
+  neighbour: { side: 'defend', name: 'NEIGHBOUR', role: 'Sees everything, says nothing', ...kit('bolt', 'scope none none', 'hush', 'floodlight', [1, 2, 4, 2, 2, 1]) },
+  hedge: { side: 'defend', name: 'HEDGE', role: 'Hard to get through', ...kit('autoshotgun', 'holo none stop', 'sawnoff', 'wire', [3, 1, 1, 3, 1, 3]) },
+  postman: { side: 'defend', name: 'POSTMAN', role: 'Leaves a parcel in the hall', ...kit('pdw', 'dot none laser', 'autopistol', 'satchel', [2, 2, 1, 3, 2, 2]) },
+  carpenter: { side: 'defend', name: 'CARPENTER', role: 'Brings a wall along', ...kit('marksman', 'dot brake vertical', 'revolver', 'mantlet', [2, 1, 4, 2, 0, 3]) },
 };
 export const opsOf = (side) => Object.entries(OPS).filter(([, o]) => o.side === side).map(([id, o]) => ({ id, ...o }));
 export const TEAM_NAMES = { attack: 'Attackers', defend: 'Defenders' };

@@ -10,8 +10,9 @@ import { Hud } from './hud.js';
 import { Pad, PAD, PAUSE, buttonName, turnSpeed } from './pad.js';
 import { Assist } from './assist.js';
 import { Arms, Bodycam } from './bodycam.js';
+import { weak } from './acts.js';
 import { Ending } from './ending.js';
-import { hurting, hush, listen, play, reload, rest, setVolume, shot, snap, wake, whirr } from './sound.js';
+import { handle, hurting, hush, listen, play, rest, setVolume, shot, snap, wake, whirr } from './sound.js';
 
 const $ = (id) => document.getElementById(id), canvas = $('view'), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const saved = (() => { try { return JSON.parse(localStorage.getItem('stuck') ?? '{}'); } catch { return {}; } })();
@@ -144,7 +145,7 @@ function happened(m, me) {
     case 'wall': E.wall(e); { const w = e.wall, c = e.at ?? null; if (e.big) { play('crash', c ?? at({ x: (w.x0 + w.x1) / 2, y: w.y, z: (w.z0 + w.z1) / 2 })); if (c) view.field.touch(c.x, c.z, w.y); } else if ((w.hits = (w.hits ?? 0) + 1) % 8 === 0) view.field.touch(w.axis === 'x' ? clamp(me?.x ?? 0, w.x0, w.x1) : w.at, w.axis === 'x' ? w.at : clamp(me?.z ?? 0, w.z0, w.z1), w.y); } break;
     case 'flesh': E.flesh(e); play('flesh', e.at); view.people.hit(e.f, e.dir, 34, e.head); break;
     case 'hurt': if (e.f === seen) { play('hurt'); hud.harm(e.f.hurtFrom, seen); view.look.hurt = Math.min(0.6, view.look.hurt + e.n / 110); cam.jolt(1.1 + e.n / 40, (Math.random() - 0.5) * 5, 0.3); if (e.f === me) pad.rumble(0.8, 0.12); } break;
-    case 'down': if (m === match) hud.fell(e); play('fall', at(e.f)); break;
+    case 'down': if (m === match) { hud.fell(e); if (me && e.by === me && e.f.team !== me.team) { hud.killed(e.spot ?? e.f.chest); play('kill'); } } play('fall', at(e.f)); break;
     case 'up': if (e.f === me) { low = flat = soft = false; tilt = 0; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.look.dead = 0; } break;
     case 'grab': play('grab', e.f === me ? null : at(e.f, 0.4)); break; case 'drag': play('haul', e.mate === me ? null : at(e.mate, 0.1)); break;
     case 'rope': if (e.f === me) { low = flat = false; } play('rope', e.f === me ? null : at(e.f)); break;
@@ -159,13 +160,13 @@ function happened(m, me) {
     case 'torch': play('torch', e.f === me ? null : at(e.f, 1.3)); break;
     case 'boom': E.boom(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z, e.wall.y); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y - e.at.y, seen.z - e.at.z); shake = Math.max(shake, clamp(1.4 - d / 9, 0, 1)); if (d < 8) { pad.rumble(1, 0.4); cam.jolt(2.6 * (1 - d / 8), (Math.random() - 0.5) * 6 * (1 - d / 8), 0.5); } } break;
     case 'flash': E.flash(e); play('flash', e.at); break; case 'cloud': E.cloud(e); play(e.c.white ? 'spray' : 'hiss', at(e.c, 0.5)); break; case 'burst': E.burst(e); play('boom', e.at); view.field.touch(e.at.x, e.at.z, e.at.y); if (seen) { const d = Math.hypot(seen.x - e.at.x, seen.y - e.at.y, seen.z - e.at.z); shake = Math.max(shake, clamp(1.2 - d / 9, 0, 1)); if (d < 8) { pad.rumble(1, 0.35); cam.jolt(2.2 * (1 - d / 8), (Math.random() - 0.5) * 5 * (1 - d / 8), 0.4); } } break; case 'beep': play('beep', at(e.at)); break; case 'clink': play('clink', e.at); break; case 'planted': play('thunk', at(e.f)); break;
-    case 'busy': if (e.kind === 'seal') play('drill', e.f === me ? null : at(e.f)); if (e.kind === 'firstaid' || e.kind === 'revive') play('firstaid', e.f === me ? null : at(e.f)); if (e.kind === 'plant' || e.kind === 'defuse') play('tick', at(e.f)); break;
+    case 'busy': if (e.kind === 'seal') play('drill', e.f === me ? null : at(e.f)); if (e.kind === 'firstaid' || e.kind === 'revive') play('tape', e.f === me ? null : at(e.f)); if (e.kind === 'plant' || e.kind === 'defuse') play('tick', at(e.f)); break;
     case 'alarmSet': play('thunk', at(e.f, 0.2)); break;
     case 'chirp': play('chirp', { x: e.at.x, y: e.at.y + 0.1, z: e.at.z }); break; case 'alarmOff': play('swap', at(e.f, 0.2)); break; case 'sealed': play('thunk', at(e.f)); break;
-    case 'gadget': view.people.throws(e); if (e.f === me) view.hands.toolUsed(e.kind); if (e.kind === 'spikes' || e.kind === 'tripwire') play('spikes', at(e.f, 0.1)); if (e.kind === 'camera') play('camera', at(e.f, 0.3)); if (e.kind === 'wedge' || e.kind === 'ram') play('thunk', at(e.f)); break;
+    case 'gadget': if (['flash', 'smoke', 'frag'].includes(e.kind)) play('throw', e.f === seen ? null : at(e.f)); if (e.kind === 'spikes' || e.kind === 'tripwire') play('spikes', at(e.f, 0.1)); if (e.kind === 'camera') play('camera', at(e.f, 0.3)); if (e.kind === 'wedge' || e.kind === 'ram') play('thunk', at(e.f)); break;
     case 'ouch': play('spikes', at(e.f, 0.1)); play('hurt', at(e.f)); break; case 'gnomeSaw': if (m.side === e.p.team) play('spotted'); break; case 'gnomeDown': play('clink', at(e.p, 0.2)); break;
-    case 'nope': if (e.f === me) hud.note(e.text, 1.4); break; case 'empty': case 'dry': if (e.f === me) play('dry'); break; case 'reload': { const f = e.f, g = f.gun; reload(f.guns[g].id, e.time, () => f.alive && f.gun === g && f.reload > 0 && match === m, () => (f === (watched ?? match?.player) ? null : at(f))); break; } case 'swap': if (e.f === me) play('swap'); break;
-    case 'vault': play('jump', e.f === me ? null : at(e.f)); break; case 'land': if (e.f === seen) cam.jolt(-1.6, 0.4, 1.1); play('land', e.f === me ? null : at(e.f, 0.1)); break;
+    case 'nope': if (e.f === me) hud.note(e.text, 1.4); break; case 'empty': case 'dry': if (e.f === me) play('dry'); break; case 'reload': break; case 'load': if (e.step === 'drop') view.effects.drops(e, view.hands, seen, (q) => handle(e.id, 'drop', q, floorSound(e.f))); else handle(e.id, e.step, e.f === seen ? null : at(e.f)); break; case 'pin': play('pin', e.f === seen ? null : at(e.f)); break; case 'toss': break; case 'swap': play('draw', e.f === seen ? null : at(e.f)); break;
+    case 'vault': play('jump', e.f === me ? null : at(e.f)); break; case 'lie': if (e.f === seen) cam.jolt(-1.1, 0.3, 0.7); play('land', e.f === me ? null : at(e.f, 0.1)); break; case 'land': if (e.f === seen) cam.jolt(-1.6, 0.4, 1.1); play('land', e.f === me ? null : at(e.f, 0.1)); break;
     case 'go': if (!demo) { play('go'); if (flying) { flying = null; whirr(null); yaw = me.yaw; pitch = 0; cam.reset(me); arms.reset(yaw, 0); view.post.fresh = true; low = flat = soft = false; tilt = 0; clearKeys(); } } break;
     case 'mark': if (e.d === flying) { play(e.f ? 'shutter' : 'ui'); } else if (e.f && m.side === e.d.team) play('spotted'); break; case 'droneDown': E.impact({ at: e.at, n: { x: 0, y: 1, z: 0 }, hit: { kind: 'floor' }, soft: false }); play(e.d === flying ? 'static' : 'steel', e.d === flying ? null : e.at); break; case 'droneUp': if (e.d === flying) { yaw = e.d.yaw; pitch = 0; } break; case 'droneHop': play('drone', e.d === flying ? null : at(e.d, 0.1)); break;
     case 'finish': if (!demo) { play(e.mine ? 'win' : 'lose'); const b = $('banner'); b.hidden = false; b.firstElementChild.textContent = e.mine ? 'Round won' : 'Round lost'; b.firstElementChild.className = e.mine ? '' : 'bad'; b.lastElementChild.textContent = `${e.why}. ${m.score[0]} to ${m.score[1]}.`; } break;
@@ -173,10 +174,10 @@ function happened(m, me) {
   m.events.length = 0;
 }
 // ---------- The loop ----------
-let shake = 0, wasYaw = 0, wasPitch = 0, dolly = 0;
+let shake = 0, pulse = 0, wasYaw = 0, wasPitch = 0, dolly = 0;
 /** Through somebody's chest camera. */
 function wear(f, dt, a, b, gun = { yaw: a, pitch: b }) {
-  const c = view.camera; shake = Math.max(0, shake - dt * 1.6); const off = cam.step(c, f, a, b, dt, { shake: SHAKE, fov: opts.fov, stun: f.stun, blast: shake * 1.4, gun });
+  const c = view.camera; shake = Math.max(0, shake - dt * 1.6); const off = cam.step(c, f, a, b, dt, { shake: SHAKE, fov: opts.fov, stun: f.stun, blast: shake * 1.4 + (f.alive ? weak(f) * 0.06 + pulse * 0.09 : 0), gun });
   return off;
 }
 /** From the drone, a hand's width above the floor. */
@@ -199,7 +200,7 @@ function frame(time) {
     if (film) { const then = ending.sift(match); hush(!match.events.some((e) => e.type === 'finish')); happened(match, me); hush(false); happened(then, film.killer); } else happened(match, me); setVolume(opts.volume * (1 - ending.black));
     view.people.hidden = shown ?? (flying ? null : me); lensOf();
     let off = null; const who = shown ?? me; if (flying) fly(flying, dt); else if (shown) { view.hold(shown); off = wear(shown, dt, shown.yaw, shown.pitch); } else if (me.alive) off = wear(me, dt, yaw, pitch, arms); else ending.floor(me, dt, yaw, pitch); smear(dt);
-    const f = shown ?? me, L = view.look; L.stun = flying ? 0 : clamp(f.stun / 2.2, 0, 1); L.hurt = Math.max(f.alive ? clamp((40 - f.hp) / 90, 0, 0.35) : 0.3, L.hurt - dt * 0.7); const gone = shown ? 0 : ending.gone(me), beat = hurting(me.bleeding && !shown ? 1 - gone * 0.6 : 0); L.dead = gone * 0.85; if (me.bleeding) L.hurt = 0.5 + beat * 0.3;
+    const f = shown ?? me, L = view.look; L.stun = flying ? 0 : clamp(f.stun / 2.2, 0, 1); const gone = shown ? 0 : ending.gone(me), sick = flying || !f.alive ? 0 : weak(f), beat = hurting(shown ? 0 : me.bleeding ? 1 - gone * 0.6 : sick); pulse = f.alive ? beat : 0; L.hurt = Math.max(f.alive ? sick * 0.46 + beat * 0.16 : 0.3, L.hurt - dt * 0.7); L.dead = gone * 0.85; if (me.bleeding) L.hurt = 0.5 + beat * 0.3;
     const ty = shown ? shown.yaw : yaw, tp = shown ? shown.pitch : pitch; { const e = who.sight, d = who.look(), near = who.alive && match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 0.85); view.hands.close = near ? clamp((0.85 - near.t) / 0.45, 0, 1) : 0; } view.hands.draw(dt, { x: Math.atan2(Math.sin(ty - wasYaw), Math.cos(ty - wasYaw)), y: tp - wasPitch }, !flying && who.alive, M.time, off); if (who.alive && !flying) { const e = who.sight, d = who.look(), far = match.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 60)?.t ?? 60; view.camera.updateMatrixWorld(); view.hands.mark(spot.set(e.x + d.x * far, e.y + d.y * far, e.z + d.z * far)); } wasYaw = ty; wasPitch = tp; L.feed = flying ? 1 : 0; L.lost = flying ? (flying.alive ? Math.max(0, (L.lost ?? 0) - dt * 4) : 1) : 0; whirr(flying ? (flying.alive ? flying.pace ?? 0 : 0) : null); const c = view.camera; listen(c.position.x, c.position.y, c.position.z, c.rotation.y, match.world, f.stun); hud.draw(dt, me, watched, names(), { drone: flying, breath: arms.holding }); ending.write(match, me, names()); hud.board(down.has('score'));
     if (match.phase === 'done') { $('banner').hidden = true; nextRound(); } else if (match.phase === 'over') { playing = false; free(); const won = match.score[0] > match.score[1], t = match.tally.you ?? { kills: 0, deaths: 0 }; $('overtitle').textContent = won ? 'You win' : 'You lose'; $('overtext').textContent = `${match.score[0]} to ${match.score[1]}. You took out ${t.kills} and went down ${t.deaths} ${t.deaths === 1 ? 'time' : 'times'}.`; show('over'); }
   } else if (demo) { attractStep(dt); lensOf(); smear(0.0167); view.look.dragX = view.look.dragY = view.look.feed = view.look.lost = 0; }

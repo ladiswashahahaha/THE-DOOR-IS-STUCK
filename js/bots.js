@@ -1,5 +1,6 @@
 // The bots. They get the same body, guns and gadgets as you, only see what is in front of them, need time to react and
 // have to turn before they can shoot. What they'd press comes out as the same input the player gives. No graphics here.
+import { weak } from './acts.js';
 import { roomAt, siteAt } from './map.js';
 import { DOOR, DUCK, VAULT } from './world.js';
 import { rescue } from './bleed.js';
@@ -335,7 +336,7 @@ export class Brain {
     const { f, m, skill, want } = this, e = f.eye; if (!want) return;
     this.errWait -= dt;
     // shots at the body go wide rather than up into the face
-    if (this.errWait <= 0) { this.errWait = 0.2 + m.random() * 0.3; const n = want.foe ? skill.miss * (1 / (1 + this.seen * skill.settle)) * (1 + (this.foe ? Math.hypot(this.foe.vx, this.foe.vz) * 0.16 : 0)) * (f.stun > 0 ? 6 : 1) * (this.foe?.light && !f.light ? 1.3 : 1) : 0.03; this.errTo = [(m.random() + m.random() - 1) * n * 2, (m.random() + m.random() - 1) * n * (want.foe && !this.aimHead && skill.low ? 0.6 : 1.3)]; }
+    if (this.errWait <= 0) { this.errWait = 0.2 + m.random() * 0.3; const n = want.foe ? skill.miss * (1 + 0.5 * weak(f)) * (1 / (1 + this.seen * skill.settle)) * (1 + (this.foe ? Math.hypot(this.foe.vx, this.foe.vz) * 0.16 : 0)) * (f.stun > 0 ? 6 : 1) * (this.foe?.light && !f.light ? 1.3 : 1) : 0.03; this.errTo = [(m.random() + m.random() - 1) * n * 2, (m.random() + m.random() - 1) * n * (want.foe && !this.aimHead && skill.low ? 0.6 : 1.3)]; }
     for (const i of [0, 1]) this.err[i] += (this.errTo[i] - this.err[i]) * (1 - Math.exp(-8 * dt));
     const dx = want.x - e.x, dz = want.z - e.z, flat = Math.hypot(dx, dz); if (flat < 0.05) return;
     this.aimYaw = toYaw(dx, dz) + this.err[0]; this.aimPitch = Math.atan2(want.y - e.y, flat) + this.err[1];

@@ -53,7 +53,7 @@ export class Playback {
       if (p.alive !== q.alive || !near(p, q)) return;
       for (const s of SMOOTH) if (typeof p[s] === 'number' && typeof q[s] === 'number') g[s] = p[s] + (q[s] - p[s]) * k; for (const s of TURNS) g[s] = p[s] + Math.atan2(Math.sin(q[s] - p[s]), Math.cos(q[s] - p[s])) * k;
       if (c.deep.rope && b.fighters[n].deep.rope) g.rope.u += (b.fighters[n].deep.rope.flat.u - g.rope.u) * k;
-      for (const s of ['busy', 'kick', 'vault']) { const from = c.deep[s], to = b.fighters[n].deep[s]; if (from && to && from.src === to.src) g[s].t += (to.flat.t - from.flat.t) * k; }
+      for (const s of ['busy', 'kick', 'vault', 'load', 'change', 'toss']) { const from = c.deep[s], to = b.fighters[n].deep[s]; if (from && to && from.src === to.src) g[s].t += (to.flat.t - from.flat.t) * k; }
     });
     m.time = this.time; m.clock = a.clock; m.thrown = a.thrown.map((c) => this.put(c)); m.placed = a.placed; m.charges = a.charges; m.device = a.device && this.put(a.device);
   }

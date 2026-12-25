@@ -11,7 +11,7 @@ export const lies = (f) => { const c = f.bleeding?.by ? null : f.bleeding?.body?
 
 /** They go down. more.head: a shot to the head. */
 export function goDown(m, f, by, more = {}) {
-  Object.assign(f, { hp: 0, alive: false, busy: null, rope: null, kick: null, vault: null, reload: 0, ads: 0, running: false, fellAt: m.time, diedBy: by, how: more.how ?? '', head: !!more.head, shotFrom: by ? { x: by.x, y: by.y + 1.5, z: by.z } : null, y: m.world.floorAt(f.x, f.z, f.y) });
+  Object.assign(f, { hp: 0, alive: false, busy: null, rope: null, kick: null, vault: null, toss: null, change: null, load: null, reload: 0, ads: 0, running: false, fellAt: m.time, diedBy: by, how: more.how ?? '', head: !!more.head, shotFrom: by ? { x: by.x, y: by.y + 1.5, z: by.z } : null, y: m.world.floorAt(f.x, f.z, f.y) });
   if (!more.head) f.bleeding = { t: 0, time: BLEED.time, body: null, by: null, healer: null, gone: 0 }; // body: where the drawn body lies, filled in by people.js. by: who drags them
   m.emit('down', { f, by, ...more });
   if (more.head) die(m, f, more);
@@ -44,7 +44,7 @@ export function care(m, f) { const mate = f.busy ? null : fallenNear(m, f); retu
 /** Takes hold of somebody, or lets go. Returns whether it did either. */
 export function grab(m, f) {
   if (f.busy?.kind === 'drag') { f.busy = null; m.emit('letgo', { f }); return true; }
-  const mate = f.busy || f.kick || f.flat > 0.3 || m.foeAhead(f) ? null : fallenNear(m, f); if (!mate) return false;
+  const mate = f.busy || f.kick || f.change || f.toss || f.flat > 0.3 || m.foeAhead(f) ? null : fallenNear(m, f); if (!mate) return false;
   const p = lies(mate); Object.assign(mate, { x: p.x, z: p.z }); mate.bleeding.by = f; f.reload = 0; f.busy = { kind: 'drag', mate, t: 0, time: Infinity, kneel: true, at: { x: p.x, y: mate.y + 0.3, z: p.z } }; m.emit('grab', { f, mate }); return true;
 }
 /** Dragged along: in front of whoever holds them, a moment behind, and round corners like a sack. */

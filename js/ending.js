@@ -9,7 +9,7 @@ const BLACK = { head: 1.5, bled: 0.8 }; // seconds of black before the replay
 /** Things that change the building, or the score. They go on for real while you watch the replay. */
 const REAL = new Set(['door', 'wall', 'glass', 'boarded', 'unboarded', 'sealed', 'cloud', 'boom', 'down', 'dead', 'up', 'finish']);
 /** What is worth seeing and hearing again. The building itself stays as it is. */
-const AGAIN = new Set(['shot', 'flesh', 'impact', 'hurt', 'down', 'step', 'land', 'vault', 'rope', 'windup', 'swing', 'reload', 'load', 'swap', 'torch', 'flash', 'burst', 'boom', 'clink', 'hammer', 'busy', 'gadget', 'ouch', 'slam', 'beep', 'drag']);
+const AGAIN = new Set(['shot', 'flesh', 'impact', 'hurt', 'down', 'step', 'land', 'vault', 'rope', 'windup', 'swing', 'reload', 'load', 'swap', 'torch', 'flash', 'burst', 'boom', 'clink', 'hammer', 'busy', 'gadget', 'ouch', 'slam', 'beep', 'drag', 'toss', 'pin', 'lie']);
 
 export class Ending {
   constructor(view) { this.view = view; this.rec = new Recorder(); this.film = null; this.black = 0; this.stage = 'alive'; this.t = 0; this.turn = new THREE.Quaternion(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); }

@@ -9,12 +9,18 @@ const $ = (id) => document.getElementById(id), set = (e, t) => { if (e.textConte
 const el = (cls, text) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; return d; };
 export class Hud {
   constructor(camera) { this.camera = camera; this.v = new THREE.Vector3(); this.hitTime = 0; this.harmTime = 0; this.noteTime = 0; this.labels = new Map(); this.fish = 1; }
-  start(match) { this.match = match; $('feed').replaceChildren(); $('marks').replaceChildren(); this.labels.clear(); this.pips = ''; this.noteTime = 0; $('note').style.opacity = 0; }
+  start(match) { this.match = match; $('feed').replaceChildren(); $('marks').replaceChildren(); this.labels.clear(); this.pips = ''; this.noteTime = 0; $('note').style.opacity = 0; this.kill = null; $('kill').hidden = true; }
   note(text, time = 2) { set($('note'), text); $('note').style.opacity = 1; this.noteTime = time; }
   harm(from, me) { if (from) { this.harmFrom = from; this.harmTime = 1.2; } void me; }
   fell(e) {
     const row = document.createElement('div'), side = (f) => (f.team === this.match.side ? 'us' : 'them'), span = (c, t, tag = 'span') => { const s = document.createElement(tag); if (c) s.className = c; s.textContent = t; row.append(s); };
     if (e.by && e.by !== e.f) span(side(e.by), e.by.name); span('', `${e.how ?? ''}${e.head ? ', head' : ''}`, 'small'); span(side(e.f), e.f.name); $('feed').append(row); setTimeout(() => row.remove(), 6500); while ($('feed').children.length > 5) $('feed').firstChild.remove();
+  }
+  /** The shot that finished somebody: a mark where it hit, only for that. */
+  killed(at) { const d = this.dead ??= $('kill'); this.kill = { x: at.x, y: at.y, z: at.z, t: 0 }; d.hidden = false; }
+  killing(dt) {
+    const k = this.kill, d = this.dead; if (!k) return; k.t += dt; if (k.t > 1.1) { d.hidden = true; this.kill = null; return; } const v = bent(this.v.set(k.x, k.y, k.z).project(this.camera), this.camera, this.fish), back = v.z > 1 || v.x !== v.x, W = innerWidth, H = innerHeight;
+    const x = Math.max(70, Math.min(W - 70, back ? W / 2 : (v.x * 0.5 + 0.5) * W)), y = Math.max(90, Math.min(H - 120, back ? H * 0.6 : (0.5 - v.y * 0.5) * H)), big = 1 + 0.9 * Math.exp(-k.t * 16); d.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${big})`; d.style.opacity = Math.min(1, (1.1 - k.t) / 0.35);
   }
   /** Puts a label where something is in the world. */
   mark(key, cls, text, x, y, z, now) {
@@ -30,7 +36,7 @@ export class Hud {
     $('hud').className = drone ? 'flying' : !watched && !me.alive ? 'gone' : ''; $('drone').hidden = !drone; if (drone) set($('dronetext'), !drone.alive ? 'Signal lost. The next drone is on its way.' : `${placeName(drone.x, drone.z, drone.y)}. ${keys.fire} to mark a defender.`);
     set($('place'), placeName(f.x, f.z, f.y)); if (!drone) this.body(me, watched, keys, breath && !watched, dt); else for (const id of ['harm']) $(id).style.opacity = 0;
     if (drone) { $('cross').style.opacity = drone.alive ? 0.7 : 0; $('cross').style.transform = ''; const [a, b, l, r] = $('cross').children; a.style.top = '-15px'; b.style.top = '8px'; l.style.left = '-15px'; r.style.left = '8px'; }
-    if (this.noteTime > 0 && (this.noteTime -= dt) <= 0) $('note').style.opacity = 0;
+    this.killing(dt); if (this.noteTime > 0 && (this.noteTime -= dt) <= 0) $('note').style.opacity = 0;
     const dl = $('dial'), v = m.device; dl.hidden = !v; if (v) { set(dl.firstElementChild, `Smoke alarm at ${v.site.id}, ${v.site.name}`); dl.lastElementChild.firstElementChild.style.width = Math.max(0, m.clock / RULES.fuse) * 100 + '%'; }
     for (const s of m.sites) if (!v || v.site === s) { const p = v ?? s, up = p.y - f.y, floor = up > 1.6 ? ', upstairs' : up < -1.6 ? ', downstairs' : ''; this.mark('site' + s.id, 'goal', `${s.id} ${Math.round(Math.hypot(p.x - f.x, p.z - f.z))} m${floor}`, p.x, p.y + (v ? 0.5 : 1.95), p.z, now); } for (const o of mine) if (o !== f && o.alive) this.mark(o, 'mate', o.name, o.x, o.eye.y + 0.36, o.z, now); else if (o !== f && o.bleeding) { const p = lies(o), b = o.bleeding; if (f === me && Math.hypot(p.x - f.x, p.z - f.z) < 1.7) continue; this.mark(b, 'down', b.healer ? `${o.name} is being patched up` : `${o.name} is down, ${Math.ceil(b.time - b.t)} s`, p.x, p.y + 0.55, p.z, now); } for (const q of m.pings) if (q.team === m.side) this.mark(q, 'ping', q.f.alive ? 'Seen here' : '', q.x, q.y, q.z, now);
     for (const [key2, d] of this.labels) if (d.seen !== now) { d.remove(); this.labels.delete(key2); }
@@ -40,12 +46,12 @@ export class Hud {
   body(me, watched, keys, breath, dt) {
     const m = this.match, f = watched ?? me, h = $('health'); set(h.firstElementChild, String(Math.ceil(f.hp))); h.lastElementChild.firstElementChild.style.width = (f.hp / f.max) * 100 + '%'; h.className = f.hp <= f.max * 0.35 ? 'low' : '';
     const g = f.guns[f.gun], s = f.stats; set($('ammo').firstElementChild, String(g.ammo)); set($('ammo').lastElementChild, String(g.spare)); $('ammo').className = g.ammo <= s.clip * 0.25 ? 'low' : ''; set($('gun'), f.reload > 0 ? 'Reloading' : s.name); set($('stance'), breath ? 'Holding breath' : f.rope ? 'On the rope' : f.flat > 0.5 ? 'Prone' : f.low > 0.5 ? 'Crouched' : f.input.quiet && !f.running ? 'Quiet' : ''); set($('gadget'), `${ABILITIES[f.gadget].name} × ${f.gadgets}`); $('gadget').className = f.gadgets ? '' : 'none';
-    $('cross').style.opacity = 0; // no crosshair and no hit marker: you have the gun to look at
+    $('cross').style.opacity = 0; // no crosshair, and a mark only for a kill: you have the gun to look at
     this.harmTime -= dt; $('harm').style.opacity = this.harmTime > 0 ? Math.min(1, this.harmTime) : 0; if (this.harmFrom && this.harmTime > 0) { const a = Math.atan2(-(this.harmFrom.x - f.x), -(this.harmFrom.z - f.z)); $('harm').style.transform = `rotate(${f.yaw - a}rad)`; }
     // what the use button does
     const p = $('prompt'), offer = !watched && me?.alive && !me.busy && m.phase !== 'end' ? m.offer(me) : null; let text = offer?.text ?? '', k = keys.use; if (me?.kick) text = ''; else if (!watched && me?.rope) { const r = me.rope; if (m.climbIn(me)) { text = r.over && me.y > r.hi - 0.4 ? 'Climb up' : 'Climb in'; k = keys.vault; } else if (r.t < 3.5) { text = 'Up and down'; k = keys.climb; } else if (me.y - r.lo < 1.7) text = 'Let go'; } else if (!text && !watched && me?.alive && m.phase === 'action') { const e = me.eye, d = me.look(), hit = m.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.4); const over = m.boardsAt(me, 1.35); if (over && !me.flat && !(hit && hit.t < over.t - 0.1)) { text = `Break the boards. ${over.o.boards.kicks} to go`; k = keys.melee; } else if (hit?.wall?.kind === 'door' && !me.flat) { text = `Kick it. ${hit.wall.kicks} to go`; k = keys.melee; } else if (!me.flat && m.world.vaultSpot(me.x, me.z, -Math.sin(me.yaw), -Math.cos(me.yaw), me.y)) { text = 'Climb over'; k = keys.vault; } }
     const pk = text ? k + text : ''; if (pk !== this.prompt) { this.prompt = pk; if (!text) p.replaceChildren(); else { const kb = document.createElement('kbd'); kb.textContent = k; p.replaceChildren(kb, text + (offer ? ' (hold)' : '') + (offer?.kind === 'revive' ? `, or ${keys.melee} to drag them` : '')); } }
-    const b = f.busy, w = $('work'); w.hidden = !b; if (b) { set(w.firstElementChild, { plant: 'Leaving the smoke alarm', defuse: 'Taking the battery out', rope: 'Hooking the rope on', seal: 'Bolting steel to the wall', board: 'Nailing boards up', unboard: 'Taking the boards down', charge: 'Placing the charge', mic: 'Listening', firstaid: 'Patching up', revive: `Patching ${b.mate?.name} up`, drag: `Dragging ${b.mate?.name}. ${keys.melee} to let go`, ram: 'Swinging', wedge: 'Wedging the door', extinguisher: 'Pulling the pin' }[b.kind] ?? ''); w.lastElementChild.firstElementChild.style.width = Math.min(100, (b.t / b.time) * 100) + '%'; }
+    const b = f.busy, w = $('work'); w.hidden = !b; if (b) { set(w.firstElementChild, { plant: 'Leaving the smoke alarm', defuse: 'Taking the battery out', rope: 'Hooking the rope on', seal: 'Bolting steel to the wall', board: 'Nailing boards up', unboard: 'Taking the boards down', charge: 'Placing the charge', mic: 'Listening', firstaid: 'Patching up', revive: `Patching ${b.mate?.name} up`, drag: `Dragging ${b.mate?.name}. ${keys.melee} to let go`, ram: 'Swinging', wedge: 'Wedging the door', extinguisher: 'Pulling the pin', spikes: 'Scattering caltrops', camera: 'Setting up the camera', tripwire: 'Setting the tripwire' }[b.kind] ?? ''); w.lastElementChild.firstElementChild.style.width = Math.min(100, (b.t / b.time) * 100) + '%'; }
   }
   board(show) {
     const b = $('board'); b.hidden = !show; if (!show || !this.match.fighters) return; const m = this.match;

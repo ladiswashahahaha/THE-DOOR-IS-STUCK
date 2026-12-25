@@ -1,5 +1,6 @@
 // Puts guns together out of their parts, for your hands, for everybody else and for the pictures on the loadout screen.
 import * as THREE from 'three';
+import { GUNS } from './ops.js';
 
 // Where things go on each gun, in its own space: x right, y up, z backwards. sight: foot of the sight. eye: height you look along.
 // near: how far the gun comes back when you aim. hip: where it sits otherwise. end: tip of the barrel. under: where a grip hangs. side: where a laser sits.
@@ -13,6 +14,21 @@ export const FIT = {
   revolver: { torch: [0, -0.034, -0.42], iron: 0.032, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.006, -0.496], off: [0.004, -0.052, 0.265] },
   autopistol: { torch: [0, -0.03, -0.45], iron: 0.028, hip: [0.05, -0.1, -0.2], near: -0.08, end: [0.003, -0.518], off: [0.004, -0.052, 0.265] },
 };
+// Where the left hand goes on a gun when it reloads, in the gun's own space: middle of the palm, where the fingers point, where the thumb is.
+const P = (at, f, side, grasp = 'hold') => ({ at: new THREE.Vector3(...at), f: new THREE.Vector3(...f).normalize(), side: new THREE.Vector3(...side), grasp });
+const stick = (y, z, x = -0.02) => ({ well: P([x, y, z], [0.42, 0.05, -0.9], [0, 1, 0.1]), tap: P([x + 0.012, y - 0.1, z + 0.01], [0.75, 0.05, -0.65], [-0.65, 0, -0.75], 'loose'), below: P([x - 0.07, y - 0.15, z + 0.0], [0.5, 0.1, -0.84], [0.15, 1, 0.1]) });
+const RACK = { bolt: P([-0.078, 0.0, -0.4], [0.62, 0.35, -0.7], [-0.2, 0.9, 0.35], 'grip'), pull: P([-0.078, 0.0, -0.325], [0.62, 0.35, -0.7], [-0.2, 0.9, 0.35], 'grip'), off: P([-0.13, -0.04, -0.3], [0.6, 0.2, -0.75], [-0.2, 0.9, 0.3], 'loose') };
+const GRIPWELL = { well: P([-0.002, -0.168, -0.262], [0.66, 0.1, -0.74], [-0.74, 0.1, -0.66]), below: P([-0.03, -0.31, -0.235], [0.6, 0.2, -0.76], [-0.76, 0.1, -0.6]), bolt: P([-0.012, 0.047, -0.285], [0.72, -0.12, -0.69], [0.69, 0.1, 0.72], 'grip'), pull: P([-0.012, 0.047, -0.238], [0.72, -0.12, -0.69], [0.69, 0.1, 0.72], 'grip'), off: P([-0.03, 0.07, -0.17], [0.9, 0.0, -0.4], [0.4, 0.1, 0.9], 'loose') };
+export const PLACES = {
+  rifle: { ...stick(-0.145, -0.43), ...RACK }, smg: { ...stick(-0.155, -0.415, -0.018), ...RACK }, marksman: { ...stick(-0.118, -0.43), ...RACK }, lmg: { ...stick(-0.11, -0.385, -0.06), ...RACK },
+  pistol: GRIPWELL, autopistol: { ...GRIPWELL, well: P([-0.002, -0.246, -0.232], [0.66, 0.1, -0.74], [-0.74, 0.1, -0.66]), below: P([-0.03, -0.4, -0.2], [0.6, 0.2, -0.76], [-0.76, 0.1, -0.6]) },
+  revolver: { wheel: P([-0.034, -0.016, -0.318], [0.62, 0.3, -0.72], [-0.25, 0.92, 0.3]), rod: P([-0.012, -0.016, -0.43], [0.55, 0.83, 0.1], [-0.83, 0.55, 0], 'loose'), rodin: P([-0.012, -0.012, -0.398], [0.55, 0.83, 0.1], [-0.83, 0.55, 0], 'loose'), behind: { ...P([-0.075, -0.07, -0.13], [0.3, 0.2, -0.93], [-0.1, 0.98, 0.15]), still: true }, load: { ...P([-0.048, -0.05, -0.205], [0.22, 0.2, -0.95], [-0.1, 0.98, 0.15]), still: true } },
+  shotgun: { saddle: P([-0.075, -0.012, -0.33], [0.75, 0.1, -0.62], [-0.1, 1, 0.1]), port: P([-0.03, -0.1, -0.3], [0.38, 0.35, -0.86], [-0.88, 0.3, -0.35]), portin: P([-0.02, -0.07, -0.345], [0.38, 0.4, -0.84], [-0.88, 0.3, -0.35]) },
+};
+/** The revolver's cylinder on its arm: swung out to the left by k. */
+export function crane(k, out) { return out.makeTranslation(0, -0.03, 0).multiply(new THREE.Matrix4().makeRotationZ(k * 1.35)).multiply(new THREE.Matrix4().makeTranslation(0, 0.03, 0)); }
+/** A hand somewhere, as a matrix, so that what it holds can go along. */
+export function handFrame(at, f, side, out) { const x = f.clone().normalize(), y = side.clone().addScaledVector(x, -side.dot(x)).normalize(); return out.makeBasis(x, y, x.clone().cross(y)).setPosition(at); }
 const EYE = { dot: 0.033, holo: 0.0345, scope: 0.047 }, LONG = { none: 0, suppressor: 0.133, brake: 0.04 };
 /** The height of the line of sight above the gun's own middle. */
 export const lineOf = (g) => FIT[g.id].iron ?? FIT[g.id].sight[0] + EYE[g.parts.sight];
@@ -27,10 +43,23 @@ function torch([x, y, z]) {
   const g = new THREE.Group(), put = (geo, m, name, px = 0, py = 0, pz = 0) => { const q = new THREE.Mesh(geo, m); q.name = name; q.position.set(px, py, pz); g.add(q); }; g.name = 'torch'; g.position.set(x, y, z);
   put(tube, BODY, 'tube'); put(clamp_, BODY, 'clamp', x ? -0.014 : 0, x ? 0 : 0.014, 0.01); put(face, DULL, 'glass', 0, 0, -0.0425); put(face, LENS, 'lens', 0, 0, -0.0435); g.children[3].visible = false; return g;
 }
-/** A gun as somebody carries it. The magazine is always its second child, the rail ahead of the sight its third. */
-export function assemble(models, g) {
+const CARVED = {}; let KNOB;
+/** The slide of a pistol, cut loose from the rest of it so it can move. */
+function carve(model, id, all) {
+  const slide = new THREE.Group(), v = new THREE.Vector3(); slide.name = 'slide'; model.updateMatrixWorld(true);
+  model.traverse((o) => {
+    if (!o.isMesh) return; const key = id + o.material.name + o.geometry.index.count, c = (CARVED[key] ??= (() => { const G = o.geometry, Y = Float32Array.from({ length: G.attributes.position.count }, (_, i) => v.fromBufferAttribute(G.attributes.position, i).applyMatrix4(o.matrixWorld).y), up = [], low = [], I = G.index; for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), d = I.getX(i + 2); ((Y[a] + Y[b] + Y[d]) / 3 > -0.0118 ? up : low).push(a, b, d); } return [up, low].map((list) => { const q = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(G.attributes)) q.setAttribute(n, at); q.setIndex(list); return q; }); })());
+    const m = new THREE.Mesh(c[0], o.material), w = new THREE.Group(); m.applyMatrix4(o.matrixWorld); w.add(m); slide.add(w); o.geometry = c[1];
+  });
+  all.add(slide);
+}
+/** The handle on the left that pulls the bolt back. */
+function knob(all) { KNOB ??= { rod: new THREE.CylinderGeometry(0.0042, 0.0048, 0.03, 12).rotateZ(Math.PI / 2), ball: new THREE.CapsuleGeometry(0.0062, 0.012, 4, 12).rotateX(Math.PI / 2) }; const g = new THREE.Group(); g.name = 'slide'; const a = new THREE.Mesh(KNOB.rod, BODY), b = new THREE.Mesh(KNOB.ball, BODY); a.position.set(-0.03, 0.012, -0.455); b.position.set(-0.045, 0.012, -0.455); g.add(a, b); all.add(g); }
+/** A gun as somebody carries it. The magazine is always its second child, the rail ahead of the sight its third. moving: with a slide or bolt that can move. */
+export function assemble(models, g, moving = false) {
   const all = new THREE.Group(), fit = FIT[g.id], add = (name, x, y, z) => { const m = models[name].clone(true); m.name = name; m.position.set(x, y, z); all.add(m); return m; };
   add('gun_' + g.id, 0, 0, 0); add('mag_' + g.id, 0, 0, 0);
+  if (GUNS[g.id].slot === 'main' && g.id !== 'shotgun') knob(all); if (moving && (g.id === 'pistol' || g.id === 'autopistol')) carve(all.children[0], g.id, all);
   if (!g.parts) { all.add(torch(fit.torch)); return all; }
   add('rail_' + g.id, 0, 0, 0);
   const { sight, muzzle, grip } = g.parts;
@@ -107,6 +136,10 @@ export class Studio {
 export function handTools(mats) {
   const make = (...parts) => { const g = new THREE.Group(); for (const [geo, mat, x, y, z, rx = 0, rz = 0] of parts) { const m = new THREE.Mesh(geo, mats.get(mat)); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; g.add(m); } return g; }, box = (x, y, z) => new THREE.BoxGeometry(x, y, z), rod = (r, l, q = r) => new THREE.CylinderGeometry(r, q, l, 14);
   return {
+    shell: make([rod(0.0098, 0.05), 'redenamel', 0, 0, 0], [rod(0.0102, 0.014), 'brass', 0, -0.03, 0]),
+    loader: make([rod(0.0195, 0.012), 'gunmetal', 0, 0.0, 0], [rod(0.008, 0.02), 'gunmetal', 0, -0.014, 0], ...[0, 1, 2, 3, 4, 5].map((k) => [rod(0.0052, 0.034), 'brass', Math.cos(k * 1.047) * 0.0132, 0.022, Math.sin(k * 1.047) * 0.0132])),
+    bandage: make([rod(0.024, 0.05), 'white', 0, 0, 0, 0, 0], [rod(0.008, 0.052), 'cardboard', 0, 0, 0]),
+    ring: make([new THREE.TorusGeometry(0.011, 0.0014, 6, 20), 'steel', 0, 0, 0], [rod(0.0012, 0.03), 'steel', 0, -0.022, 0]),
     hammer: make([rod(0.011, 0.24, 0.015), 'walnut', 0, 0.06, 0], [box(0.024, 0.026, 0.05), 'gunmetal', 0, 0.19, 0], [rod(0.0145, 0.028), 'gunmetal', 0, 0.19, 0.038, Math.PI / 2], [box(0.022, 0.008, 0.055), 'gunmetal', 0, 0.197, -0.048, 0.3]),
     bar: make([rod(0.0095, 0.52), 'gunmetal', 0, 0.1, 0], [box(0.024, 0.075, 0.008), 'gunmetal', 0, 0.38, 0.018, 0.5]),
     drill: make([box(0.034, 0.05, 0.12), 'rubber', 0, 0.0, 0.02], [box(0.058, 0.07, 0.045), 'gunmetal', 0, 0.0, 0.1], [rod(0.029, 0.15), 'rubber', 0, 0.05, -0.055], [rod(0.015, 0.05, 0.022), 'gunmetal', 0, 0.15, -0.055], [rod(0.004, 0.07), 'gunmetal', 0, 0.2, -0.055]),

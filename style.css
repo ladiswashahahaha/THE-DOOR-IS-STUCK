@@ -142,3 +142,7 @@ div.over { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 26px; }
 #black { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 .replay::after { content: ''; position: absolute; inset: 0; border: solid #000; border-width: 6vh 0; } #hud.replay #watching { bottom: calc(6vh + 34px); } #hud.replay > * { z-index: 1; }
 .pips i.down { background: linear-gradient(0deg, currentColor 30%, #ffffff26 30%); color: var(--us); } #theirs i.down { color: var(--bad); } #marks .down { color: #ec7d69; font-weight: 700; }
+
+/* small and very big windows */
+@media (max-height: 700px) { #ops p { display: none; } #setup h2 { font-size: 40px; } #menu #maps button { min-height: 130px; } }
+@media (min-width: 1700px) and (min-height: 950px) { #menu section:not(#title, #loading) { zoom: 1.22; } #title .lead { font-size: 27px; } #title nav button { font-size: 42px; min-height: 68px; } #title nav button.big { font-size: 66px; min-height: 90px; } #left, #right, #top, #feed, #prompt, #work, #dial, #watching { zoom: 1.2; } }

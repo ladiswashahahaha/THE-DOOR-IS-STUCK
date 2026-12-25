@@ -206,3 +206,10 @@ for (const { id } of MAPS) test(`${id}: a rope goes up to the windows upstairs, 
 test('only attackers get a rope, and only once the round has started', () => {
   for (const side of ['attack', 'defend']) { const m = new Match({ map: 'hotel', side, seed: dice(5) }); m.prepare(); m.begin(); still(m); const o = m.world.openings[m.brief.ropes[0].id], x = o.axis === 'x', put = () => place(m.player, x ? o.x : o.at + o.out * 0.6, x ? o.at + o.out * 0.6 : o.z), yaw = x ? (o.out > 0 ? 0 : Math.PI) : (o.out * Math.PI) / 2; put(); m.player.yaw = yaw; assert.notEqual(m.offer(m.player)?.kind, 'rope'); m.skipPrep(); put(); m.player.yaw = yaw; assert.equal(m.offer(m.player)?.kind === 'rope', side === 'attack'); }
 });
+test('every sound the game asks for has a recording', async () => {
+  const { TAKES } = await import('../js/takes.js'), { readFileSync } = await import('node:fs'), sound = readFileSync(new URL('../js/sound.js', import.meta.url), 'utf8'), main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
+  const have = new Set(Object.values(TAKES).flatMap(Object.keys)), table = sound.slice(sound.indexOf('const S = {'), sound.indexOf('const ready')), named = [...table.matchAll(/\['([a-z_]+)', [\d.]+/g)].map((m) => m[1]);
+  assert.ok(named.length > 50); for (const n of named) assert.ok(have.has(n), `no recording: ${n}`);
+  for (const id of ['rifle', 'smg', 'shotgun', 'marksman', 'lmg', 'pistol', 'revolver', 'autopistol']) for (const n of [id, `${id}_far`]) assert.ok(have.has(n), `no recording: ${n}`);
+  const names = new Set([...table.matchAll(/(\w+): \[/g)].map((m) => m[1])); for (const [, n] of main.matchAll(/\bplay\('(\w+)'/g)) assert.ok(names.has(n), `unknown sound: ${n}`);
+});

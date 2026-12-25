@@ -1,61 +1,189 @@
-// Every sound is made here from noise and tones: no recordings. Things further away are quieter and duller, and more so
-// with walls in between.
-let ctx = null, out = null, room = null, noise = null, volume = 0.7;
-const ear = { x: 0, y: 1.6, z: 0, yaw: 0, world: null, stun: 0 };
+// What you hear: real recordings (assets/sound, cut by tools/sounds.py), placed in the building and picked up by the
+// microphone of the camera on your chest. A sound comes straight at you, duller for every wall in between, and also
+// round through doorways and windows, from the side of the opening. Rooms echo by their size; outdoors the street does.
+import { TAKES } from './takes.js';
+import { roomAt, STOREY } from './map.js';
+
+let ctx = null, out = null, air = null, flat = null, rooms = null, volume = 0.7, night = null, ring = null;
+const ear = { x: 0, y: 1.6, z: 0, yaw: 0, world: null, stun: 0, space: 'mid', low: null };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), vary = (k) => 1 + (Math.random() - 0.5) * 2 * k;
+
+// ---------- The recordings ----------
+const banks = {}, where = {};
+for (const [bank, all] of Object.entries(TAKES)) for (const name of Object.keys(all)) where[name] = bank;
+/** Fetches and unpacks everything while the menu is up. An mp3 starts late by a little, so each begins with a click to count from. */
+const loading = (async () => {
+  const A = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!A) return;
+  await Promise.all(Object.keys(TAKES).map(async (bank) => {
+    const got = await fetch(new URL(`../assets/sound/${bank}.mp3`, import.meta.url)); if (!got.ok) throw new Error(`${bank}: ${got.status}`);
+    const data = await got.arrayBuffer(), buffer = await new Promise((yes, no) => new A(1, 1, 48000).decodeAudioData(data, yes, no)), d = buffer.getChannelData(0), n = Math.round(buffer.sampleRate * 0.18);
+    let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i])); let i = 0; while (i < n && Math.abs(d[i]) < peak * 0.5) i++;
+    banks[bank] = { buffer, zero: i / buffer.sampleRate };
+  }));
+})().catch((e) => console.warn('Some sounds did not load', e));
+const last = {};
+/** One take of a sound, never the same one twice in a row. */
+function pick(name) { const all = TAKES[where[name]]?.[name], bank = banks[where[name]]; if (!all || !bank) return null; let i = Math.floor(Math.random() * all.length); if (i === last[name]) i = (i + 1) % all.length; last[name] = i; return { buffer: bank.buffer, from: bank.zero + all[i][0], length: all[i][1] }; }
+/** Plays one take into a node. */
+function start(to, name, t, gain, rate) {
+  const k = pick(name); if (!k) return 0; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = k.buffer; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g).connect(to); s.start(t, k.from, k.length); return k.length / rate;
+}
+
+// ---------- The microphone and the rooms ----------
+/** The echo of a box-shaped room: every wall mirrors the sound, again and again, until it is only a tail. back: how much a wall gives back. */
+function echo(w, d, h, back, tail) {
+  const rate = ctx.sampleRate, len = Math.round(rate * tail), ir = ctx.createBuffer(2, len, rate), C = 343, early = 0.055, src = [w * 0.31, h * 0.45, d * 0.62], me = [w * 0.64, h * 0.52, d * 0.36], N = [Math.ceil((C * early) / w / 2), Math.ceil((C * early) / h / 2), Math.ceil((C * early) / d / 2)], size = [w, h, d];
+  for (let ch = 0; ch < 2; ch++) {
+    const q = ir.getChannelData(ch), side = ch ? 0.09 : -0.09;
+    for (let a = -N[0]; a <= N[0]; a++) for (let b = -N[1]; b <= N[1]; b++) for (let c = -N[2]; c <= N[2]; c++) for (let m = 0; m < 8; m++) {
+      const n = [a, b, c], flip = [m & 1, (m >> 1) & 1, m >> 2], p = n.map((k, i) => 2 * k * size[i] + (flip[i] ? -src[i] : src[i])), r = Math.hypot(p[0] - me[0] - side, p[1] - me[1], p[2] - me[2]), hits = n.reduce((s, k, i) => s + Math.abs(2 * k - flip[i]), 0); if (!hits || r > C * early) continue;
+      const i = Math.round((r / C) * rate), v = back ** hits / r; for (let s = 0; s < 3 + hits * 2 && i + s < len; s++) q[i + s] += (v * (s ? 0.5 : 1)) / (1 + s); // duller with every wall
+    }
+    let level = 0; const from = Math.round(rate * 0.03), to = Math.round(rate * early); for (let i = from; i < to; i++) level += q[i] * q[i]; level = Math.sqrt(level / (to - from)) * 2.2;
+    let soft = 0; for (let i = from; i < len; i++) { const t = (i - from) / (len - from); soft += (Math.random() * 2 - 1 - soft) * (0.62 - 0.5 * t); q[i] += soft * level * Math.min(1, (i - from) / (to - from)) * 10 ** (-3 * t); }
+  }
+  return ir;
+}
+/** Outdoors: the houses across the street answer, one after another, and then the neighbourhood. */
+function street() {
+  const rate = ctx.sampleRate, len = Math.round(rate * 1.7), ir = ctx.createBuffer(2, len, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const q = ir.getChannelData(ch); for (const [t, v] of [[0.047, 0.5], [0.083, 0.62], [0.121, 0.4], [0.176, 0.46], [0.243, 0.3], [0.331, 0.22], [0.47, 0.13]]) { let soft = 0; const at = Math.round((t + (ch ? 0.004 : -0.003) * (1 + t * 6)) * rate), wide = Math.round(rate * (0.004 + t * 0.05)); for (let i = 0; i < wide && at + i < len; i++) { soft += (Math.random() * 2 - 1 - soft) * (0.5 - t * 0.7); q[at + i] += soft * v * Math.exp((-4 * i) / wide); } }
+    let soft = 0; for (let i = Math.round(rate * 0.05); i < len; i++) { const t = i / len; soft += (Math.random() * 2 - 1 - soft) * (0.22 - 0.17 * t); q[i] += soft * 0.1 * 10 ** (-2.6 * t); }
+  }
+  return ir;
+}
+const spaceAt = (x, y, z) => { const r = roomAt(x, z, y); if (!r) return 'yard'; const a = (r.x1 - r.x0) * (r.z1 - r.z0); return a < 26 ? 'small' : a < 85 ? 'mid' : 'big'; };
+
 export function wake() {
   if (!ctx) {
-    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ctx = new A(); out = ctx.createGain(); out.gain.value = volume; const c = ctx.createDynamicsCompressor(); c.threshold.value = -16; c.ratio.value = 12; c.attack.value = 0.001; const soft = ctx.createWaveShaper(); soft.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 1.6) * 0.92); c.release.value = 0.16; ear.low = ctx.createBiquadFilter(); ear.low.type = 'lowpass'; ear.low.frequency.value = 20000; out.connect(ear.low).connect(c).connect(soft).connect(ctx.destination);
-    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const len = Math.round(ctx.sampleRate * 0.75), ir = ctx.createBuffer(2, len, ctx.sampleRate); for (let k = 0; k < 2; k++) { const q = ir.getChannelData(k); let soft = 0; for (let i = 0; i < len; i++) { const t = i / len; soft += (Math.random() * 2 - 1 - soft) * (0.75 - 0.6 * t); q[i] = soft * (1 - t) ** 4 * (i < 400 ? i / 400 : 1); } }
-    room = ctx.createConvolver(); room.buffer = ir; const g = ctx.createGain(); g.gain.value = 0.55; room.connect(g).connect(out); hum();
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ctx = new A({ latencyHint: 'interactive' }); const eq = (type, f, gain = 0, q = 0.7) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.gain.value = gain; n.Q.value = q; return n; };
+    out = ctx.createGain(); out.gain.value = volume; out.connect(ctx.destination); flat = ctx.createGain(); flat.gain.value = 0.5; flat.connect(out);
+    // a small microphone under a clip: no deep bass, a bit sharp, and it overloads and turns itself down when a gun goes off
+    air = ctx.createGain(); ear.low = eq('lowpass', 20000); const drive = ctx.createWaveShaper(), hold = ctx.createDynamicsCompressor(), end = ctx.createWaveShaper(), up = ctx.createGain();
+    const bend = (k) => Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 4 * k) / k), clip = Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i / 1024 - 1) * 1.5) * 0.95);
+    const into = ctx.createGain(); into.gain.value = 0.25; drive.curve = bend(1.1); drive.oversample = '2x'; hold.threshold.value = -12; hold.knee.value = 8; hold.ratio.value = 4; hold.attack.value = 0.003; hold.release.value = 0.32; up.gain.value = 1.15; end.curve = clip;
+    air.connect(ear.low).connect(eq('highpass', 70)).connect(eq('peaking', 2700, 2.5, 0.8)).connect(eq('lowpass', 13000)).connect(into).connect(drive).connect(hold).connect(up).connect(end).connect(out);
+    rooms = {}; for (const [name, ir, gain] of [['small', echo(3, 3.4, 2.7, 0.78, 0.42), 0.8], ['mid', echo(7.5, 7, 2.8, 0.76, 0.6), 0.75], ['big', echo(15, 9, 2.9, 0.82, 1.05), 0.8], ['yard', street(), 0.6]]) { const c = ctx.createConvolver(), g = ctx.createGain(); c.buffer = ir; g.gain.value = gain; c.connect(g).connect(air); rooms[name] = c; }
+    loading.then(nightfall);
   }
   ctx.resume?.();
 }
-export const setVolume = (v) => { volume = v; if (out) out.gain.value = v; };
-export function listen(x, y, z, yaw, world, stun) { Object.assign(ear, { x, y, z, yaw, world }); if (ctx && Math.abs(stun - ear.stun) > 0.02) { ear.stun = stun; ear.low.frequency.setTargetAtTime(stun > 0.1 ? 500 : 20000, ctx.currentTime, 0.12); } }
-function hum() { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 170; g.gain.value = 0.03; s.connect(f).connect(g).connect(out); s.start(); }
-
-/** Where a sound goes: panned, dulled, a bit of room. at: null for something in your own hands. */
-function place(at, loud, reach) {
-  const g = ctx.createGain(); if (!at) { g.gain.value = loud; g.connect(out); const w = ctx.createGain(); w.gain.value = 0.35; g.connect(w).connect(room); return g; }
-  const dx = at.x - ear.x, dy = (at.y ?? 1) - ear.y, dz = at.z - ear.z, d = Math.hypot(dx, dy, dz); if (d > reach * 2.2) return null;
-  let walls = 0; if (ear.world && d > 1) { let o = { x: ear.x, y: ear.y, z: ear.z }, left = d; const u = [dx / d, dy / d, dz / d]; for (let k = 0; k < 4 && left > 0.2; k++) { const h = ear.world.ray(o.x, o.y, o.z, ...u, left - 0.1, true); if (!h) break; walls++; const s = h.t + 0.35; o = { x: o.x + u[0] * s, y: o.y + u[1] * s, z: o.z + u[2] * s }; left -= s; } }
-  g.gain.value = (loud / (1 + (d / reach) ** 1.6 * 4)) * 0.75 ** walls; const f = ctx.createBiquadFilter(), p = ctx.createStereoPanner(), side = dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw), ahead = -(dx * Math.sin(ear.yaw) + dz * Math.cos(ear.yaw)); f.type = 'lowpass'; f.frequency.value = Math.max(260, (17000 / (1 + d * 0.09)) * 0.42 ** walls * (ahead < 0 ? 0.65 : 1)); p.pan.value = Math.max(-0.92, Math.min(0.92, side / (d + 0.6)));
-  g.connect(f).connect(p).connect(out); const w = ctx.createGain(); w.gain.value = 0.3 + Math.min(0.6, d * 0.03); p.connect(w).connect(room); return g;
+/** Crickets and wind, behind the walls when you are indoors. */
+function nightfall() {
+  if (!banks.night) return; const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 600; g.gain.value = 0; f.connect(g).connect(air);
+  for (const [name, gain] of [['crickets', 0.1], ['wind', 0.5]]) { const s = round(name), v = ctx.createGain(); v.gain.value = gain; s.connect(v).connect(f); s.start(0, s.loopStart); }
+  night = { f, g };
 }
-function hiss(to, t, type, from, end, q, loud, len, attack = 0.001) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; s.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(from, t); if (end !== from) f.frequency.exponentialRampToValueAtTime(end, t + len); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(loud, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + len); s.connect(f).connect(g).connect(to); s.start(t, Math.random()); s.stop(t + attack + len + 0.02); }
-function tone(to, t, type, from, end, loud, len, attack = 0.001) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(from, t); if (end !== from) o.frequency.exponentialRampToValueAtTime(end, t + len); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(loud, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + len); o.connect(g).connect(to); o.start(t); o.stop(t + attack + len + 0.02); }
-const vary = (v, k = 0.08) => v * (1 + (Math.random() - 0.5) * 2 * k);
-const click = (g, t, f, l = 0.5) => { hiss(g, t, 'bandpass', vary(f), f, 3, l, 0.018); tone(g, t, 'square', vary(f * 0.45), f * 0.3, l * 0.12, 0.02); };
-const S = {
-  shutter: [0.4, 5, (g, t) => { click(g, t, 3200, 0.5); tone(g, t + 0.05, 'sine', 1250, 1250, 0.2, 0.09, 0.005); tone(g, t + 0.13, 'sine', 1680, 1680, 0.2, 0.12, 0.005); }], static: [0.4, 6, (g, t) => { hiss(g, t, 'highpass', 1500, 2600, 0.5, 0.6, 0.6, 0.004); click(g, t, 900, 0.6); }],
-  rifle: [1.0, 26, (g, t) => { hiss(g, t, 'highpass', 1600, 900, 0.5, 1.1, 0.035); hiss(g, t, 'bandpass', vary(900), 260, 0.6, 1.8, 0.13); tone(g, t, 'sine', vary(165), 42, 1.4, 0.11); hiss(g, t + 0.03, 'lowpass', 1400, 200, 0.5, 0.5, 0.35, 0.01); }],
-  smg: [0.72, 18, (g, t) => { hiss(g, t, 'highpass', 2200, 1400, 0.5, 0.7, 0.025); hiss(g, t, 'bandpass', vary(1200), 420, 0.8, 1.3, 0.08); tone(g, t, 'sine', vary(190), 60, 0.8, 0.07); }],
-  shotgun: [1.2, 28, (g, t) => { hiss(g, t, 'highpass', 1100, 600, 0.5, 1.2, 0.05); hiss(g, t, 'lowpass', 2600, 180, 0.6, 2.2, 0.28); tone(g, t, 'sine', vary(120), 32, 1.9, 0.2); click(g, t + 0.27, 1500, 0.5); click(g, t + 0.4, 1900, 0.5); }],
-  pistol: [0.85, 22, (g, t) => { hiss(g, t, 'highpass', 1900, 1200, 0.5, 0.9, 0.03); hiss(g, t, 'bandpass', vary(1000), 300, 0.7, 1.6, 0.11); tone(g, t, 'sine', vary(180), 48, 1.2, 0.09); }],
-  heavy: [1.15, 30, (g, t) => { hiss(g, t, 'highpass', 1300, 700, 0.5, 1.2, 0.045); hiss(g, t, 'bandpass', vary(720), 190, 0.6, 2.1, 0.19); tone(g, t, 'sine', vary(140), 34, 1.8, 0.17); hiss(g, t + 0.04, 'lowpass', 1200, 160, 0.5, 0.7, 0.5, 0.01); }],
-  hush: [0.42, 9, (g, t) => { hiss(g, t, 'bandpass', vary(1500), 500, 0.8, 1.0, 0.06); hiss(g, t, 'lowpass', 700, 200, 0.7, 0.8, 0.07); click(g, t + 0.03, 2300, 0.4); }],
-  flash: [1.6, 34, (g, t) => { hiss(g, t, 'highpass', 2200, 1100, 0.5, 2, 0.06); hiss(g, t, 'lowpass', 4200, 160, 0.6, 2, 0.32); tone(g, t, 'sine', 150, 40, 1.8, 0.2); }],
-  hiss: [0.6, 11, (g, t) => { hiss(g, t, 'bandpass', 3200, 2300, 0.7, 0.8, 1.9, 0.04); hiss(g, t, 'lowpass', 800, 400, 0.6, 0.4, 0.8, 0.05); }], spray: [0.8, 11, (g, t) => { hiss(g, t, 'bandpass', 1900, 1500, 0.5, 1.2, 0.9, 0.05); hiss(g, t, 'highpass', 4200, 3600, 0.6, 0.6, 0.9, 0.05); }],
-  dry: [0.5, 5, (g, t) => click(g, t, 2600)], swap: [0.35, 4, (g, t) => { hiss(g, t, 'bandpass', 900, 1700, 0.8, 0.4, 0.1, 0.02); click(g, t + 0.15, 1800, 0.4); }],
-  reload: [0.5, 6, (g, t) => { hiss(g, t, 'bandpass', 700, 1100, 1, 0.25, 0.12, 0.03); click(g, t + 0.35, 1500, 0.7); click(g, t + 1.15, 1100, 0.8); tone(g, t + 1.15, 'sine', 160, 90, 0.35, 0.05); click(g, t + 1.62, 2100, 0.7); }],
-  wood: [0.3, 5, (g, t) => { tone(g, t, 'sine', vary(105, 0.15), 55, 0.75, 0.07); hiss(g, t, 'bandpass', vary(420, 0.2), 200, 1.2, 0.3, 0.05); if (Math.random() < 0.06) tone(g, t + 0.05, 'sawtooth', vary(260), 190, 0.03, 0.22, 0.05); }],
-  tile: [0.3, 5, (g, t) => { hiss(g, t, 'bandpass', vary(1500, 0.2), 700, 1.2, 0.4, 0.03); tone(g, t, 'sine', vary(150), 80, 0.4, 0.04); }], soft: [0.2, 4, (g, t) => hiss(g, t, 'lowpass', vary(420), 180, 0.7, 0.7, 0.08, 0.008)], grass: [0.26, 4.5, (g, t) => { hiss(g, t, 'bandpass', vary(2400, 0.2), 1500, 0.6, 0.22, 0.09, 0.015); hiss(g, t, 'lowpass', 300, 160, 0.6, 0.5, 0.06); }],
-  plaster: [0.4, 9, (g, t) => { hiss(g, t, 'bandpass', vary(700, 0.25), 300, 0.8, 0.9, 0.06); hiss(g, t + 0.05, 'highpass', 2600, 2000, 0.6, 0.12, 0.2, 0.03); }], hard: [0.35, 9, (g, t) => { hiss(g, t, 'highpass', vary(2600, 0.2), 1500, 0.8, 0.8, 0.03); if (Math.random() < 0.3) tone(g, t, 'sine', vary(2600, 0.3), vary(1100, 0.3), 0.12, 0.2); }], steel: [0.45, 12, (g, t) => { for (const f of [820, 1370, 2210, 3170]) tone(g, t, 'sine', vary(f, 0.05), f, 0.22, 0.28); hiss(g, t, 'highpass', 3000, 2000, 0.6, 0.5, 0.02); }],
-  flesh: [0.5, 7, (g, t) => { hiss(g, t, 'lowpass', 900, 240, 0.8, 0.9, 0.06); tone(g, t, 'sine', 130, 60, 0.5, 0.06); }], hit: [0.35, 5, (g, t) => tone(g, t, 'triangle', 1500, 1250, 0.35, 0.04)], head: [0.45, 5, (g, t) => { tone(g, t, 'triangle', 2300, 2100, 0.4, 0.09); tone(g, t + 0.05, 'triangle', 3100, 3000, 0.25, 0.1); }], ow: [0.7, 5, (g, t) => { tone(g, t, 'sine', 95, 45, 1, 0.12); hiss(g, t, 'lowpass', 600, 200, 0.6, 0.5, 0.08); }],
-  swing: [0.35, 5, (g, t) => hiss(g, t, 'bandpass', 420, 1300, 0.9, 0.6, 0.14, 0.05)], stuck: [1.0, 18, (g, t) => { tone(g, t, 'sine', 120, 48, 1.6, 0.16); hiss(g, t, 'lowpass', 1400, 260, 0.7, 1.2, 0.09); hiss(g, t + 0.03, 'bandpass', 2100, 1200, 2, 0.3, 0.12); }], door: [1.2, 22, (g, t) => { tone(g, t, 'sine', 130, 42, 1.7, 0.2); hiss(g, t, 'lowpass', 2600, 300, 0.6, 1.6, 0.16); for (let k = 0; k < 6; k++) hiss(g, t + Math.random() * 0.12, 'bandpass', vary(1800, 0.4), 900, 4, 0.6, 0.03); tone(g, t + 0.5, 'sine', 90, 38, 1.8, 0.24); hiss(g, t + 0.5, 'lowpass', 1100, 160, 0.6, 1.3, 0.2); }],
-  crash: [0.7, 14, (g, t) => { for (let k = 0; k < 5; k++) hiss(g, t + k * 0.035 * Math.random() * 2, 'bandpass', vary(620, 0.4), 260, 0.9, 0.8, 0.07); hiss(g, t + 0.1, 'highpass', 2200, 1700, 0.6, 0.18, 0.5, 0.05); }], glass: [0.8, 18, (g, t) => { hiss(g, t, 'highpass', 3500, 2600, 0.7, 1.0, 0.09); for (let k = 0; k < 16; k++) tone(g, t + 0.02 + Math.random() ** 1.5 * 0.7, 'sine', 2400 + Math.random() * 5200, 2300 + Math.random() * 4000, 0.13, 0.06 + Math.random() * 0.12); }],
-  boom: [1.7, 45, (g, t) => { hiss(g, t, 'lowpass', 5200, 90, 0.5, 2.8, 0.7); tone(g, t, 'sine', 95, 24, 3, 0.6); hiss(g, t, 'highpass', 1500, 700, 0.5, 1.3, 0.07); for (let k = 0; k < 14; k++) hiss(g, t + 0.25 + Math.random() * 1.2, 'bandpass', vary(900, 0.5), 400, 1.4, 0.35, 0.05); }], chirp: [0.75, 24, (g, t) => { tone(g, t, 'square', 3150, 3150, 0.16, 0.075); tone(g, t, 'sine', 3180, 3120, 0.5, 0.085); }], beep: [0.35, 9, (g, t) => tone(g, t, 'square', 1900, 1900, 0.25, 0.06)], clink: [0.4, 8, (g, t) => { tone(g, t, 'sine', vary(1900), 1700, 0.35, 0.07); tone(g, t, 'sine', vary(3300), 3100, 0.2, 0.05); }],
-  drill: [0.5, 12, (g, t) => { for (let k = 0; k < 4; k++) { tone(g, t + k * 0.6, 'sawtooth', 120, 310, 0.35, 0.38, 0.06); hiss(g, t + k * 0.6, 'bandpass', 1700, 2600, 2, 0.3, 0.38, 0.06); } }], thunk: [0.8, 12, (g, t) => { tone(g, t, 'sine', 140, 60, 1, 0.12); for (const f of [520, 910]) tone(g, t, 'sine', f, f, 0.3, 0.35); }], firstaid: [0.4, 5, (g, t) => { click(g, t, 1300, 0.6); hiss(g, t + 0.1, 'bandpass', 3000, 4500, 1, 0.3, 0.35, 0.05); hiss(g, t + 0.7, 'bandpass', 2600, 4200, 1, 0.3, 0.3, 0.05); }], spikes: [0.5, 9, (g, t) => { for (let k = 0; k < 10; k++) tone(g, t + Math.random() * 0.25, 'triangle', vary(2100, 0.35), 1500, 0.25, 0.025); }], camera: [0.3, 6, (g, t) => { tone(g, t, 'sine', 900, 900, 0.3, 0.05); tone(g, t + 0.09, 'sine', 1350, 1350, 0.3, 0.07); }], tick: [0.28, 9, (g, t) => click(g, t, 3100, 0.7)], jump: [0.3, 5, (g, t) => hiss(g, t, 'bandpass', 500, 900, 0.7, 0.5, 0.16, 0.05)], land: [0.5, 9, (g, t) => { tone(g, t, 'sine', 100, 45, 1.1, 0.1); hiss(g, t, 'lowpass', 700, 200, 0.6, 0.6, 0.07); }], fall: [0.6, 10, (g, t) => { tone(g, t + 0.45, 'sine', 85, 38, 1.3, 0.16); hiss(g, t + 0.45, 'lowpass', 600, 170, 0.6, 0.8, 0.12); }],
-  go: [0.6, 5, (g, t) => { tone(g, t, 'sawtooth', 58, 55, 0.45, 1.5, 0.03); tone(g, t, 'sine', 116, 110, 0.5, 1.3, 0.02); }], win: [0.6, 5, (g, t) => { for (const [k, f] of [220, 277, 330, 440].entries()) tone(g, t + k * 0.12, 'triangle', f, f, 0.32, 1.3, 0.02); }], lose: [0.6, 5, (g, t) => { for (const [k, f] of [220, 208, 165, 110].entries()) tone(g, t + k * 0.16, 'triangle', f, f * 0.98, 0.32, 1.2, 0.02); }], ui: [0.22, 5, (g, t) => click(g, t, 1700, 0.6)],
-};
-let busy = 0;
-export function play(name, at = null, loud = 1) { if (!ctx || ctx.state !== 'running' || document.hidden) return; const s = S[name]; if (!s) return; const now = ctx.currentTime; if (busy > 34) return; const g = place(at, s[0] * loud, s[1]); if (!g || g.gain.value < 0.004) return; busy++; setTimeout(() => { busy--; }, 350); s[2](g, now + 0.002); }
+function round(name) { const k = pick(name), s = ctx.createBufferSource(); s.buffer = k.buffer; s.loop = true; s.loopStart = k.from; s.loopEnd = k.from + k.length; return s; }
+export const setVolume = (v) => { volume = v; if (out) out.gain.value = v; };
+/** Where the microphone is. stun: ears ringing, seconds left. */
+export function listen(x, y, z, yaw, world, stun) {
+  Object.assign(ear, { x, y, z, yaw, world }); if (!ctx) return; const now = ctx.currentTime; ear.space = spaceAt(x, y - 0.3, z);
+  if (night) { const outside = ear.space === 'yard'; night.g.gain.setTargetAtTime(outside ? 0.2 : 0.09, now, 0.35); night.f.frequency.setTargetAtTime(outside ? 9000 : 520, now, 0.35); }
+  if (Math.abs(stun - ear.stun) > 0.02) {
+    ear.stun = stun; ear.low.frequency.setTargetAtTime(stun > 0.1 ? 420 : 20000, now, stun > 0.1 ? 0.03 : 0.5);
+    if (!ring) { ring = ctx.createGain(); ring.gain.value = 0; for (const [f, v] of [[4130, 1], [6270, 0.4]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = v; o.connect(g).connect(ring); o.start(); } ring.connect(out); }
+    ring.gain.setTargetAtTime(Math.min(0.05, stun * 0.03), now, 0.08);
+  }
+}
+/** Nobody is playing: the night goes quiet. */
+export function rest() { if (night) night.g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); if (ring) { ring.gain.setTargetAtTime(0, ctx.currentTime, 0.1); ear.stun = 0; ear.low.frequency.setTargetAtTime(20000, ctx.currentTime, 0.1); } }
 
-/** The little motor of the drone you drive, louder as it goes faster. null switches it off. */
+// ---------- How a sound gets to you ----------
+const maps = new WeakMap();
+/** Every opening and staircase, and which two rooms it joins ('out' for outdoors). */
+function plan(world) {
+  let p = maps.get(world); if (p) return p; const id = (x, z, y) => roomAt(x, z, y)?.id ?? 'out'; p = { gaps: [], at: -9, x: NaN, y: 0, z: 0 };
+  for (const o of world.openings) { const y = o.y + 0.5, s = 0.45, x = o.axis === 'x'; p.gaps.push({ o, x: o.x, z: o.z, y: o.y + (o.y0 + o.y1) / 2, a: x ? id(o.x, o.at - s, y) : id(o.at - s, o.z, y), b: x ? id(o.x, o.at + s, y) : id(o.at + s, o.z, y) }); }
+  for (const s of world.stairs) { const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, foot = { e: [s.x0 - 0.3, mz], w: [s.x1 + 0.3, mz], s: [mx, s.z0 - 0.3], n: [mx, s.z1 + 0.3] }[s.up], head = { e: [s.x1 + 0.3, mz], w: [s.x0 - 0.3, mz], s: [mx, s.z1 + 0.3], n: [mx, s.z0 - 0.3] }[s.up]; if (foot) p.gaps.push({ o: null, x: mx, z: mz, y: s.y + STOREY * 0.6, a: id(...foot, s.y + 0.5), b: id(...head, s.y + STOREY + 0.5) }); }
+  maps.set(world, p); return p;
+}
+/** What an opening costs a sound: nothing when it is open, a lot through a shut door, glass or boards. */
+const plug = (o) => (!o ? 0 : (o.door && !o.door.open ? 1 : 0) + (o.boards && !o.boards.open ? 0.8 : 0) + (o.pane && !o.pane.broken ? 0.8 : 0) + (o.type === 'slot' ? 0.6 : 0));
+/** The shortest way for sound from every opening to the ear. Worked out again when you have moved, or every so often. */
+function flood(world) {
+  const p = plan(world), now = ctx.currentTime; if (now - p.at < 0.35 && Math.hypot(p.x - ear.x, p.y - ear.y, p.z - ear.z) < 0.7) return p; Object.assign(p, { at: now, x: ear.x, y: ear.y, z: ear.z });
+  const home = roomAt(ear.x, ear.z, ear.y - 0.3)?.id ?? 'out', open = [], apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); p.home = home;
+  for (const g of p.gaps) { g.plug = plug(g.o); g.far = Infinity; g.done = false; if (g.a === home || g.b === home) { g.far = apart(g, ear) + g.plug * 7; g.stuff = g.plug; g.bends = 1; g.first = g; } open.push(g); }
+  for (;;) { let g = null; for (const q of open) if (!q.done && q.far < (g?.far ?? 60)) g = q; if (!g) break; g.done = true; for (const q of open) if (!q.done && (q.a === g.a || q.a === g.b || q.b === g.a || q.b === g.b)) { const d = g.far + apart(g, q) + q.plug * 7 + 1.5; if (d < q.far) { q.far = d; q.stuff = g.stuff + q.plug; q.bends = g.bends + 1; q.first = g.first; } } }
+  return p;
+}
+/** The best way round for a sound somewhere: how far it travels, what is in the way, and the opening it comes out of. */
+function around(at) { const p = flood(ear.world), room = roomAt(at.x, at.z, at.y - 0.3)?.id ?? 'out'; if (room === p.home) return null; let best = null; for (const g of p.gaps) if ((g.a === room || g.b === room) && g.far < Infinity) { const d = g.far + Math.hypot(g.x - at.x, g.y - at.y, g.z - at.z); if (!best || d < best.d) best = { d, stuff: g.stuff, bends: g.bends, gap: g.first }; } return best; }
+/** Walls and floors in a straight line. */
+function walls(at, d) { let n = 0; if (!ear.world || d < 0.8) return 0; let { x, y, z } = ear, left = d; const u = [(at.x - x) / d, (at.y - y) / d, (at.z - z) / d]; for (let k = 0; k < 4 && left > 0.25; k++) { const h = ear.world.ray(x, y, z, ...u, left - 0.15, true); if (!h) break; n += h.kind === 'glass' ? 0.6 : h.kind === 'box' ? 0.4 : h.kind === 'floor' || h.kind === 'ceiling' ? 1.4 : 1; const s = h.t + 0.35; x += u[0] * s; y += u[1] * s; z += u[2] * s; left -= s; } return n; }
+
+let busy = 0;
+/** One way in for a sound: from a direction, this loud and this dull, with the echo of the room it was made in. */
+function lane(p, gain, dull, wet, space) {
+  const g = ctx.createGain(), f = ctx.createBiquadFilter(), dx = p.x - ear.x, dy = p.y - ear.y, dz = p.z - ear.z, d = Math.hypot(dx, dy, dz) || 1, c = Math.cos(ear.yaw), s = Math.sin(ear.yaw), n = ctx.createPanner(), k = Math.min(1, d / 0.7), pos = [((dx * c - dz * s) / d) * k, (dy / d) * k, ((dx * s + dz * c) / d) * k - (1 - k)];
+  g.gain.value = gain; f.type = 'lowpass'; f.frequency.value = clamp(dull, 180, 20000); f.Q.value = 0.4; n.panningModel = busy < 22 ? 'HRTF' : 'equalpower'; n.rolloffFactor = 0; if (n.positionX) { n.positionX.value = pos[0]; n.positionY.value = pos[1]; n.positionZ.value = pos[2]; } else n.setPosition(...pos);
+  g.connect(f); f.connect(n).connect(air); const w = ctx.createGain(); w.gain.value = wet; f.connect(w).connect(rooms[space]); return g;
+}
+/** Where a sound goes. at: null for something in your own hands. reach: metres until it is a good deal quieter. Returns { to, far, shut } or null when it can't be heard. */
+function place(at, loud, reach) {
+  if (!at) { const g = ctx.createGain(), w = ctx.createGain(); g.gain.value = loud; w.gain.value = ear.space === 'yard' ? 0.45 : 0.5; g.connect(air); g.connect(w).connect(rooms[ear.space]); return { to: g, far: 0, shut: 0 }; }
+  const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z); if (d > reach * 2.4) return null;
+  const fade = (m) => loud / (1 + (m / reach) ** 1.6 * 4), n = walls(at, d), space = spaceAt(at.x, at.y - 0.3, at.z), to = ctx.createGain(); let any = 0;
+  const g = fade(d) * 0.48 ** n; if (g > 0.004) { any = g; const l = lane(at, g, (19000 / (1 + d * 0.05)) * (n ? 0.2 * 0.45 ** (n - 1) : 1), 0.35 + Math.min(0.5, d * 0.03), space); to.connect(l); }
+  if (n && ear.world) { const r = around(at); if (r) { const h = fade(r.d) * 0.86 ** r.bends * 0.55 ** r.stuff; if (h > 0.004) { const l = lane(r.gap, h, ((15000 / (1 + r.d * 0.05)) * 0.72 ** r.bends) * 0.3 ** r.stuff, 0.6 + Math.min(0.5, r.d * 0.03), space); to.connect(l); any = Math.max(any, h); } } }
+  return any ? { to, far: d, shut: n } : null;
+}
+
+// ---------- What there is to hear ----------
+// name: [how loud, metres, [take, gain, seconds later, speed, how much the speed varies], ...]
+const S = {
+  wood: [0.3, 5, ['wood', 1, 0, 1, 0.07], ['cloth', 0.1, 0.02, 1, 0.15]], tile: [0.2, 5, ['tile', 1, 0, 0.95, 0.07], ['cloth', 0.12, 0.02, 1, 0.15]], soft: [0.24, 4, ['soft', 1, 0, 1, 0.08], ['cloth', 0.14, 0.02, 1, 0.15]], grass: [0.17, 4.5, ['grass', 1, 0, 1, 0.08], ['cloth', 0.12, 0.02, 1, 0.15]],
+  dry: [0.22, 5, ['dry', 1, 0, 1, 0.03]], torch: [0.14, 5, ['click', 1, 0, 1.2, 0.04]], swap: [0.22, 4, ['cloth', 1, 0, 1, 0.1], ['strap', 0.35, 0.1, 1, 0.1], ['safety', 0.4, 0.26, 1, 0.05]], rope: [0.3, 5, ['cloth', 1, 0, 0.9, 0.1], ['strap', 0.7, 0.05, 1, 0.1]],
+  plaster: [0.5, 9, ['plaster', 1, 0, 1, 0.12]], hard: [0.4, 9, ['hard', 1, 0, 0.95, 0.14]], steel: [0.5, 12, ['steel', 1, 0, 1, 0.1]], flesh: [0.55, 7, ['flesh', 1, 0, 1, 0.08]], hurt: [0.6, 5, ['hurt', 1, 0, 1, 0.06], ['grunt', 0.3, 0.05, 0.94, 0.05]], fall: [0.55, 10, ['grunt', 0.35, 0, 0.9, 0.06], ['cloth', 0.4, 0.15, 0.9, 0.1], ['body', 1, 0.45, 1, 0.06]],
+  scuff: [0.3, 6, ['scuff', 1, 0, 1, 0.08]], swing: [0.3, 5, ['swing', 0.8, 0.02, 0.9, 0.08], ['cloth', 0.7, 0, 1.1, 0.1]], boot: [0.95, 20, ['boot', 1, 0, 1, 0.06]], strain: [0.8, 16, ['strain', 1, 0, 1, 0.08]], splinter: [0.95, 18, ['splinter', 1, 0, 1, 0.07], ['strain', 0.6, 0.02, 0.9, 0.06]], burst: [1.25, 24, ['burst', 1, 0, 1, 0.05], ['splinter', 0.7, 0.01, 0.92, 0.05]], slam: [1.1, 20, ['slam', 1, 0, 0.94, 0.04]],
+  hammer: [0.6, 14, ['hammer', 1, 0, 1, 0.05]], crash: [0.85, 15, ['crash', 1, 0, 1, 0.08]], crack: [0.8, 14, ['crack', 1, 0, 1, 0.08]], glass: [0.8, 18, ['glass', 1, 0, 1, 0.05]],
+  boom: [2.4, 48, ['boom', 1, 0, 1, 0.04]], flash: [2.1, 38, ['flash', 1, 0, 1, 0.04]], hiss: [0.4, 11, ['hiss', 1, 0, 1, 0.03]], spray: [0.55, 11, ['spray', 1, 0, 1, 0.03]],
+  clink: [0.3, 8, ['clink', 1, 0, 1, 0.08]], thunk: [0.6, 12, ['thunk', 1, 0, 1, 0.05]], drill: [0.45, 13, ['drill', 1, 0, 1, 0.02]], firstaid: [0.35, 5, ['aid', 1, 0, 1, 0.03]], spikes: [0.35, 9, ['nails', 1, 0, 1, 0.08]], camera: [0.25, 6, ['latch', 1, 0, 1.1, 0.03], ['click', 0.6, 0.3, 1, 0.03]], tick: [0.3, 9, ['click', 1, 0, 1, 0.05], ['strap', 0.4, 0.12, 1, 0.08]],
+  jump: [0.32, 5, ['cloth', 1, 0, 1, 0.1], ['strap', 0.4, 0.1, 1, 0.1]], land: [0.6, 9, ['land', 1, 0, 1, 0.06]], drone: [0.16, 7, ['clink', 0.6, 0, 1.5, 0.08], ['land', 0.5, 0, 1.8, 0.08]], shutter: [0.3, 5, ['shutter', 1, 0, 1, 0]], static: [0.35, 6, ['radio', 1, 0, 1, 0.05], ['radio', 0.7, 0.28, 0.9, 0.05], ['steel', 1, 0, 1, 0.05]],
+};
+// Only for you, straight from the speakers: the radio on your shoulder and the menu.
+const RADIO = { go: [['click', 0.5, 0], ['radio', 0.3, 0.03], ['click', 0.4, 0.34]], win: [['click', 0.5, 0], ['radio', 0.28, 0.03], ['click', 0.4, 0.34], ['radio', 0.2, 0.5], ['click', 0.4, 0.8]], lose: [['click', 0.5, 0], ['radio', 0.28, 0.03], ['radio', 0.2, 0.33], ['click', 0.3, 0.64]], ui: [['click', 0.35, 0]], spotted: [['click', 0.5, 0], ['radio', 0.16, 0.02]] };
+// The two that really are electronic: a smoke alarm with a dying battery, and a timer.
+const BEEPS = { chirp: [0.3, 24, [[3150, 0.085, 0.8], [6300, 0.085, 0.16], [9450, 0.085, 0.12]]], beep: [0.22, 9, [[2050, 0.055, 0.7], [4100, 0.055, 0.2]]] };
+
+const ready = () => ctx && ctx.state === 'running' && !document.hidden;
+function count(seconds) { busy++; setTimeout(() => { busy--; }, Math.min(1, seconds) * 1000); }
+/** Plays a sound by name. at: where, or null for your own. Unknown names are silent. */
+export function play(name, at = null, loud = 1, wait = 0) {
+  if (!ready()) return; const now = ctx.currentTime + 0.002 + wait;
+  if (RADIO[name]) { for (const [take, gain, later] of RADIO[name]) start(flat, take, now + later, gain * loud, 1); return; }
+  const b = BEEPS[name], s = b ?? S[name]; if (!s || (busy > 44 && s[0] * loud < 0.9)) return;
+  const p = place(at, s[0] * loud, s[1]); if (!p) return;
+  if (b) { for (const [f, len, v] of b[2]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(v, now + 0.002); g.gain.setValueAtTime(v, now + len); g.gain.linearRampToValueAtTime(0, now + len + 0.004); o.connect(g).connect(p.to); o.start(now); o.stop(now + len + 0.01); } count(0.1); return; }
+  let len = 0; for (const [take, gain, later, rate, k] of s.slice(2)) len = Math.max(len, later + start(p.to, take, now + later, gain, rate * vary(k))); count(len + wait);
+}
+
+const LOUD = { rifle: 2.1, lmg: 2.3, smg: 1.7, autopistol: 1.6, pistol: 1.8, revolver: 2.3, shotgun: 2.6, marksman: 2.7 }, FAR = { rifle: 32, lmg: 34, smg: 27, autopistol: 26, pistol: 28, revolver: 34, shotgun: 36, marksman: 38 };
+/** A shot. id: which gun. at: null for your own. floor: what the empty case lands on. */
+export function shot(id, quiet, at = null, floor = null) {
+  if (!ready()) return; const now = ctx.currentTime + 0.001, small = id === 'smg' || id === 'autopistol' || id === 'pistol', p = place(at, quiet ? (small ? 0.5 : 0.62) : LOUD[id] ?? 2, quiet ? 9 : FAR[id] ?? 30); if (!p) return;
+  if (quiet) count(start(p.to, small ? 'hush_small' : 'hush', now, 1, vary(0.03)));
+  else { // from far away it is another sound: less crack, more of the neighbourhood
+    const k = at ? clamp((p.far - 7) / 24 + (p.shut ? 0.25 : 0), 0, 1) : 0; if (k < 0.98) start(p.to, id, now, Math.sqrt(1 - k), vary(0.025)); if (k > 0.02) start(p.to, id + '_far', now, Math.sqrt(k), vary(0.025)); else if (ear.space === 'yard') start(p.to, id + '_far', now, 0.3, vary(0.025)); count(0.6);
+  }
+  if (id === 'shotgun') start(p.to, 'pump', now + 0.24, at ? 0.12 : 0.1, 1);
+  if (id !== 'revolver' && (floor === 'wood' || floor === 'tile') && p.far < 7 && busy < 34) { const c = place(at, floor === 'tile' ? 0.09 : 0.06, 4); if (c) start(c.to, 'casing', now + (id === 'shotgun' ? 0.75 : 0.42) + Math.random() * 0.2, 1, (id === 'shotgun' ? 0.45 : small ? 1.1 : 0.9) * vary(0.1)); }
+}
+/** A bullet going past your head: the crack comes before the bang. at: where it was nearest. */
+export function snap(at, near) { if (!ready()) return; const p = place(at, 1.1 * (1 - near / 2.4), 8); if (p) start(p.to, 'snap', ctx.currentTime, 1, vary(0.12)); }
+// When the magazine comes out and goes in and the bolt goes home, as a part of the whole reload. They follow the hands in js/hands.js.
+const STEPS = { usual: [['cloth', 0.02, 0.35], ['out', 0.17, 1], ['in', 0.655, 1.1], ['bolt', 0.81, 1.1]], revolver: [['cloth', 0.02, 0.35], ['out', 0.15, 1], ['in', 0.42, 0.5], ['in', 0.52, 0.5], ['in', 0.62, 0.5], ['bolt', 0.8, 1.1]], shotgun: [['cloth', 0.02, 0.35], ['in', 0.1, 0.8], ['in', 0.31, 0.8], ['in', 0.52, 0.8], ['in', 0.7, 0.8], ['pump', 0.86, 1]] };
+/** Reloading. still(): is it still going on? where(): the place, or null for your own. */
+export function reload(id, time, still, where) {
+  for (const [what, t, gain] of STEPS[id] ?? STEPS.usual) setTimeout(() => { if (!still() || !ready()) return; const p = place(where(), 0.34 * gain, 6); if (p) count(start(p.to, what === 'cloth' || what === 'pump' ? what : `${id}_${what}`, ctx.currentTime, 1, vary(0.03))); }, t * time * 1000);
+}
+
+/** The motors of the drone you drive, higher as it goes faster. null switches them off. */
 let motor = null;
 export function whirr(speed) {
-  if (!ctx) return; if (speed === null) { if (motor) { motor.g.gain.setTargetAtTime(0, ctx.currentTime, 0.05); const m = motor; motor = null; setTimeout(() => m.o.forEach((o) => o.stop()), 400); } return; }
-  if (!motor) { const g = ctx.createGain(), f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500; g.gain.value = 0; const o = [1, 2.02].map((k) => { const q = ctx.createOscillator(); q.type = 'sawtooth'; q.frequency.value = 90 * k; q.connect(f); q.start(); return q; }); f.connect(g).connect(out); motor = { g, o, k: 1 }; }
-  motor.o.forEach((o, i) => o.frequency.setTargetAtTime((70 + speed * 62) * (i ? 2.02 : 1), ctx.currentTime, 0.06)); motor.g.gain.setTargetAtTime(speed > 0.15 ? 0.02 + speed * 0.012 : 0.004, ctx.currentTime, 0.08);
+  if (!ctx) return; const now = ctx.currentTime; if (speed === null) { if (motor) { const m = motor; motor = null; m.g.gain.setTargetAtTime(0, now, 0.05); m.s.stop(now + 0.4); } return; }
+  if (!motor) { if (!banks.night) return; const s = round('motor'), g = ctx.createGain(); g.gain.value = 0; s.connect(g).connect(air); s.start(0, s.loopStart); motor = { s, g }; }
+  motor.s.playbackRate.setTargetAtTime(0.55 + speed * 0.28, now, 0.07); motor.g.gain.setTargetAtTime(speed > 0.15 ? 0.05 + speed * 0.03 : 0, now, 0.07);
 }

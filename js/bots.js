@@ -2,6 +2,7 @@
 // have to turn before they can shoot. What they'd press comes out as the same input the player gives. No graphics here.
 import { roomAt, siteAt } from './map.js';
 import { DOOR, DUCK, VAULT } from './world.js';
+import { rescue } from './bleed.js';
 
 const gap = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const far = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, ((a.y ?? 0) - (b.y ?? 0)) * 1.4); // as match.js counts it
@@ -49,7 +50,7 @@ export class Brain {
     if (this.foe && this.sees) { this.seen += dt * (this.clearly ?? 1); this.lost = 0; this.last = { x: this.foe.x, y: this.foe.y, z: this.foe.z, at: m.time }; } else { this.seen = Math.max(0, this.seen - dt * 0.7); this.lost += dt; if (this.lost > 1.2) this.foe = null; }
     let goal = null; this.want = null; // want: where to look
     if (m.phase === 'prep') goal = f.team === 'defend' ? this.swat(k, dt) ? null : this.settleIn(k) : null;
-    else goal = f.team === 'attack' ? this.attack(k) : this.defend(k);
+    else { const help = rescue(this, k); goal = help !== undefined ? help : f.team === 'attack' ? this.attack(k) : this.defend(k); }
     if (this.foe && (this.sees || this.lost < 0.6)) this.fight(k, dt, goal); else { this.burst = 0; if (goal) this.go(goal, k, dt); this.idle(k); }
     if (f.rope && this.foe && this.sees) k.x = k.z = 0; // hold still to shoot
     if (!this.moving && !f.rope && !f.busy && !f.flat && !k.prone && !k.use) k.lean = this.peek();
@@ -281,7 +282,7 @@ export class Brain {
   // ---------- Getting about ----------
   go(goal, k, dt) {
     const { f, m } = this; this.moving = false;
-    if (f.vault || f.busy) return;
+    if (f.vault || (f.busy && f.busy.kind !== 'drag')) return;
     if (!this.way || this.wayWait <= 0 || !this.wayTo || far(goal, this.wayTo) > 0.6) {
       if (this.act && this.way && this.way[0]?.via && this.wayWait > -4) { /* halfway through a door or window: finish that first */ }
       else if (m.planned === m.time) { if (!this.way) return; } // somebody else is already working out a route this instant: one at a time keeps it smooth

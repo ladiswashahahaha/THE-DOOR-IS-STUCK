@@ -29,7 +29,7 @@ export class Hands {
   }
   fired(s) { this.cycle = 1; const k = s.pellets > 1 ? 2.2 : 1 + s.kick * 22, q = this.s; q.back.v = Math.min(130, q.back.v + 58 * k); q.up.v = Math.min(90, q.up.v + s.kick * 1500 + 7); q.side.v += (Math.random() - 0.5) * 34 * k; q.roll.v += (Math.random() - 0.5) * 5 * k; }
   draw(dt, turn, visible, time, off = null) {
-    const { f, group: g } = this; g.visible = !!f && visible && f.alive; if (this.arms) this.arms.group.visible = this.kit.visible = g.visible; if (!g.visible) return;
+    const { f, group: g } = this; g.visible = !!f && visible && f.alive; if (this.arms) this.arms.group.visible = this.kit.visible = g.visible; if (!g.visible) { for (const t of Object.values(this.tools ?? {})) t.visible = false; return; }
     const ads = smooth(f.ads), gun = this.guns[f.gun], id = gun.id, h = gun.fit.hip, small = gun.side, pace = Math.hypot(f.vx, f.vz), k = 1 - Math.exp(-11 * dt);
     this.show = Math.min(1, this.show + dt / 0.5);
     this.guns.forEach((q, n) => { q.m.visible = n === f.gun; });
@@ -43,7 +43,7 @@ export class Hands {
     if (load) { const o = heldAt(small, load.pose), j = load.jolt; x += o[0]; y += o[1] + j * 0.013; z += o[2] - j * 0.004; rx += o[3] + j * 0.035; ry += o[4]; rz += o[5] - j * 0.03; }
     const pump = id === 'shotgun' ? (load ? load.slide * 0.075 : f.wait > 0 && f.wait < 0.5 ? Math.sin(Math.min(1, (0.5 - f.wait) / 0.36) * Math.PI) * 0.075 : 0) : 0; lz += pump;
     // one gun goes down, the other comes up: the long one hangs from its strap, the short one lives at the hip
-    const C0 = swapping(f.change), off0 = f.change ? (f.change.done ? 1 - C0.out : C0.away) : 0; if (off0) { if (small) { x += off0 * 0.14; y -= off0 * 0.4; z += off0 * 0.3; rx -= off0 * 1.25; ry -= off0 * 0.1; } else { x -= off0 * 0.16; y -= off0 * 0.4; z += off0 * 0.06; rx -= off0 * 0.75; ry += off0 * 0.35; rz += off0 * 0.75; } }
+    const C0 = swapping(f.change), off0 = f.change ? (f.change.done ? 1 - C0.out : C0.away) : 0; if (off0) { if (small) { x += off0 * 0.16; y -= off0 * 0.3; z += off0 * 0.12; rx -= off0 * 1.0; rz -= off0 * 0.3; } else { x -= off0 * 0.13; y -= off0 * 0.27; z -= off0 * 0.02; rx -= off0 * 0.5; ry += off0 * 0.5; rz += off0 * 0.95; } }
     // kicking, planting, throwing
     const { wind, thrust } = blow(f.kick); if (f.kick) { if (f.kick.style === 'boot') { const w = Math.max(wind, thrust); x += w * 0.17; y -= w * 0.07 + thrust * 0.03; z += w * 0.1; rx += w * 0.95; ry -= w * 0.25; rz -= w * 0.3; } else { const w = Math.max(wind, thrust); x += w * 0.1 - thrust * 0.12; y += w * 0.03 + thrust * 0.1; z -= w * 0.12 + thrust * 0.26; ry += w * 1.5 + thrust * 0.75; rx += w * 0.25; rz += w * 0.2; } }
     const job = f.busy?.at ? f.busy : null, toss = tossing(f.toss); this.away = mix(this.away ?? 0, (f.busy && !job) ? 1 : 0, 1 - Math.exp(-14 * dt)); const a = this.away; this.slung = mix(this.slung ?? 0, job ? 1 : 0, 1 - Math.exp(-9 * dt)); const hang = Math.max(this.slung, toss?.home ?? 0); y -= hang * 0.36 + a * 0.17; z += hang * 0.1; x += a * 0.05 - hang * 0.05; rx -= a * 0.5 + hang * 0.45; rz += hang * 0.35;
@@ -58,7 +58,7 @@ export class Hands {
     // the arms follow: each palm to its place on the gun, or to whatever else it is doing
     g.updateMatrix(); const A = this.arms, T = this.held ??= { L: null, R: null }, vec = ([p, q, w]) => ({ at: new THREE.Vector3(...p), f: new THREE.Vector3(...q).normalize(), side: new THREE.Vector3(...w).normalize() }), open = load?.open ?? 0, arm = this.arm0 ??= new THREE.Matrix4(); crane(open, arm);
     const onGun = (h, m = null) => { const o = { at: h.at.clone(), f: h.f.clone(), side: h.side.clone(), grasp: h.grasp }; if (m) { o.at.applyMatrix4(m); o.f.transformDirection(m); o.side.transformDirection(m); } o.at.applyMatrix4(g.matrix); o.f.applyQuaternion(g.quaternion); o.side.applyQuaternion(g.quaternion); return o; };
-    const place = (n) => (n === 'guard' ? onGun({ at: holdOf('L', id).at.clone().add(t1.set(lx, ly, lz)), f: holdOf('L', id).f, side: holdOf('L', id).side, grasp: small ? 'hold' : 'guard' }) : places[n] ? onGun(places[n], id === 'revolver' ? arm : null) : { ...vec(BODY.pouch), grasp: 'hold' });
+    const place = (n) => (n === 'guard' ? onGun({ at: holdOf('L', id).at.clone().add(t1.set(lx, ly, lz)), f: holdOf('L', id).f, side: holdOf('L', id).side, grasp: small ? 'hold' : 'guard' }) : places[n] ? onGun(places[n], id === 'revolver' && !places[n].still ? arm : null) : { ...vec(BODY.pouch), grasp: 'hold' });
     const blend = (p, q, w) => { p.at.lerp(q.at, w); p.f.lerp(q.f, w); p.side.lerp(q.side, w); if (w > 0.5 && q.grasp) p.grasp = q.grasp; return p; }; let on = 0;
     const hand = { L: place('guard'), R: { ...onGun(holdOf('R', id)), grasp: 'grip' } }, { L, R } = hand;
     if (load) { const [from, to, w] = load.hand; Object.assign(L, place(from)); const up = to === 'pouch' || from === 'pouch' ? Math.sin(w * Math.PI) * 0.03 : 0; blend(L, place(to), w); L.at.x -= up; }
@@ -72,6 +72,7 @@ export class Hands {
     if (f.kick?.style === 'boot') { const w = Math.max(wind, thrust); blend(L, vec([[-0.5, -0.16 - thrust * 0.05, -0.3], [-0.5, 0.1, -0.85], [0.6, 0.7, 0]]), w); }
     if (f.vault) { const v = f.vault, u = Math.min(1, v.t), w = smooth(u / 0.18) * smooth((0.7 - u) / 0.2), p = t1.set((v.x + v.to.x) / 2 - Math.cos(f.yaw) * 0.2, Math.max(v.y, v.to.y) + 0.95, (v.z + v.to.z) / 2 + Math.sin(f.yaw) * 0.2); this.camera.worldToLocal(p); if (p.length() > 0.78) p.setLength(0.78); blend(L, { at: p.clone(), f: new THREE.Vector3(0.2, -0.3, -0.93), side: new THREE.Vector3(1, 0, 0.1), grasp: 'loose' }, w); }
     if (small && this.lower > 0.02 && !load) L.at.lerp(t1.set(-0.24, -0.42, -0.22), this.lower * (1 - ads));
+    A.look(Math.max(0, Math.sin(-this.camera.rotation.x)));
     for (const s of ['L', 'R']) { // a hand can only go so fast, so it never jumps from one thing to the next
       const h = hand[s], was = T[s]; h.f.normalize(); h.side.normalize(); if (was && dt < 0.2) { const d = h.at.distanceTo(was.at), most = 4.2 * dt; if (d > most + 0.012) { const w = most / d; h.at.lerpVectors(was.at, h.at, w); h.f.lerpVectors(was.f, h.f, w * 1.3 > 1 ? 1 : w * 1.3); h.side.lerpVectors(was.side, h.side, w * 1.3 > 1 ? 1 : w * 1.3); } } T[s] = { at: h.at.clone(), f: h.f.clone(), side: h.side.clone() }; A.put(s, h.at, h.f, h.side);
     }

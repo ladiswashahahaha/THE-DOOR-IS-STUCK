@@ -200,11 +200,11 @@ export class Match {
       case 'wedge': return { ...on(b.door.axis, b.door.at, b.door.t, mid(b.door), b.door.y + 0.06, 0.55), kneel: true };
       case 'rope': return { at: { x: b.rope.axis === 'x' ? b.rope.u : b.rope.face, y: f.y + 1.95, z: b.rope.axis === 'x' ? b.rope.face : b.rope.u } };
       case 'spikes': case 'camera': case 'tripwire': return { at: { x: b.spot.x, y: b.spot.y + 0.04, z: b.spot.z }, kneel: true };
-      case 'ram': { const s = this.ramSpot(f); return s ? { at: { ...s.at, y: f.y + 1.02 }, stand: { x: s.at.x + s.hit.nx * 0.98, z: s.at.z + s.hit.nz * 0.98 } } : {}; }
-      case 'extinguisher': return { at: ahead(0.5, 1.12) };
+      case 'ram': { const s = this.ramSpot(f); return s ? { at: { ...s.at, y: f.y + 1.2 }, stand: { x: s.at.x + s.hit.nx * 0.98, z: s.at.z + s.hit.nz * 0.98 } } : {}; }
+      case 'extinguisher': return { at: ahead(0.52, 1.36) };
       case 'plant': return { at: ahead(0.5, 0.06), kneel: true };
       case 'defuse': { const v = this.device, x = f.x - v.x, z = f.z - v.z, l = Math.hypot(x, z) || 1; return { at: { x: v.x, y: v.y + 0.06, z: v.z }, stand: { x: v.x + (x / l) * 0.55, z: v.z + (z / l) * 0.55 }, kneel: true }; }
-      case 'firstaid': { const o = this.team(f.team, true).filter((q) => q !== f && q.hp < q.max && apart(q, f) < 3).sort((a, c) => apart(a, f) - apart(c, f))[0]; return o ? { at: { ...o.chest }, stand: { x: o.x + ((f.x - o.x) / (apart(o, f) || 1)) * 0.62, z: o.z + ((f.z - o.z) / (apart(o, f) || 1)) * 0.62 } } : {}; }
+      case 'firstaid': { const o = this.team(f.team, true).filter((q) => q !== f && q.hp < q.max && apart(q, f) < 3).sort((a, c) => apart(a, f) - apart(c, f))[0]; return o ? { at: { x: o.chest.x + ((f.x - o.x) / (apart(o, f) || 1)) * 0.19, y: o.chest.y + 0.06, z: o.chest.z + ((f.z - o.z) / (apart(o, f) || 1)) * 0.19 }, stand: { x: o.x + ((f.x - o.x) / (apart(o, f) || 1)) * 0.62, z: o.z + ((f.z - o.z) / (apart(o, f) || 1)) * 0.62 } } : {}; }
       case 'mic': { const e = f.eye, hit = this.world.ray(e.x, e.y, e.z, d.x, 0, d.z, 0.9); return hit ? { at: { x: e.x + d.x * hit.t, y: f.y + 1.35, z: e.z + d.z * hit.t } } : { at: ahead(0.5, 1.3) }; }
     }
     return {};

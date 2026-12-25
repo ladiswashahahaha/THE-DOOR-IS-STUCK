@@ -2,9 +2,9 @@
 // reach for wherever the gun is, bodies give a little when hit, and whoever goes down falls like a body falls.
 import * as THREE from 'three';
 import { cloneRig } from 'three';
-import { FIT, fused, lineOf } from './gear.js';
+import { FIT, PLACES, crane, fused, handFrame, lineOf } from './gear.js';
 import { GUNS } from './ops.js';
-import { blow, work } from './acts.js';
+import { BODY, blow, heldAt, loading, swapping, tossing, work } from './acts.js';
 import { Body, J, Q, SIDES, V, breath, clamp, euler as e, gap, handTurn, lay, mix, smooth, stride, wristFor } from './body.js';
 
 const UP = V(0, 1, 0), ANKLE = 0.1, LEG = 0.795, m1 = new THREE.Matrix4(), t1 = V(), t2 = V(), q1 = Q(), q2 = Q(), NONE = Q();
@@ -37,8 +37,6 @@ export class People {
     }
   }
   kick(f) { const p = this.list.get(f); if (p) { p.kick = 1; p.raise = Math.max(p.raise, 0.8); } }
-  /** A gadget leaves somebody's hand: an arm that throws, or one that puts it down. */
-  throws(e) { const p = this.list.get(e.f), over = ['flash', 'smoke', 'frag'].includes(e.kind); if (p && (over || ['spikes', 'camera', 'tripwire'].includes(e.kind))) p.toss = { t: 0, over }; }
   /** Your own body, seen from inside: legs only. */
   own(p, on) { if (!!p.own === on) return; p.own = on; p.body.rig.traverse((o) => { if (!o.isMesh) return; o.userData.whole ??= o.geometry; o.geometry = on ? legsOf(o) : o.userData.whole; o.visible = !on || !/visor|helmet/.test(o.name); }); }
   /** Somebody was hit, from this direction. */
@@ -76,7 +74,7 @@ export class People {
   draw(dt, camera) {
     for (const p of this.list.values()) {
       const { f, root } = p, mine = f === this.hidden, hide = Math.hypot(f.x - camera.position.x, f.z - camera.position.z) > 70 || (mine && (!f.alive || f.flat > 0.02 || (f.low > 0.3 && !f.vault && !f.kick))); root.visible = !hide; this.own(p, mine && f.alive);
-      p.guns.forEach((g, k) => { g.visible = k === f.gun && !mine; });
+      p.guns.forEach((g, k) => { g.visible = !mine && (f.alive || k === f.gun); });
       if (!f.alive) { if (!p.rag) { if (hide) this.stand(p, dt, false); p.rag = this.collapse(p); } this.fall(p, dt); root.visible = !hide; continue; }
       this.stand(p, dt, hide);
     }
@@ -123,16 +121,32 @@ export class People {
     if (p.run > 0.01) { const swing = G ? G.chest.y * 0.5 : 0; gp.lerp(V(-0.15, -0.02, 0.17).applyQuaternion(qc).add(B.p.Spine2), p.run); qg.slerp(q1.copy(qc).multiply(e(0.5 + swing, 0.95 + swing, 0.3)), p.run); }
     if (p.away > 0.01) { gp.lerp(V(-0.12, -0.12, 0.17).applyQuaternion(qc).add(B.p.Spine2), p.away); qg.slerp(q1.copy(qc).multiply(e(1.15 - low * 0.95, 0.5 + low * 0.7, 0.3)), p.away); }
     if (K && !boot) { const w = Math.max(wind, thrust); gp.lerp(V(-0.1 + thrust * 0.08, 0.02 + thrust * 0.1, 0.1 + thrust * 0.42).applyQuaternion(qc).add(B.p.Spine2), w); qg.slerp(q1.copy(e(0, twist, 0)).multiply(e(-1.75 - thrust * 0.35, 0.25, 0.3)), w); } // the stock goes in first
-    const t = f.reload > 0 ? 1 - f.reload / s.reload : -1, dip = t >= 0 ? smooth(t / 0.15) * smooth((1 - t) / 0.14) : 0; if (dip) { qg.multiply(e(-0.1 * dip, 0, 0.45 * dip)); gp.y -= dip * 0.07; }
-    gun.position.copy(gp); gun.quaternion.copy(qg).multiply(e(0, Math.PI, 0)); gun.updateMatrix();
+    const load = f.load && f.reload > 0 ? (p.rl = loading(f.load, p.rl)) : null, places = PLACES[id], toss = tossing(f.toss); if (load) { const o = heldAt(small, load.pose), w = Math.max(Math.abs(o[3]), Math.abs(o[5])) > 0 ? 1 : 0, j = load.jolt; gp.add(t1.set(-o[0] * 0.55, o[1] * 0.55 - w * 0.1 * Math.min(1, Math.abs(o[3]) + Math.abs(o[5])) + j * 0.012, -o[2]).applyQuaternion(e(0, twist, 0))); qg.multiply(e(-o[3] * 0.6 - j * 0.03, o[4] * 0.7, -o[5] + j * 0.03)); }
+    // where a gun goes that is not in use: the long one hangs from its strap in front, the short one sits at the right hip
+    const home = (short) => (short ? { at: V(-0.21, -0.02, 0.06).applyQuaternion(qp).add(B.p.Pelvis), q: qp.clone().multiply(e(1.45, 0, 0)) } : { at: V(-0.17, -0.02, 0.17).applyQuaternion(qc).add(B.p.Spine2), q: qc.clone().multiply(e(1.25 - low * 0.85, 0.35 + low * 0.7, 0.5)) });
+    const C0 = swapping(f.change), off0 = f.change ? (f.change.done ? 1 - C0.out : C0.away) : 0, hang = toss ? toss.home : 0; if (off0) { const h = home(small); gp.lerp(h.at, off0); qg.slerp(h.q, off0); } if (hang && !off0) { const h = home(false); gp.lerp(h.at, hang); qg.slerp(h.q, hang); }
+    gun.position.copy(gp); gun.quaternion.copy(qg).multiply(e(0, Math.PI, 0)); gun.updateMatrix(); p.guns.forEach((o, k) => { if (k === f.gun) return; const h = home(GUNS[f.guns[k].id].slot === 'side'); o.position.copy(h.at); o.quaternion.copy(h.q).multiply(e(0, Math.PI, 0)); });
     const hands = {}; for (const h of SIDES) { const H = holdOf(h, id), palm = H.at.clone(); if (h === 'L') { const o = FIT[id].off; if (small) palm.set(-0.008, -0.1, -0.292); else palm.add(t1.set(...o)); } hands[h] = { palm: palm.applyMatrix4(gun.matrix), turn: handTurn(h, H.f.clone().applyQuaternion(gun.quaternion), H.side.clone().applyQuaternion(gun.quaternion)), free: 0 }; }
     /** Takes a hand off the gun: where the palm goes, where the fingers point, where the thumb is. */
     const send = (h, to, w, fingers = null, thumb = null) => { const H = hands[h]; w = clamp(w, 0, 1); H.palm.lerp(to, w); H.free = Math.max(H.free, w); const dir = fingers ?? to.clone().sub(B.p[h + 'UpperArm']).normalize(); H.turn.slerp(handTurn(h, dir, thumb ?? V(h === 'L' ? -0.5 : 0.5, 0.85, 0)), w); };
     const mag = gun.children.find((o) => o.name.startsWith('mag_')); if (mag && !mag.userData.home) mag.userData.home = mag.position.clone(); const fwd = e(0, twist, 0), chest = B.p.Spine2;
-    if (t >= 0) { // old magazine out, down to the pouch, new one in
-      const wellAt = V(-0.01, -0.17, -0.44), well = wellAt.clone().applyMatrix4(gun.matrix), pouch = V(0.13, -0.24, 0.17).applyQuaternion(qc).add(chest), w = smooth(t / 0.14) * smooth((0.92 - t) / 0.12), down = smooth((t - 0.2) / 0.16) * smooth((0.68 - t) / 0.16); send('L', well.lerp(pouch, down), w, V(0.45, 0.75, -0.3).applyQuaternion(gun.quaternion), V(-0.5, 0.3, -0.8).applyQuaternion(gun.quaternion));
-      if (mag && id !== 'shotgun') { mag.position.copy(mag.userData.home); if (down > 0.01) mag.position.add(t1.copy(hands.L.palm).sub(wellAt.applyMatrix4(gun.matrix)).applyQuaternion(q2.copy(gun.quaternion).invert())); mag.visible = down < 0.86; }
-    } else if (mag) { mag.position.copy(mag.userData.home); mag.visible = true; }
+    if (mag) { mag.position.copy(mag.userData.home); mag.quaternion.identity(); mag.visible = true; } const item = load?.mag === 'new' ? { shotgun: 'shell', revolver: 'loader' }[id] : null; let nade = null;
+    /** A place on the body, which acts.js gives as the camera on the chest sees it. */
+    const seen = ([a, b, c]) => ({ at: V(-a[0], a[1] + 0.02, -a[2] * 0.95 + 0.06).applyQuaternion(fwd).add(chest), f: V(-b[0], b[1], -b[2]).applyQuaternion(fwd).normalize(), side: V(-c[0], c[1], -c[2]).applyQuaternion(fwd).normalize() });
+    const blend = (a, b, w) => ({ at: a.at.clone().lerp(b.at, w), f: a.f.clone().lerp(b.f, w).normalize(), side: a.side.clone().lerp(b.side, w).normalize() });
+    if (load) { // each step of it: js/acts.js says where the hand is, js/gear.js where that is on this gun
+      const arm = crane(load.open, new THREE.Matrix4()), place = (n) => { const h = places[n]; if (!h) return seen(BODY.pouch); const o = { at: h.at.clone(), f: h.f.clone(), side: h.side.clone() }; if (id === 'revolver' && !h.still) { o.at.applyMatrix4(arm); o.f.transformDirection(arm); o.side.transformDirection(arm); } o.at.applyMatrix4(gun.matrix); o.f.applyQuaternion(gun.quaternion); o.side.applyQuaternion(gun.quaternion); return o; };
+      const [from, to, w] = load.hand, free = (n) => (n === 'guard' ? 0 : 1), a = place(from === 'guard' ? to : from), b = place(to === 'guard' ? from : to), at = from !== 'guard' && to !== 'guard' ? blend(a, b, w) : a; send('L', at.at, free(from) + (free(to) - free(from)) * w, at.f, at.side);
+      if (id === 'shotgun') mag.position.z += load.slide * 0.075;
+      else if (id === 'revolver') { arm.decompose(mag.position, mag.quaternion, t1); }
+      else if (load.mag !== 'gun') { mag.visible = load.mag !== 'none'; const h = places.well, M = gun.matrix.clone().invert().multiply(handFrame(at.at, at.f, at.side, new THREE.Matrix4())).multiply(handFrame(h.at, h.f, h.side, new THREE.Matrix4()).invert()); M.decompose(mag.position, mag.quaternion, t1); mag.position.add(t2.copy(mag.userData.home).applyQuaternion(mag.quaternion)); }
+      if (item) this.item(p, item, at.at.clone().addScaledVector(at.f, 0.08), q1.setFromUnitVectors(UP, V(0, 0, 1).applyQuaternion(qg)));
+    } if (!item) this.item(p, null);
+    if (f.change) { const hip = seen(BODY.hip), rest = { at: V(0.2, -0.36, 0.16).applyQuaternion(fwd).add(chest) }; if (small) send('L', rest.at, smooth((off0 - 0.12) / 0.3)); else send('R', hip.at, f.change.done ? smooth((off0 - 0.55) / 0.35) : smooth((off0 - 0.4) / 0.5), hip.f, hip.side); }
+    if (toss) { // pin, wind-up, throw
+      const T = f.toss.t; let S = seen(BODY.pouch); for (const [q, w] of [[BODY.show, smooth((T - 0.24) / 0.18)], [BODY.wind, smooth((T - 0.58) / 0.24)], [BODY.fling, smooth((T - 0.85) / 0.13)], [BODY.after, smooth((T - 0.98) / 0.2)]]) S = blend(S, seen(q), w); send('L', S.at, toss.home, S.f, S.side);
+      const P = blend(seen(BODY.pin), seen(BODY.pull), toss.pull); send('R', P.at, smooth((T - 0.2) / 0.18) * (1 - smooth((T - 0.76) / 0.25)), P.f, P.side); if (toss.held) { const up = S.side.clone().addScaledVector(S.f, 0.25).normalize(); nade = f.toss.kind; this.item(p, nade, S.at.clone().addScaledVector(up, -0.055).addScaledVector(t1.crossVectors(S.f, S.side), 0.03), q1.setFromUnitVectors(UP, up)); }
+    }
     if (f.rope) { const up = Math.sin((f.y ?? 0) * 3.2) * 0.12, w = p.away; send('L', V(0.02, 0.36 + up, 0.27).applyQuaternion(fwd).add(chest), w, V(-0.5, 0.35, 0.6), V(0, 1, 0)); send('R', V(-0.24, -0.42, 0.02).applyQuaternion(fwd).add(chest), w, V(0, -0.8, 0.5), V(0.3, 0.2, 0.9)); }
     else if (f.busy?.at) { // both hands at the work, where it really is
       const b = f.busy, W = (p.work = work(b, p.work)), inv = m1.copy(root.matrix).invert(), c = Math.cos(f.yaw), n = Math.sin(f.yaw), out = V(n, 0, c), put = ([r, u, o]) => V(b.at.x + c * r + out.x * o, b.at.y + W.rise + u, b.at.z - n * r + out.z * o).applyMatrix4(inv), way = V(c * W.way[0] + out.x * W.way[2], W.way[1], -n * W.way[0] + out.z * W.way[2]).transformDirection(inv), into = V(-out.x, 0.25, -out.z).transformDirection(inv), drill = W.tool === 'drill', hold = drill ? into : W.tool ? way.clone().cross(into).cross(way).normalize() : into;
@@ -140,11 +154,13 @@ export class People {
     } else if (p.away > 0.01) { const w = Math.sin(time * 9) * 0.03, r = { plant: [0.13, -0.2, 0.42], defuse: [0.13, -0.24, 0.42], seal: [0.16, 0.2, 0.46], board: [0.15, 0.22, 0.44], unboard: [0.13, 0.18, 0.46], charge: [0.12, 0.1, 0.44], glass: [0.12, 0.26, 0.42], rope: [0.1, 0.4, 0.3] }[f.busy?.kind] ?? [0.11, 0, 0.32]; send('L', V(r[0], r[1] + w * 0.5, r[2] + w).applyQuaternion(fwd).add(chest), p.away); send('R', V(-r[0], r[1] - 0.04 - w * 0.5, r[2] - 0.05).applyQuaternion(fwd).add(chest), p.away * 0.95); }
     if (f.vault) { const u = Math.min(1, f.vault.t), a = smooth(u / 0.18) * smooth((0.78 - u) / 0.2), v = f.vault; send('L', V((v.x + v.to.x) / 2 + Math.cos(f.yaw) * -0.22, Math.max(v.y, v.to.y) + 0.93, (v.z + v.to.z) / 2 + Math.sin(f.yaw) * 0.22).applyMatrix4(m1.copy(root.matrix).invert()), a, V(0, -0.4, 0.9), V(-1, 0, 0)); }
     if (!f.busy?.at) this.tool(p, null); if (boot) send('L', V(0.36, 0.0, 0.2).applyQuaternion(qc).add(chest), Math.max(wind * 0.6, thrust)); // an arm out for balance
-    if (p.toss && (p.toss.t += dt / (p.toss.over ? 0.55 : 0.5)) < 1) { const u = p.toss.t, w = smooth(u / 0.2) * smooth((1 - u) / 0.25), go = smooth((u - 0.25) / 0.3); send('L', (p.toss.over ? V(0.34 - go * 0.3, 0.3 - go * 0.15, -0.14 + go * 0.66) : V(0.16, -0.15 - go * 0.6, 0.25 + go * 0.25)).applyQuaternion(fwd).add(chest), w); } else p.toss = null;
+    for (const h of SIDES) { const H = hands[h], was = (p.held ??= {})[h], at = H.palm.clone(); if (was && dt < 0.2 && (f.load || f.change || f.toss || p.settle > 0)) { const d = at.distanceTo(was), most = 4.5 * dt + 0.012; if (d > most && d < 1.5) H.palm.lerpVectors(was, at, most / d); } p.held[h] = H.palm.clone(); } p.settle = f.load || f.change || f.toss ? 0.3 : Math.max(0, (p.settle ?? 0) - dt); // no hand jumps from one thing to the next
     for (const h of SIDES) { const n = h === 'L' ? 1 : -1, H = hands[h], pole = V(n * (0.5 + (h === 'R' ? 0.35 * aim : 0) + pr * 0.9), -1, h === 'R' ? -0.45 : -0.1).applyQuaternion(fwd); B.reach('arm', h, wristFor(h, H.palm, H.turn), pole); B.hand(h, H.turn); }
     B.grasp('L', small ? 'hold' : 'guard', 'loose', hands.L.free * 0.6); B.grasp('R', p.kick > 0.1 || f.ads > 0.6 ? 'trigger' : 'grip', 'loose', hands.R.free * 0.7);
   }
 
+  /** What the left hand holds for a moment: a shell, a loader, a grenade. */
+  item(p, name, at, turn) { if (p.items) for (const [n, o] of Object.entries(p.items)) o.visible = n === name; if (!name) return; let o = (p.items ??= {})[name]; if (!o) { o = p.items[name] = this.models[name].clone(true); p.root.add(o); } o.position.copy(at); o.quaternion.copy(turn); o.visible = !p.own; }
   /** What the right hand works with, or nothing. */
   tool(p, name, at, way, out) {
     if (p.tools) for (const [n, t] of Object.entries(p.tools)) t.visible = n === name; if (!name) return; let t = (p.tools ??= {})[name]; if (!t) { t = p.tools[name] = this.models[name].clone(); p.root.add(t); }

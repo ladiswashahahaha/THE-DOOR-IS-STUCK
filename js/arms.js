@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { cloneRig } from 'three';
 import { Body, J, LIMB, Q, SIDES, V, handTurn, wristFor } from './body.js';
 
-const LOW = 1.57, BEHIND = 0.13, ROUND = new THREE.Quaternion(0, 1, 0, 0), CUT = new WeakMap(), q1 = Q();
+const  ROUND = new THREE.Quaternion(0, 1, 0, 0), CUT = new WeakMap(), q1 = Q();
 /** Only the triangles that belong to an arm. */
 function sleeves(mesh) {
   let g = CUT.get(mesh.geometry); if (g) return g; const src = mesh.geometry, arm = mesh.skeleton.bones.map((b) => /^[LR](UpperArm|Forearm|Hand|Finger)/.test(b.name)), { skinIndex: S, skinWeight: W } = src.attributes, on = new Uint8Array(S.count), index = [];
@@ -13,12 +13,14 @@ function sleeves(mesh) {
 }
 export class Arms {
   constructor(model) {
-    const rig = cloneRig(model); this.group = new THREE.Group(); this.group.add(rig); this.group.quaternion.copy(ROUND); this.group.position.set(0, -LOW, BEHIND); const spare = [];
+    const rig = cloneRig(model); this.group = new THREE.Group(); this.group.add(rig); this.group.quaternion.copy(ROUND); this.look(0); const spare = [];
     rig.traverse((o) => { if (!o.isMesh) return; if (o.name.endsWith('visor')) spare.push(o); else o.geometry = sleeves(o); }); for (const o of spare) o.removeFromParent();
     this.body = new Body(rig); this.body.slide = { LUpperArm: V(), RUpperArm: V() }; this.at = { L: V(), R: V() }; this.turn = { L: Q(), R: Q() };
   }
+  /** down: how far the camera is tipped towards the floor. The shoulders stay where they are, so from its side they go up and back. */
+  look(down) { this.low = 1.57 - down * 0.05; this.behind = 0.13 + down * 0.02; this.group.position.set(0, -this.low, this.behind); }
   /** Where a palm goes, which way the fingers point and where the thumb is, as seen from the camera. */
-  put(s, palm, fingers, thumb) { const m = (v) => V(-v.x, v.y, -v.z); this.at[s].set(-palm.x, palm.y + LOW, BEHIND - palm.z); this.turn[s].copy(handTurn(s, m(fingers), m(thumb))); }
+  put(s, palm, fingers, thumb) { const m = (v) => V(-v.x, v.y, -v.z); this.at[s].set(-palm.x, palm.y + this.low, this.behind - palm.z); this.turn[s].copy(handTurn(s, m(fingers), m(thumb))); }
   pose(grasps, out = 0) {
     const B = this.body, up = q1.identity(); for (const s of SIDES) B.slide[s + 'UpperArm'].set(0, 0, 0); B.trunk(J.Pelvis, up, up, up);
     for (const s of SIDES) {

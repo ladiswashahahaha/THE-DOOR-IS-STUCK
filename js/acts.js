@@ -26,8 +26,8 @@ const GRIP = {
 const WHEEL = { T: 4.0, L: [[0, 'guard'], [0.32, 'wheel'], [0.62, 'wheel'], [0.86, 'rod'], [0.94, 'rodin'], [1.04, 'rod'], [1.14, 'rodin'], [1.26, 'rod'], [1.64, 'pouch'], [1.92, 'pouch'], [2.38, 'behind'], [2.6, 'load'], [2.8, 'load'], [2.98, 'behind'], [3.14, 'wheel'], [3.4, 'wheel'], [3.85, 'guard']], mag: [[0, 'gun'], [0.94, 'none'], [1.88, 'new'], [2.6, 'gun']], open: [[0, 0], [0.36, 0], [0.58, 1], [3.18, 1], [3.36, 0]], pose: [[0, 'ready'], [0.32, 'side'], [0.62, 'side'], [0.84, 'up'], [1.26, 'up'], [1.8, 'down'], [2.98, 'down'], [3.36, 'side'], [3.9, 'ready']], slide: [[0, 0]], marks: [[0.42, 'open'], [0.94, 'eject'], [1.66, 'cloth'], [2.6, 'in'], [3.34, 'close']], jolts: [[0.94, -0.6], [1.14, -0.4], [2.6, 0.7], [3.36, 0.9]] };
 /** Shells go in one at a time, so how long it takes depends on how many. */
 function shells(n, empty) {
-  const L = [[0, 'guard'], [0.42, 'pouch']], mag = [[0, 'none'], [0.44, 'new']], marks = [[0.36, 'cloth']], jolts = []; let t = 0.46;
-  for (let k = 0; k < n; k++) { L.push([t + 0.27, 'port'], [t + 0.4, 'portin'], [t + 0.46, 'portin'], [t + 0.7, k < n - 1 ? 'pouch' : 'guard']); mag.push([t + 0.42, 'none']); if (k < n - 1) mag.push([t + 0.68, 'new']); marks.push([t + 0.4, 'in']); jolts.push([t + 0.4, 0.45]); t += 0.72; }
+  const L = [[0, 'guard'], [0.42, 'saddle']], mag = [[0, 'none'], [0.44, 'new']], marks = [[0.36, 'cloth']], jolts = []; let t = 0.46;
+  for (let k = 0; k < n; k++) { L.push([t + 0.27, 'port'], [t + 0.4, 'portin'], [t + 0.46, 'portin'], [t + 0.7, k < n - 1 ? 'saddle' : 'guard']); mag.push([t + 0.42, 'none']); if (k < n - 1) mag.push([t + 0.68, 'new']); marks.push([t + 0.4, 'in']); jolts.push([t + 0.4, 0.45]); t += 0.72; }
   const pose = [[0, 'ready'], [0.36, 'port'], [t - 0.25, 'port'], [t + 0.12, 'ready']], slide = [[0, 0]], close = t - 0.26; if (empty) { slide.push([t + 0.14, 0], [t + 0.28, 1], [t + 0.34, 1], [t + 0.46, 0]); marks.push([t + 0.2, 'pump']); jolts.push([t + 0.28, -0.7], [t + 0.46, 1]); } return { T: t + (empty ? 0.6 : 0.16), L, mag, marks, jolts, pose, slide, close, open: null };
 }
 const KIND = { pistol: GRIP, autopistol: GRIP, revolver: { kept: WHEEL, empty: WHEEL } }, USUAL = { pistol: 2, autopistol: 2, revolver: 4, shotgun: 3 };
@@ -42,8 +42,8 @@ export function loading(l, out = {}) {
 
 /** How the gun is held for each part of a reload, as changes from the ready position: right, up, back, muzzle up, muzzle left, top left. */
 export const HELD = {
-  long: { ready: [0, 0, 0, 0, 0, 0], side: [-0.075, 0.03, 0.03, 0.22, 0.1, -0.5], cant: [-0.05, 0.02, 0.02, 0.1, -0.12, 0.32], port: [-0.07, 0.06, 0.05, 0.3, 0.12, -0.95] },
-  small: { ready: [0, 0, 0, 0, 0, 0], side: [-0.03, 0.055, 0.05, 0.42, 0.1, -0.42], cant: [-0.03, 0.03, 0.02, 0.1, 0.28, 0.12], up: [-0.03, 0.0, 0.1, 1.0, 0.1, -0.25], down: [-0.02, 0.1, 0.04, -0.42, 0.12, -0.3] },
+  long: { ready: [0, 0, 0, 0, 0, 0], side: [0.126, -0.113, -0.082, 0.5, 0.55, -0.55], cant: [0.095, -0.13, -0.023, 0.32, 0.42, 0.18], port: [0.144, -0.099, -0.101, 0.4, 0.5, -1] },
+  small: { ready: [0, 0, 0, 0, 0, 0], side: [-0.03, 0.055, 0.05, 0.42, 0.1, -0.42], cant: [0.07, -0.019, 0.034, 0.2, 0.35, 0.05], up: [0.055, -0.222, -0.039, 0.85, 0.35, -0.25], down: [0.108, 0.051, -0.017, -0.3, 0.4, -0.1] },
 };
 export const heldAt = (small, [a, b, k]) => { const H = HELD[small ? 'small' : 'long'], p = H[a] ?? H.ready, q = H[b] ?? H.ready; return p.map((v, i) => v + (q[i] - v) * k); };
 /** Places on the body, as the camera on the chest sees them: palm, fingers, thumb. people.js turns them round for everybody else. */
@@ -54,9 +54,9 @@ export const BODY = {
 };
 
 // ---------- One gun away, the other out ----------
-export const SWAP = { time: 1.0, change: 0.46 };
+export const SWAP = { time: 1.0, change: 0.42 };
 /** away: how far the old gun is down. out: how far the new one is up. */
-export const swapping = (c) => (c ? { away: smooth(c.t / c.time / SWAP.change), out: smooth((c.t / c.time - SWAP.change) / (0.96 - SWAP.change)) } : { away: 0, out: 1 });
+export const swapping = (c) => (c ? { away: smooth(c.t / c.time / SWAP.change), out: smooth((c.t / c.time - SWAP.change) / (0.9 - SWAP.change)) } : { away: 0, out: 1 });
 
 // ---------- Throwing ----------
 export const TOSS = { time: 1.45, pin: 0.52, out: 0.98 };
@@ -70,7 +70,7 @@ const BEAT = 0.42; // one blow of the hammer, as match.js counts them
 /** Where the hands are during a job, in metres from the spot being worked on: [right, up, out towards the worker]. tool: what the right hand holds, way: which way it points. */
 export function work(b, out) {
   out ??= { L: [0, 0, 0], R: [0, 0, 0], way: [0, 1, 0], tool: null, rise: 0, item: null, put: null, size: 1, tip: 0 }; const n = b.t / BEAT, p = n - Math.floor(n), lift = p < 0.62 ? smooth(p / 0.62) : 1 - ((p - 0.62) / 0.38) ** 2, k = Math.min(1, b.t / b.time), set = (L, R, way = [0, 1, 0], tool = null) => { out.L = L; out.R = R; out.way = way; out.tool = tool; };
-  out.rise = 0; out.item = null; out.put = null; out.size = 1; out.tip = 0; const at = Math.floor(n) % 2 ? 0.17 : -0.12, next = (Math.floor(n) + 1) % 2 ? 0.17 : -0.12, side = at + (next - at) * smooth(p / 0.62), hum = Math.sin(b.t * 90) * 0.0025, push = Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.5);
+  out.rise = 0; out.item = null; out.put = null; out.size = 1; out.tip = 0; out.roll = 0; const at = Math.floor(n) % 2 ? 0.17 : -0.12, next = (Math.floor(n) + 1) % 2 ? 0.17 : -0.12, side = at + (next - at) * smooth(p / 0.62), hum = Math.sin(b.t * 90) * 0.0025, push = Math.sin(Math.min(1, k * 1.3) * Math.PI * 0.5);
   switch (b.kind) {
     case 'board': out.rise = -0.45 + k * 0.85; set([side - 0.27, 0.05, 0.05], [side + 0.03, -0.2 + lift * 0.16, 0.09 + lift * 0.2], [0, 1, -0.25 + lift * 1.3], 'hammer'); break;
     case 'unboard': out.rise = 0.35 - k * 0.7; { const pull = Math.max(0, Math.sin(n * Math.PI)); set([side - 0.1, 0.1 - pull * 0.1, 0.16 + pull * 0.12], [side + 0.12, -0.12 - pull * 0.14, 0.2 + pull * 0.17], [-0.6, 0.55 + pull * 0.3, -0.7 + pull * 0.7], 'bar'); } break;
@@ -90,10 +90,10 @@ export function work(b, out) {
       const s = smooth((k - 0.3) / 0.6), up = 1 - smooth(k / 0.28); out.item = 'spikes'; out.size = 0.14 + s * 0.86; out.put = [0, 0.14 * (1 - s) + up * 0.3, up * 0.15]; const w = Math.sin(s * Math.PI * 2.5) * 0.12 * (1 - s * 0.4); set([-0.09 - s * 0.14 + w, 0.17 + up * 0.3, 0.06 + up * 0.15], [0.09 + s * 0.14 + w, 0.17 + up * 0.3, 0.08 + up * 0.15]); break; }
     case 'camera': { // the gnome goes down on its feet and is turned to face the right way
       const up = 1 - smooth(k / 0.45), turn = Math.sin(smooth((k - 0.5) / 0.35) * Math.PI * 2) * 0.05; out.item = 'gnomecam'; out.put = [0, up * 0.32 - 0.04, up * 0.12]; set([-0.1, 0.16 + up * 0.32, 0.01 + up * 0.12 + turn], [0.1, 0.12 + up * 0.32, 0.01 + up * 0.12 - turn]); break; }
-    case 'tripwire': { // one peg pushed in, then the wire across and the other
-      const s = smooth((k - 0.42) / 0.2), hit = Math.max(0, Math.sin(b.t * 13)) * 0.04 * (k < 0.4 || k > 0.64 ? 1 : 0), x = -0.42 + s * 0.84, up = 1 - smooth(k / 0.18); out.item = 'tripwire'; out.put = [0, -0.09 * (1 - smooth((k - 0.1) / 0.3)) - 0.04 + up * 0.1, 0]; set([x - 0.05, 0.12 + up * 0.2 + s * (1 - s) * 0.4, 0.03], [x + 0.05, 0.17 + up * 0.2 + s * (1 - s) * 0.4 + hit, 0.04]); break; }
+    case 'tripwire': { // a peg in each hand, the wire between them: one is pushed in, then the other
+      const one = smooth((k - 0.16) / 0.2), two = smooth((k - 0.52) / 0.2), up = 1 - smooth(k / 0.18), a = Math.max(0, Math.sin(b.t * 15)) * 0.045; out.item = 'tripwire'; out.put = [0, -0.02 + up * 0.22 + (1 - one) * 0.05 + (1 - two) * 0.05, 0]; out.roll = (two - one) * 0.12; set([-0.4 + up * 0.15, 0.16 + up * 0.2 + (1 - one) * 0.1 + (k > 0.2 && k < 0.5 ? a : 0), 0.03], [0.4 - up * 0.15, 0.16 + up * 0.2 + (1 - two) * 0.12 + (k > 0.56 && k < 0.88 ? a : 0), 0.03]); break; }
     case 'ram': { // back as far as it goes, and then the whole weight behind it
-      const T = b.t, up = 1 - smooth(T / 0.3), back = smooth((T - 0.16) / 0.44), go = Math.min(1, Math.max(0, (T - 0.62) / 0.33)) ** 2.4, after = smooth((T - 1.0) / 0.4), d = 0.55 + back * 0.17 * (1 - go) - go * 0.27 + after * 0.22, y = -0.12 - up * 0.3 + back * 0.03 * (1 - go) - after * 0.35; out.item = 'ram'; out.put = [0, y - 0.1, d]; out.tip = back * (1 - go) * 0.12; set([-0.045, y + 0.06, d - 0.08], [0.045, y + 0.06, d + 0.12]); break; }
+      const T = b.t, up = 1 - smooth(T / 0.3), back = smooth((T - 0.16) / 0.44), go = Math.min(1, Math.max(0, (T - 0.62) / 0.33)) ** 2.4, after = smooth((T - 1.0) / 0.4), d = 0.55 + back * 0.17 * (1 - go) - go * 0.27 + after * 0.22, y = -0.02 - up * 0.3 + back * 0.03 * (1 - go) - after * 0.35; out.item = 'ram'; out.put = [0, y - 0.1, d]; out.tip = back * (1 - go) * 0.12; set([-0.045, y + 0.06, d - 0.08], [0.045, y + 0.06, d + 0.12]); break; }
     case 'extinguisher': { // up on the arm, squeeze, and sweep it across
       const up = 1 - smooth(k / 0.3), w = Math.sin(smooth((k - 0.35) / 0.5) * Math.PI * 2) * 0.09, down = smooth((k - 0.86) / 0.14); out.item = 'extinguisher'; out.tip = -0.35 * (1 - up); out.put = [w, -0.26 - (up + down) * 0.35, 0.1]; set([w - 0.03, -0.16 - (up + down) * 0.35, 0.02], [w + 0.02, 0.12 - (up + down) * 0.35, 0.12]); break; }
     case 'mic': { const up = 1 - smooth(k / 0.25), m = Math.sin(smooth((k - 0.4) / 0.3) * Math.PI) * 0.1; out.item = 'mic'; out.put = [m, -0.03 - up * 0.3, 0.09 + up * 0.2]; set([m - 0.05, -0.02 - up * 0.3, 0.13 + up * 0.2], [m + 0.09, -0.05 - up * 0.3, 0.12 + up * 0.2]); break; }

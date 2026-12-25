@@ -89,3 +89,13 @@ button.big:hover { background: #f0b352; }
 #black { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
 .replay::after { content: ''; position: absolute; inset: 0; border: solid #000; border-width: 6vh 0; } #hud.replay #watching { bottom: calc(6vh + 34px); } #hud.replay > * { z-index: 1; }
 .pips i.down { background: linear-gradient(0deg, currentColor 30%, #ffffff26 30%); color: var(--us); } #theirs i.down { color: var(--bad); } #marks .down { color: #ec7d69; font-weight: 700; }
+
+/* playing with friends */
+#menu section#room { width: min(940px, 100%); }
+#friends input { flex: 0 1 260px; height: auto; padding: 9px 12px; font: inherit; font-size: 20px; color: var(--ink); background: #ffffff14; border: 1px solid #ffffff2e; user-select: text; -webkit-user-select: text; } #roomcode { letter-spacing: 0.18em; text-transform: uppercase; } #roomcode::placeholder { letter-spacing: 0; text-transform: none; }
+#friendsnote { min-height: 1.5em; color: var(--hot); }
+#room header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; } #roomcodeis { font-size: 40px; line-height: 1; letter-spacing: 0.16em; color: var(--hot); user-select: text; -webkit-user-select: text; } #roomsay { margin: 10px 0 16px; }
+#roomteams { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-bottom: 18px; } .crew h3 { margin: 0 0 6px; font-size: 24px; } .crew small { margin-left: 10px; color: var(--dim); font-weight: 500; font-size: 16px; } .crew ol { list-style: none; margin: 0 0 10px; padding: 0; min-height: 170px; } .crew li { padding: 4px 0; font-size: 20px; border-bottom: 1px solid #ffffff1a; overflow-wrap: anywhere; } .crew li.you { color: var(--hot); } .crew li.bot { color: #a8a39499; } .crew > button { margin-top: 10px; }
+#menu button:disabled { opacity: 0.35; pointer-events: none; } #waiting { min-height: 1.5em; margin: 14px 0 -10px; color: var(--hot); }
+@media (max-width: 700px) { #roomteams { grid-template-columns: 1fr; gap: 16px; } .crew ol { min-height: 0; } }
+@media (max-height: 820px) { .crew ol { min-height: 0; } .crew li { padding: 1px 0; font-size: 18px; } #menu #room { padding-block: 16px; } #room .row { margin: 8px 0; } #room .small { margin: 8px 0; } #room nav { margin-top: 14px; } }

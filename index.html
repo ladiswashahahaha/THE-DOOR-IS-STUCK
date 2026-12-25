@@ -39,7 +39,7 @@
   <section id="title" hidden>
     <h1>THE DOOR<br>IS STUCK</h1>
     <p class="lead">Five people want to leave a smoke alarm with a dying battery in your house. Five people would rather they didn't.</p>
-    <nav><button data-go="play" class="big">Play with bots</button><button data-go="kit">Loadouts</button><button data-go="settings">Settings</button><button data-go="help">How to play</button></nav>
+    <nav><button data-go="play" class="big">Play with bots</button><button data-go="friends">Play with friends</button><button data-go="kit">Loadouts</button><button data-go="settings">Settings</button><button data-go="help">How to play</button></nav>
   </section>
   <section id="setup" hidden>
     <h2>New match</h2>
@@ -50,6 +50,22 @@
     <div class="row"><span>Bots</span><div class="pick" data-set="skill"><button data-v="easy">Relaxed</button><button data-v="normal">Serious</button><button data-v="hard">Deadly serious</button><button data-v="yeezy">Yeezy</button></div></div><p class="small" id="skillabout" aria-live="polite"></p>
     <p class="small">First to 3 rounds. The teams swap jobs every round.</p>
     <nav class="flat"><button data-go="start" class="big">Start</button><button data-go="title">Back</button></nav>
+  </section>
+  <section id="friends" hidden>
+    <h2>Play with friends</h2>
+    <p class="lead">One of you makes a room, the others join it with the code. Bots take every free place.</p>
+    <label class="row"><span>Your name</span><input id="myname" type="text" maxlength="14" autocomplete="off" spellcheck="false"></label>
+    <div class="row"><span>Start one</span><button data-go="host" class="big">Make a room</button></div>
+    <form class="row" id="joinform"><span>Join one</span><input id="roomcode" type="text" maxlength="9" placeholder="Code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button>Join</button></form>
+    <p class="small" id="friendsnote" role="status"></p>
+    <nav class="flat"><button data-go="title">Back</button></nav>
+  </section>
+  <section id="room" hidden>
+    <header><h2 id="roomhead"></h2><b id="roomcodeis"></b><button id="copylink">Copy invite link</button></header>
+    <p class="small" id="roomsay" role="status"></p>
+    <div id="roomteams"></div>
+    <div id="roomset"></div>
+    <nav class="flat"><button data-go="startroom" id="startroom" class="big">Start</button><button data-go="leaveroom">Leave the room</button></nav>
   </section>
   <section id="pick" hidden>
     <div class="where">
@@ -89,6 +105,7 @@
     <p><b>Attackers</b> get to A or B, hold F there to leave a smoke alarm with a dying battery, and guard it for 45 seconds. Or they take out every defender. <b>Defenders</b> keep them out until the time runs out. Once it chirps, hold F next to it to take the battery out.</p>
     <p>Before every round there are 30 seconds of setup. Attackers scout the building with a drone: it fits through the steel slots low in the walls. Put it on a defender and click, and your team sees where they were. Defenders bolt steel to walls, board up open doorways and windows, and shoot drones.</p>
     <p>A bullet to the head kills at once. Anything else that takes the last of your health puts you on the floor, where you bleed out in 25 seconds. Any more damage finishes you, but a teammate can drag you to a safe spot and patch you up. Do the same for them: next to somebody who is down, hold F to patch them up, or press V to drag them and V again to let go. Once you are dead you see how it happened, from the camera of whoever got you.</p>
+    <p><b>With friends:</b> one of you makes a room and sends the others the link or the five-letter code. Every team can have one to five people, and bots take the free places. The match runs on the computer of whoever made the room: when they close the game, the room is gone. Whoever comes in during a round plays from the next one.</p>
     <p>There is no crosshair. Your gun has weight: it follows your hands, sways, and shoots where the barrel points. Aim down the sight, stand still, and hold your breath for a long shot.</p>
     <p>Shut doors are stuck. Kick them down. Boards take three kicks, or a few shots to look through. Thin walls can be shot through, kicked in or blown open. Brick and steel can't, except by a breaching charge on steel.</p>
     <table><tbody>

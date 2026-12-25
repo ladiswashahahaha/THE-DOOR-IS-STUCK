@@ -157,9 +157,12 @@ export class World {
   }
 
   // ---------- Breaking things ----------
+  // Online (relay.js, mirror.js): the host keeps a log of everything that breaks, and the others break the same things in the
+  // same order. Their own copy is locked, so nothing breaks there before the host says so. All of it has to go through here.
+  again([what, id, ...more]) { const on = what === 'board' ? this.openings[id] : what === 'shatter' ? this.panes[id] : this.walls[id]; if (!on) return; this.locked = false; try { this[what](on, ...more); } finally { this.locked = true; } }
   /** Breaks a hole around a point of a wall (metres along it and up from its foot). tall: makes a doorway instead of a circle. Returns how many cells went. */
   smash(w, along, up, r, power = 1, tall = false) {
-    if (!w.soft || w.open) return 0;
+    if (!w.soft || w.open || this.locked) return 0;
     const cu = along / CELL, cv = up / CELL, rc = r / CELL, gone = [];
     const top = tall ? 21 : Math.ceil(cv + rc);
     for (let v = tall ? 0 : Math.max(0, Math.floor(cv - rc)); v <= Math.min(w.nv - 1, top); v++) for (let u = Math.max(0, Math.floor(cu - rc)); u <= Math.min(w.nu - 1, Math.ceil(cu + rc)); u++) {
@@ -169,7 +172,7 @@ export class World {
       const inside = tall ? Math.abs(du) < rc * rough && (v < 19 || Math.abs(du) < rc * (1 - (v - 18) * 0.25)) : Math.hypot(du, dv) < rc * rough || (u === Math.floor(cu) && v === Math.floor(cv));
       if (inside) { w.cells[i] = 0; gone.push(i); }
     }
-    if (!gone.length) return 0;
+    if (!gone.length) return 0; this.log?.push(['smash', w.id, along, up, r, power, tall]);
     this.dropLoose(w, gone);
     this.changed(w, gone);
     return gone.length;
@@ -193,7 +196,7 @@ export class World {
   touch([x0, z0, x1, z1]) { const d = this.dirty; this.dirty = d ? [Math.min(d[0], x0), Math.min(d[1], z0), Math.max(d[2], x1), Math.max(d[3], z1)] : [x0, z0, x1, z1]; }
   /** Bolts steel over about two metres of wall. Returns the stretch it covered, or null if there is nothing to cover. */
   reinforce(w, along) {
-    if (!this.canReinforce(w, along)) return null;
+    if (this.locked || !this.canReinforce(w, along)) return null; this.log?.push(['reinforce', w.id, along]);
     const { a, b } = this.panelAt(w, along);
     for (let v = 0; v < w.nv; v++) for (let u = a; u < b; u++) if (w.whole[v * w.nu + u]) w.cells[v * w.nu + u] = 2;
     w.version++; (w.plates ??= []).push([a, b]);
@@ -211,7 +214,7 @@ export class World {
     for (let u = a; u < b; u++) if (!w.whole[10 * w.nu + u] || w.cells[10 * w.nu + u] === 2) return false; // no steel across a doorway, or twice
     return true;
   }
-  openDoor(d) { if (d.open) return; d.open = true; d.version++; this.changed(d, [0, d.nu - 1]); }
+  openDoor(d) { if (d.open || this.locked) return; this.log?.push(['openDoor', d.id]); d.open = true; d.version++; this.changed(d, [0, d.nu - 1]); }
   // Boards over a doorway or a window, nailed to the frame on one side. They break square by square, like a wall.
   /** The opening somebody at e looks through, close enough to touch: { o, side, t }, or null. */
   openingAt(e, d, reach = 1.7) {
@@ -226,14 +229,14 @@ export class World {
   boarded(o) { return !!o.boards && !o.boards.open; }
   canBoard(o) { return o.type !== 'slot' && o.type !== 'garage' && (o.type === 'window' || o.b - o.a < 1.7) && !(o.door && !o.door.open) && !this.boarded(o); }
   board(o, side) {
-    if (!this.canBoard(o)) return null;
+    if (this.locked || !this.canBoard(o)) return null; this.log?.push(['board', o.id, side]);
     const from = o.a - 0.1, to = o.b + 0.1, window = o.type === 'window', gap = window ? o.y0 - 0.1 : 0;
     const w = new Wall(this.walls.length, { axis: o.axis, at: o.at + side * (o.t / 2 + 0.03), from, to, tall: Math.round((o.y1 + 0.1) / CELL) * CELL, t: 0.05, soft: true, a: 'door', b: 'door', kind: 'boards', holes: [{ a: from, b: to, y0: 0, y1: gap }], ext: o.ext, y: o.y, level: o.level });
     Object.assign(w, { open: false, kicks: 3, opening: o, side }); o.boards = w; this.walls.push(w); this.put(w, 1); this.changed(w, [0, w.nu - 1]); return w;
   }
   /** Too little left to hold? */
   loose(w) { let left = 0, all = 0; for (let i = 0; i < w.cells.length; i++) { all += w.whole[i]; left += w.cells[i] ? 1 : 0; } return left < all * 0.45; }
-  shatter(p) { if (p.broken) return false; return (p.broken = true); }
+  shatter(p) { if (p.broken || this.locked) return false; this.log?.push(['shatter', p.id]); return (p.broken = true); }
 
   // ---------- Bodies ----------
   /** Moves a circle out of everything it overlaps. y: its feet, h: how tall it is. */

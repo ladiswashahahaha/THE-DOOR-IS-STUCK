@@ -23,7 +23,7 @@ export class Fighter {
     const k = clean(kit, team), able = ABILITIES[k.ability], b = body(k.stats), parts = { sight: k.sight, muzzle: k.muzzle, grip: k.grip }, op = typeof kit === 'string' ? kit : null;
     Object.assign(this, { id, name, team, op, bot, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, low: 0, flat: 0, lie: 0, lean: 0, vx: 0, vz: 0, vy: 0, kit: k, title: k.name, max: b.max, pace0: b.pace, tread: b.tread, work: b.work, hp: b.max, alive: true, up: 1, ads: 0,
       guns: [[k.gun, parts], [k.arm, null]].map(([id, on]) => { const s = tune(id, on, k.stats); return { id, parts: on, s, ammo: s.clip, spare: s.spare }; }), gun: 0, wait: 0, reload: 0, bloom: 0, held: false, gadgets: able.count, gadget: k.ability, busy: null, plates: team === 'defend' ? RULES.plates : 0,
-      stun: 0, slow: 0, melee: 0, vault: null, spotted: 0, stepped: 0, was: {}, kills: 0, input: { ...IDLE }, hurtFrom: null, hurtAt: -9 });
+      stun: 0, slow: 0, melee: 0, vault: null, rope: null, spotted: 0, stepped: 0, was: {}, kills: 0, input: { ...IDLE }, hurtFrom: null, hurtAt: -9 });
   }
   get stats() { return this.guns[this.gun].s; }
   get tall() { return this.flat > 0.5 ? FLAT : TALL + (LOW - TALL) * this.low; }
@@ -103,9 +103,11 @@ export class Match {
       const v = f.vault; v.t += dt / v.time; const k = Math.min(1, v.t), s = k * k * (3 - 2 * k);
       f.x = v.x + (v.to.x - v.x) * s; f.z = v.z + (v.to.z - v.z) * s; f.y = v.y + (v.to.y - v.y) * s + Math.max(0, Math.sin(Math.PI * Math.min(1, k * 1.05))) * 0.92; f.low = Math.min(1, f.low + dt * 6);
       f.vx = f.vz = f.vy = 0;
+      if (k >= 1 && v.to.rope) { f.vault = null; f.low = 0; this.hook(f, v.to.rope, v.to.y); return; }
       if (k >= 1) { f.vault = null; f.y = v.to.y; f.top = v.y; this.noise(f, v.soft ? 2 : 7); this.emit('land', { f, soft: v.soft }); }
       return;
     }
+    if (f.rope) return this.hang(f, i, dt);
     // flat on the floor: slower to get into than a crouch, and the legs need room too
     const wantFlat = (i.prone && (f.flat > 0 || this.roomToLie(f))) || (f.flat > 0.05 && !w.fits(f.x, f.z, f.y, LOW, RADIUS - 0.03)); if (!f.flat) f.lie = f.yaw; f.flat = clamp(f.flat + (wantFlat ? dt : -dt) * 1.9, 0, 1);
     if (f.flat) { f.lie += clamp(Math.atan2(Math.sin(f.yaw - f.lie), Math.cos(f.yaw - f.lie)), -2.4 * dt, 2.4 * dt); f.pitch = clamp(f.pitch, -1.5 + 0.9 * f.flat, 1.5 - 0.7 * f.flat); }
@@ -132,8 +134,38 @@ export class Match {
     f.stepped += went;
     if (f.stepped > (running ? 1.35 : 0.95)) { f.stepped = 0; const loud = (running ? 11 : f.flat > 0.3 ? 1.5 : f.low > 0.5 ? 0 : f.pace < 1.95 ? 1.5 : 5) * f.tread; // slow is quiet, whichever way you do it
       if (loud) this.noise(f, loud); this.emit('step', { f, loud, inside: !!roomAt(f.x, f.z, f.y) }); }
-    if (i.vault && !f.was.vault && !holding && !f.flat) { const d = facing(f.yaw), to = f.air ? null : w.vaultSpot(f.x, f.z, d.x, d.z, f.y); if (to && (this.phase !== 'prep' || (f.team === 'defend' ? !!roomAt(to.x, to.z, to.y) : true))) { const soft = i.quiet || f.low > 0.6; f.vault = { x: f.x, z: f.z, y: f.y, to, t: 0, soft, time: soft ? 1.15 : 0.62 }; // slowly and carefully, or in one go
+    if (i.vault && !f.was.vault && !holding && !f.flat) { const d = facing(f.yaw), to = f.air ? null : this.outside(f) ?? w.vaultSpot(f.x, f.z, d.x, d.z, f.y); if (to && (this.phase !== 'prep' || (f.team === 'defend' ? !!roomAt(to.x, to.z, to.y) : true))) { const soft = i.quiet || f.low > 0.6; f.vault = { x: f.x, z: f.z, y: f.y, to, t: 0, soft, time: soft ? 1.15 : 0.62 }; // slowly and carefully, or in one go
       this.breakGlassBetween(f, to); this.emit('vault', { f }); } }
+  }
+  // ---------- On a rope down the outside wall: attackers only ----------
+  hook(f, r, y = f.y) { Object.assign(f, { rope: { ...r, t: 0, v: 0, gone: 0 }, x: r.x, z: r.z, y, vx: 0, vz: 0, vy: 0, air: false, top: y, running: false }); this.noise(f, 4); this.emit('rope', { f }); }
+  /** Feet against the wall: up, down and sideways along it. */
+  hang(f, i, dt) {
+    const r = f.rope, w = this.world, x = r.axis === 'x', slide = i.z > 0.4 && i.run, pace = f.pace0 * (f.slow > 0 ? 0.5 : 1), over = this.phase === 'end' && this.over; r.t += dt; f.running = false; f.flat = Math.max(0, f.flat - dt * 4); f.low = Math.max(0, f.low - dt * 5); f.lean += clamp((f.busy ? 0 : i.lean) - f.lean, -dt * 5, dt * 5);
+    const still = f.busy || over, up = still ? 0 : -i.z * (i.aim ? 0.6 : i.quiet ? 0.7 : i.z < 0 ? (i.run ? 2.1 : 1.45) : slide ? 4.6 : 1.9) * pace; r.v += (up - r.v) * (1 - Math.exp(-9 * dt));
+    let along = x ? Math.cos(f.yaw) : -Math.sin(f.yaw); if (Math.abs(along) < 0.3) along = x ? r.side : -r.side; const move = still ? 0 : i.x * Math.sign(along) * (i.quiet || i.aim ? 0.6 : 1.25) * pace * dt; let went = 0;
+    const spot = (u, y) => { const n = w.rope(r.axis, r.at, r.side, u, y); return n && y <= n.hi + 0.02 && w.fits(n.x, n.z, Math.max(y, n.lo), 1.7, 0.26) ? n : null; };
+    if (move && f.y > r.lo + 0.05) { const n = spot(r.u + move, f.y); if (n) { Object.assign(r, n); f.x = n.x; f.z = n.z; went += Math.abs(move); } }
+    const y = clamp(f.y + r.v * dt, r.lo, r.hi); if (y !== f.y) { const n = spot(r.u, y); if (n) { went += Math.abs(y - f.y); f.y = y; r.lo = n.lo; r.hi = n.hi; } else r.v = 0; }
+    f.pace = dt ? went / dt : 0; r.gone += went; f.top = f.y; f.vx = f.vz = 0;
+    if (r.gone > 0.75) { r.gone = 0; const loud = (slide ? 9 : f.pace < 0.9 ? 1.5 : 5) * f.tread; this.noise(f, loud); this.emit('step', { f, loud, wall: true }); }
+    if (f.y <= r.lo + 0.02 && i.z > 0.2 && r.t > 0.3) { f.rope = null; f.y = r.lo; this.noise(f, slide ? 10 : 3); this.emit('land', { f, soft: !slide }); return; } // back on their feet
+    if (i.use && !f.was.use && f.y - r.lo < 1.7 && r.t > 0.3) { f.rope = null; f.air = true; return; }
+    if (i.vault && !f.was.vault && !f.busy) { const c = this.climbIn(f); if (!c) return; const soft = i.quiet; f.rope = null; f.vault = { x: f.x, z: f.z, y: f.y, to: c.to, t: 0, soft, time: soft ? 1.3 : 0.7 }; if (c.o?.pane) this.shatter(c.o.pane, f); this.emit('vault', { f }); }
+  }
+  /** What somebody on a rope could climb into from here: a window without boards, or the terrace at the top. */
+  climbIn(f) {
+    const r = f.rope, w = this.world; if (!r) return null;
+    const o = w.openings.find((q) => q.type === 'window' && q.ext && q.axis === r.axis && q.at === r.at && r.u > q.a + 0.05 && r.u < q.b - 0.05 && f.y > q.y - 0.5 && f.y < q.y + 0.75);
+    if (o) { const to = w.boarded(o) ? null : w.within(o, clamp(r.u, o.a + 0.3, o.b - 0.3)) ?? w.within(o); return to && { o, to }; }
+    if (r.over && f.y > r.hi - 0.4) for (const d of [0.7, 0.9, 1.1]) { const n = r.at - r.side * d, x = r.axis === 'x' ? r.u : n, z = r.axis === 'x' ? n : r.u, y = w.floorAt(x, z, r.top); if (Math.abs(y - r.top) < 0.3 && w.fits(x, z, y, 1.1)) return { to: { x, z, y } }; }
+    return null;
+  }
+  /** An attacker who climbs out of a window upstairs goes onto a rope, not into the street. */
+  outside(f) {
+    if (f.team !== 'attack' || this.phase !== 'action') return null; const d = facing(f.yaw), w = this.world;
+    const o = w.openings.find((q) => { if (q.type !== 'window' || !q.ext || Math.abs(q.y - f.y) > 0.5) return false; const x = q.axis === 'x', n = ((x ? f.z : f.x) - q.at) * -q.out, u = x ? f.x : f.z; return n > 0 && n < 1.2 && u > q.a && u < q.b && (x ? d.z : d.x) * q.out > 0.7; }); if (!o || w.boarded(o)) return null;
+    const r = w.rope(o.axis, o.at, o.out, clamp(o.axis === 'x' ? f.x : f.z, o.a + 0.3, o.b - 0.3), o.y); return r && r.lo < o.y - 1.5 && r.hi > o.y - 0.3 ? { x: r.x, z: r.z, y: Math.min(o.y, r.hi), rope: r } : null;
   }
   /** Is there space behind them for the legs? */
   roomToLie(f) { const s = Math.sin(f.yaw), c = Math.cos(f.yaw); return !f.vault && [0.5, 0.95].every((d) => this.world.fits(f.x + s * d, f.z + c * d, f.y, FLAT, 0.17)); }
@@ -150,7 +182,7 @@ export class Match {
   }
   breakGlassBetween(f, to) { const dx = to.x - f.x, dz = to.z - f.z, l = Math.hypot(dx, dz), hit = this.world.ray(f.x, f.y + 1.5, f.z, dx / l, 0, dz / l, l, true); if (hit?.kind === 'glass') this.shatter(hit.pane, f); }
   spread() { // friends don't stand inside each other
-    const list = this.fighters.filter((f) => f.alive && !f.vault);
+    const list = this.fighters.filter((f) => f.alive && !f.vault && !f.rope);
     for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
       const a = list[i], b = list[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d > 0.5 || d < 1e-4 || Math.abs(a.y - b.y) > 1.2) continue;
       const k = (0.5 - d) / d / 2; a.x -= dx * k; a.z -= dz * k; b.x += dx * k; b.z += dz * k;
@@ -238,7 +270,7 @@ export class Match {
     if (f.busy) f.busy = null;
     this.emit('hurt', { f, by, n, ...more });
     if (f.hp > 0) return;
-    f.hp = 0; f.alive = false; f.busy = null; f.diedAt = this.time; f.diedBy = by; f.y = this.world.floorAt(f.x, f.z, f.y);
+    f.hp = 0; f.alive = false; f.busy = null; f.rope = null; f.diedAt = this.time; f.diedBy = by; f.y = this.world.floorAt(f.x, f.z, f.y);
     const t = (p) => (this.tally[p.id] ??= { kills: 0, deaths: 0 });
     if (f === this.player) t({ id: 'you' }).deaths++;
     if (by && by !== f) { by.kills++; if (by === this.player) t({ id: 'you' }).kills++; }
@@ -280,9 +312,10 @@ export class Match {
   // ---------- Holding a button: the smoke alarm, steel panels, breaching charges ----------
   /** What the use button would do here. */
   offer(f) {
-    if (!f.alive || f.vault) return null;
+    if (!f.alive || f.vault || f.rope) return null;
     const d = f.look(), e = f.sight;
     if (f.team === 'attack' && this.phase === 'action' && !this.device && !f.air) { const s = siteAt(f.x, f.z, f.y); if (s) return { kind: 'plant', time: RULES.plant, site: s, text: `Leave the smoke alarm here, at ${s.id}` }; }
+    if (f.team === 'attack' && this.phase === 'action' && !f.air && f.flat < 0.3) { const rope = this.world.ropeNear(f.x, f.z, -Math.sin(f.yaw), -Math.cos(f.yaw), f.y); if (rope) return { kind: 'rope', time: RULES.rope, rope, text: 'Hook a rope onto this wall' }; }
     if (f.team === 'defend' && this.phase === 'action' && this.device && apart(f, this.device) < 1.25) return { kind: 'defuse', time: RULES.defuse, text: 'Take the battery out' };
     if (f.team === 'defend' && f.flat < 0.3) {
       const a = this.world.openingAt(e, d), hit = this.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.9);
@@ -297,13 +330,14 @@ export class Match {
   }
   inTheWay(o) { return this.fighters.some((q) => q.alive && (o.axis === 'x' ? q.x > o.a - 0.2 && q.x < o.b + 0.2 && Math.abs(q.z - o.at) < o.t / 2 + 0.3 : q.z > o.a - 0.2 && q.z < o.b + 0.2 && Math.abs(q.x - o.at) < o.t / 2 + 0.3)); }
   useThings(f, dt) {
-    if (!f.input.use) { if (f.busy && ['plant', 'defuse', 'seal', 'board', 'unboard'].includes(f.busy.kind)) { f.busy = null; } }
+    if (!f.input.use) { if (f.busy && ['plant', 'defuse', 'seal', 'board', 'unboard', 'rope'].includes(f.busy.kind)) { f.busy = null; } }
     else if (!f.busy && !f.was.use) { const o = this.offer(f); if (o) { f.busy = { ...o, t: 0 }; f.reload = 0; this.emit('busy', { f, kind: o.kind }); } }
     const b = f.busy; if (!b) return;
     const knock = Math.floor(b.t / 0.42); b.t += dt * f.work; if (b.kind === 'board' && Math.floor(b.t / 0.42) !== knock) { this.emit('hammer', { f }); this.noise(f, 12); }
     if ((b.kind === 'plant' && this.device) || (b.kind === 'defuse' && !this.device)) { f.busy = null; return; } // somebody was quicker
     if (b.t >= b.time) {
       f.busy = null;
+      if (b.kind === 'rope') this.hook(f, b.rope);
       if (b.kind === 'plant') this.plant(f, b.site);
       if (b.kind === 'defuse') { this.device.off = true; this.emit('alarmOff', { f, at: this.device }); this.finish('defend', 'The battery is out'); }
       if (b.kind === 'seal' && this.world.reinforce(b.wall, b.along)) { f.plates--; this.emit('sealed', { f, wall: b.wall }); }

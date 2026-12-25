@@ -290,6 +290,26 @@ export class World {
     return null;
   }
 
+  // ---------- Ropes down the outside ----------
+  /** Hanging on an outside wall, at u metres along it: where that is, how low and high the feet can go (lo, hi), where the rope is tied (top), and the terrace at the top if there is one (over). Null where there is no wall to hang on. */
+  rope(axis, at, side, u, y) {
+    const face = at + side * 0.15, off = face + side * 0.42, x = axis === 'x' ? u : off, z = axis === 'x' ? off : u, lo = this.floorAt(x, z, y), { levels } = this.map;
+    const wall = (l) => [-0.3, 0.3].every((d) => this.walls.some((w) => w.kind === 'wall' && w.ext && w.level === l && w.axis === axis && w.at === at && u + d >= w.from && u + d <= w.to));
+    let l = levels.findIndex((q) => Math.abs(q.y - lo) < 0.5); if (l < 0 || lo < -0.1 || roomAt(x, z, lo) || !wall(l)) return null;
+    while (l + 1 < levels.length && wall(l + 1)) l++;
+    const top = levels[l].y + STOREY, back = at - side * 0.7, over = l + 1 < levels.length && !Number.isNaN(this.surface(l + 1, axis === 'x' ? u : back, axis === 'x' ? back : u)); let hi = over ? top - 1.1 : top - 1.9;
+    for (let k = 0; k < levels.length; k++) if (levels[k].y > lo + 0.5 && [-0.3, 0.3].some((d) => !Number.isNaN(this.surface(k, axis === 'x' ? u + d : off, axis === 'x' ? off : u + d)))) hi = Math.min(hi, levels[k].y - 2.1); // a balcony in the way
+    return hi - lo < 1.2 ? null : { axis, at, side, face, u, x, z, lo, hi, top, over };
+  }
+  /** The outside wall right in front of somebody, to hook a rope onto. */
+  ropeNear(x, z, dx, dz, y) {
+    if (roomAt(x, z, y)) return null; const axis = Math.abs(dz) > Math.abs(dx) ? 'x' : 'z', to = axis === 'x' ? dz : dx, p = axis === 'x' ? z : x, u = axis === 'x' ? x : z;
+    if (Math.abs(to) < 0.8) return null; const side = -Math.sign(to), w = this.walls.find((q) => q.kind === 'wall' && q.ext && q.axis === axis && Math.abs(q.y - y) < 0.6 && u >= q.from && u <= q.to && (p - q.at) * side > 0 && (p - q.at) * side < 1.15); if (!w) return null;
+    const r = this.rope(axis, w.at, side, u, y); return r && this.fits(r.x, r.z, y, TALL, 0.26) ? r : null;
+  }
+  /** Where you land inside when you climb in through a window from a rope. */
+  within(o, u = (o.a + o.b) / 2) { for (let d = 0.45; d < 1.2; d += 0.1) { const n = o.at - o.out * (o.t / 2 + d), x = o.axis === 'x' ? u : n, z = o.axis === 'x' ? n : u, y = this.floorAt(x, z, o.y); if (Math.abs(y - o.y) < 0.4 && this.fits(x, z, y, LOW)) return { x, z, y }; } return null; }
+
   // ---------- Finding the way ----------
   gx(x) { return Math.max(0, Math.min(this.w - 1, Math.floor((x - this.map.yard.x0) / GRID))); }
   gz(z) { return Math.max(0, Math.min(this.d - 1, Math.floor((z - this.map.yard.z0) / GRID))); }

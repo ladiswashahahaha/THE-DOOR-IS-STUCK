@@ -23,5 +23,8 @@ export function briefing(world) {
     entries.push({ x: o.x, z: o.z, y: o.y, type: o.type, id: o.id, stage: p }); break;
   }
   for (const s of map.stairs) if (s.pit) { const x = (s.x0 + s.x1) / 2, z = s.up === 's' ? s.z1 + 1 : s.z0 - 1; entries.push({ x, z: s.up === 's' ? s.z1 : s.z0, y: 0, type: 'pit', id: -1 - s.id, stage: { x, z, y: 0 } }); }
-  return (kept[map.id] = { sites, roam: rooms, entries });
+  const ropes = []; for (const o of world.openings) if (o.ext && o.type === 'window' && o.y > 1) { // windows upstairs that can be reached on a rope from the ground
+    const r = world.rope(o.axis, o.at, o.out, (o.a + o.b) / 2, 0), i = r && r.hi > o.y - 0.3 && world.within(o) ? world.stand(r.x, r.z, 0) : -1, p = i < 0 ? null : world.spot(i); if (p && far(p, r) < 0.5 && Math.abs(p.y) < 0.1 && world.path(start.x, start.z, p.x, p.z, null, 0, 0)) ropes.push({ x: o.x, z: o.z, y: o.y, type: 'rope', id: o.id, stage: p });
+  }
+  return (kept[map.id] = { sites, roam: rooms, entries, ropes });
 }

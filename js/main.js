@@ -120,7 +120,7 @@ function thumbsIn(dt) {
   const t = turnSpeed(p.right), k = (flying ? 0.8 : slow(f)) * opts.sens, e = f.sight, help = assist.step(dt, { targets: match.team(match.other(match.side), true).map((o) => ({ key: o, at: o.chest, size: 0.32 })), eye: e, yaw, pitch, clear: (at) => match.sees(e, at), zoom: 1 + (f.stats.zoom - 1) * f.ads, strength: 0.7, active: !flying && Math.hypot(p.right.x, p.right.y) > 0 || Math.hypot(p.left.x, p.left.y) > 0 });
   yaw += -t.yaw * k * assist.slow * dt + help.yaw; pitch = clamp(pitch - t.pitch * k * assist.slow * dt + help.pitch, -1.5, 1.5); return p.left;
 }
-const names = () => { const n = (w) => buttonName(w, pad.brand); return thumbs ? { use: n('use'), melee: n('melee'), vault: n('vault'), fire: n('fire') } : { use: 'F', melee: 'V', vault: 'Space', fire: 'Click' }; };
+const names = () => { const n = (w) => buttonName(w, pad.brand); return thumbs ? { use: n('use'), melee: n('melee'), vault: n('vault'), fire: n('fire'), climb: 'Left stick' } : { climb: 'W S', use: 'F', melee: 'V', vault: 'Space', fire: 'Click' }; };
 
 // ---------- What happened ----------
 const floorSound = (f) => { const r = roomAt(f.x, f.z, f.y); return !r ? 'grass' : { wood: 'wood', tile: 'tile', concrete: 'tile', carpet: 'soft' }[r.floor]; }, at = (f, y = 1.2) => ({ x: f.x, y: (f.wall ? f.wall.y : f.y ?? 0) + y, z: f.z }), muzzle = new THREE.Vector3(); let lastHole = 0;
@@ -132,7 +132,8 @@ function happened(m, me) {
     case 'flesh': E.flesh(e); play('flesh', e.at); view.people.hit(e.f, e.dir, 34, e.head); break;
     case 'hurt': if (e.f === seen) { play('ow'); hud.harm(e.f.hurtFrom, seen); view.look.hurt = Math.min(0.6, view.look.hurt + e.n / 110); cam.jolt(1.1 + e.n / 40, (Math.random() - 0.5) * 5, 0.3); if (e.f === me) pad.rumble(0.8, 0.12); } if (e.by === me && me && e.f !== me) { play(e.head ? 'head' : 'hit'); } break;
     case 'down': hud.fell(e); play('fall', at(e.f)); if (e.f === me) { view.look.dead = 1; } break;
-    case 'step': if (e.f !== me || e.loud) play(floorSound(e.f), e.f === me ? null : at(e.f, 0.1), e.f === me ? 0.45 * Math.min(1, e.loud / 6) : e.loud / 7); break;
+    case 'rope': if (e.f === me) { low = flat = false; } play('swap', e.f === me ? null : at(e.f)); break;
+    case 'step': if (e.f !== me || e.loud) play(e.wall ? 'tile' : floorSound(e.f), e.f === me ? null : at(e.f, 0.1), e.f === me ? 0.45 * Math.min(1, e.loud / 6) : e.loud / 7); break;
     case 'swing': play('swing', e.f === me ? null : at(e.f)); if (e.f === seen) cam.jolt(1.9, 0.8, 0.35); break; case 'stuck': play('stuck', at(e.door.opening)); break;
     case 'door': E.door(e); play('door', at(e.door.opening)); view.field.touch(e.door.opening.x, e.door.opening.z, e.door.y); break; case 'hammer': play('stuck', e.f === me ? null : at(e.f), 0.55); break; case 'boarded': play('stuck', at(e.wall.opening)); view.field.touch(e.wall.opening.x, e.wall.opening.z, e.wall.y); break;
     case 'crack': E.planks(e, 5); play('crash', e.at, 0.6); play('stuck', e.at); break; case 'unboarded': E.planks(e, e.neat ? 4 : 16); play(e.neat ? 'stuck' : 'door', at(e.wall.opening)); view.field.touch(e.wall.opening.x, e.wall.opening.z, e.wall.y); break;

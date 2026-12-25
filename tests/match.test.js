@@ -232,7 +232,7 @@ test('only attackers get a rope, and only once the round has started', () => {
 });
 test('every sound the game asks for has a recording', async () => {
   const { TAKES } = await import('../js/takes.js'), sound = readFileSync(new URL('../js/sound.js', import.meta.url), 'utf8'), main = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8');
-  const have = new Set(Object.values(TAKES).flatMap(Object.keys)), table = sound.slice(sound.indexOf('const S = {'), sound.indexOf('const ready')), named = [...table.matchAll(/\['([a-z_]+)', [\d.]+/g)].map((m) => m[1]);
+  const { SKY_TAKES } = await import('../js/skytakes.js'), have = new Set([...Object.values(TAKES).flatMap(Object.keys), ...Object.keys(SKY_TAKES)]), table = sound.slice(sound.indexOf('const S = {'), sound.indexOf('const ready')), named = [...table.matchAll(/\['([a-z_]+)', [\d.]+/g)].map((m) => m[1]);
   assert.ok(named.length > 50); for (const n of named) assert.ok(have.has(n), `no recording: ${n}`);
   for (const id of ['rifle', 'smg', 'shotgun', 'marksman', 'lmg', 'pistol', 'revolver', 'autopistol']) for (const n of [id, `${id}_far`]) assert.ok(have.has(n), `no recording: ${n}`);
   for (const n of ['cloth', 'pump', 'magazine', 'revolver_open', 'revolver_eject', 'shotgun_in', ...['rifle', 'smg', 'marksman', 'lmg', 'pistol', 'autopistol'].flatMap((id) => ['out', 'in', 'bolt'].map((s) => `${id}_${s}`))]) assert.ok(have.has(n), `no recording: ${n}`);

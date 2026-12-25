@@ -1,4 +1,4 @@
-// Draws the house: walls that come apart, frames, floors, furniture, the garden and the night around it.
+// Draws the house: walls that come apart, frames, floors, furniture, the garden and the street around it.
 import * as THREE from 'three';
 import { CELL, HIGH, STOREY } from './map.js';
 import { SIZES, cut } from './maps/build.js';
@@ -258,14 +258,14 @@ export class House {
       const room = this.map.rooms.find((r) => r.level === p.level && p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1), key = room?.id ?? `out${p.x > (this.map.x0 + this.map.x1) / 2}${p.z > (this.map.z0 + this.map.z1) / 2}`, h = rooms.get(key) ?? new Heap(); rooms.set(key, h);
       for (const s of this.parts(names[p.kind] ?? p.look)) { const g = h.part(p.kind === 'lamp' && !p.on && s.m === 'bulb' ? 'white' : s.m), k = g.p.length / 3; for (let j = 0; j < s.p.length; j += 3) { v.set(s.p[j], s.p[j + 1], s.p[j + 2]).applyMatrix4(M); g.p.push(v.x, v.y, v.z); v.set(s.n[j], s.n[j + 1], s.n[j + 2]).applyMatrix3(N).normalize(); g.n.push(v.x, v.y, v.z); } for (const q of s.u) g.u.push(q); for (const q of s.i) g.i.push(q + k); }
     }
-    this.props = kept[this.map.id] = new THREE.Group(); for (const [key, h] of rooms) { const g = new THREE.Group(); g.name = key; h.meshes(this.mats, g); this.props.add(g); }
+    this.props = kept[this.map.id] = new THREE.Group(); for (const [key, h] of rooms) { const g = new THREE.Group(); g.name = key; if (key.startsWith('out')) this.weathered(h); h.meshes(this.mats, g); this.props.add(g); }
     this.group.add(this.props);
   }
   lamps() {
     this.shades = this.map.lamps.map((l) => { const m = this.model(l.kind, false); if (!l.on) m.traverse((o) => { if (o.isMesh && ['bulb', 'domeglass', 'tube'].includes(o.material.name)) o.material = this.mats.get('white'); }); m.position.set(l.x, l.base + (l.kind === 'pendant' ? 2.08 : HIGH), l.z); if (l.kind === 'tube' && l.across) m.rotation.y = Math.PI / 2; this.group.add(m); return m; });
   }
   openings() {
-    const h = new Heap(), glass = new THREE.MeshStandardMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, envMapIntensity: 0.5, depthWrite: false }); this.mats.lit(glass);
+    const h = new Heap(), glass = new THREE.MeshStandardMaterial({ color: 0x9fb8c8, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, envMapIntensity: 0.5, depthWrite: false }); this.mats.lit(glass, null, 'pane');
     this.glass = []; const slat = new Heap(); slat.box('enamel', -0.5, -0.0008, -0.022, 0.5, 0.0008, 0.022, 0.8); const sg = new THREE.Group(); slat.meshes(this.mats, sg); const slats = []; const M4 = new THREE.Matrix4(), O = new THREE.Object3D();
     for (const o of this.world.openings) {
       const x = o.axis === 'x', T = o.t / 2, m = o.ext && o.type === 'garage' ? 'bluesteel' : 'trim',
@@ -318,13 +318,10 @@ export class House {
     if (m.sign) { // the name over the door, half of it lit
       const [text, sx, sz, sy] = m.sign, c = document.createElement('canvas'); c.width = 1024; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#14181a'; g.fillRect(0, 0, 1024, 160); g.font = '700 128px Door, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffd9a0'; g.fillText(text, 512, 88); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 0.84), new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(0.9, 0.9, 0.9) })); s.position.set(sx, sy, sz + 0.05); this.group.add(s); h.box('gunmetal', sx - 2.75, sy - 0.46, sz, sx + 2.75, sy + 0.46, sz + 0.045);
     }
-    h.meshes(this.mats, this.group);
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { moon: { value: new THREE.Vector3() } }, vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 moon; float h(vec3 p){ return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5); } float n(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z); }
-        void main(){ vec3 v=normalize(d); float up=max(v.y,0.); vec3 c=mix(vec3(.05,.045,.06),vec3(.006,.011,.028),smoothstep(0.,.45,up)); float m=max(dot(v,moon),0.); vec3 q=v/(up+.18)*1.4; float cl=smoothstep(.45,.85,n(q*1.5)*.6+n(q*3.7)*.3+n(q*8.)*.12);
-        c+=vec3(.5,.62,.9)*(pow(m,900.)*.0+pow(m,40.)*.05+pow(m,6.)*.03); vec3 g=floor(v*340.); float s=step(.9978,h(g)); c+=s*vec3(.5,.55,.7)*h(g+3.)*(1.-cl)*smoothstep(.05,.3,up); c=mix(c,vec3(.03,.036,.055)*(1.+pow(m,8.)*3.),cl*.8*smoothstep(0.,.2,up)); c+=vec3(4.,4.4,5.)*smoothstep(.99955,.9997,m)*(1.-cl*.5); gl_FragColor=vec4(c,1.); }` }));
-    sky.frustumCulled = false; this.sky = sky; this.group.add(sky);
+    this.weathered(h).meshes(this.mats, this.group);
   }
+  /** Everything in this heap is out in the weather. */
+  weathered(h) { h.of = Object.fromEntries(Object.entries(h.of).map(([m, g]) => [this.mats.outdoors(m), g])); return h; }
 
   /** A door comes down: a leaf that falls flat, and stays. */
   dropDoor(d, dir) {

@@ -2,6 +2,8 @@
 // microphone of the camera on your chest. A sound comes straight at you, duller for every wall in between, and also
 // round through doorways and windows, from the side of the opening. Rooms echo by their size; outdoors the street does.
 import { TAKES } from './takes.js';
+import { SKY_TAKES } from './skytakes.js';
+import { strikeAt } from './weather.js';
 import { roomAt, STOREY } from './map.js';
 
 let ctx = null, out = null, soft = null, bang = null, flat = null, duck = null, volume = 0.84, night = null, ring = null;
@@ -10,20 +12,21 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), vary = (k) => 1 + (Math.
 
 // ---------- The recordings ----------
 const banks = {}, where = {};
-for (const [bank, all] of Object.entries(TAKES)) for (const name of Object.keys(all)) where[name] = bank;
+const ALL = { ...TAKES, sky: SKY_TAKES }; for (const [bank, all] of Object.entries(ALL)) for (const name of Object.keys(all)) where[name] = bank;
 /** Fetches and unpacks everything while the menu is up. An mp3 starts late by a little, so each begins with a click to count from. */
 const loading = (async () => {
   const A = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!A) return;
-  await Promise.all(Object.keys(TAKES).map(async (bank) => {
+  await Promise.all(Object.keys(TAKES).map((bank) => unpack(bank, A)));
+})().catch((e) => console.warn('Some sounds did not load', e));
+async function unpack(bank, A) {
     const got = await fetch(new URL(`../assets/sound/${bank}.mp3`, import.meta.url)); if (!got.ok) throw new Error(`${bank}: ${got.status}`);
     const data = await got.arrayBuffer(), buffer = await new Promise((yes, no) => new A(1, 1, 48000).decodeAudioData(data, yes, no)), d = buffer.getChannelData(0), n = Math.round(buffer.sampleRate * 0.18);
     let peak = 0; for (let i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i])); let i = 0; while (i < n && Math.abs(d[i]) < peak * 0.5) i++;
     banks[bank] = { buffer, zero: i / buffer.sampleRate };
-  }));
-})().catch((e) => console.warn('Some sounds did not load', e));
+}
 const last = {};
 /** One take of a sound, never the same one twice in a row. */
-function pick(name) { const all = TAKES[where[name]]?.[name], bank = banks[where[name]]; if (!all || !bank) return null; let i = Math.floor(Math.random() * all.length); if (i === last[name]) i = (i + 1) % all.length; last[name] = i; return { buffer: bank.buffer, from: bank.zero + all[i][0], length: all[i][1] }; }
+function pick(name) { const all = ALL[where[name]]?.[name], bank = banks[where[name]]; if (!all || !bank) return null; let i = Math.floor(Math.random() * all.length); if (i === last[name]) i = (i + 1) % all.length; last[name] = i; return { buffer: bank.buffer, from: bank.zero + all[i][0], length: all[i][1] }; }
 /** Plays one take into a node. */
 function start(to, name, t, gain, rate) {
   const k = pick(name); if (!k) return 0; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = k.buffer; s.playbackRate.value = rate; g.gain.value = gain; s.connect(g).connect(to); s.start(t, k.from, k.length); return k.length / rate;
@@ -75,9 +78,24 @@ export function wake() {
 }
 /** Crickets and wind, behind the walls when you are indoors. */
 function nightfall() {
-  if (!banks.night) return; const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 600; g.gain.value = 0; f.connect(g).connect(soft.to);
-  for (const [name, gain] of [['crickets', 0.1], ['wind', 0.5]]) { const s = round(name), v = ctx.createGain(); v.gain.value = gain; s.connect(v).connect(f); s.start(0, s.loopStart); }
-  night = { f, g };
+  if (!banks.night || night) return; const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 600; g.gain.value = 0; f.connect(g).connect(soft.to);
+  night = { f, g, loops: {}, id: null };
+}
+// The weather. What you hear all the time outdoors, and the rain against the windows and the roof when you are inside.
+const AIR = { clear: { crickets: 0.1, wind: 0.5 }, rain: { rain: 1.5, wind: 0.4, pane: 0.5 }, storm: { downpour: 2, wind: 1.1, pane: 0.85 }, fog: { crickets: 0.05, wind: 0.25 }, snow: { wind: 0.75 }, dusk: { crickets: 0.13, wind: 0.35, birds: 0.05 }, dawn: { birds: 0.3, wind: 0.25 } };
+let fetching = null, struck = null, rolling = [];
+/** Call it every frame of a match. sky: from js/weather.js. time: the match's, which says when there is thunder. */
+export function weather(sky, time) {
+  if (!ctx || !night) return; const want = AIR[sky.id] ?? AIR.clear, now = ctx.currentTime;
+  if (!banks.sky && (sky.id === 'snow' || Object.keys(want).some((n) => where[n] === 'sky'))) { fetching ??= unpack('sky', window.OfflineAudioContext || window.webkitOfflineAudioContext).catch((e) => console.warn('The weather did not load', e)); return; } // only when there is some
+  if (night.id !== sky.id) {
+    night.id = sky.id; struck = null; for (const [name, l] of Object.entries(night.loops)) if (!want[name]) { l.g.gain.setTargetAtTime(0, now, 0.4); l.s.stop(now + 3); delete night.loops[name]; }
+    for (const [name, gain] of Object.entries(want)) { let l = night.loops[name]; if (!l) { const s = round(name), g = ctx.createGain(); g.gain.value = 0; s.connect(g).connect(name === 'pane' ? (night.in ??= (() => { const n = ctx.createGain(); n.gain.value = 0; n.connect(soft.to); return n; })()) : night.f); s.start(0, s.loopStart); l = night.loops[name] = { s, g }; } l.g.gain.setTargetAtTime(gain, now, 0.4); }
+  }
+  if (sky.id !== 'storm' || !ready()) return; const s = strikeAt(time); if (!s || s.n === struck || time < s.at) return; struck = s.n; if (time - s.at > 0.6) return;
+  // light is there at once, sound takes three seconds a kilometre
+  const near = s.far < 700, k = pick('thunder'), all = SKY_TAKES.thunder, t = all[near ? 0 : 1 + (s.n % 3)], src = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(), at = now + s.far / 343; if (!k) return;
+  src.buffer = k.buffer; src.playbackRate.value = vary(0.06); g.gain.value = (near ? 0.75 : 0.5) / (1 + s.far / 1600); f.type = 'lowpass'; f.frequency.value = (ear.space === 'yard' ? 7000 : 900) / (1 + s.far / 2500); src.connect(f).connect(g).connect(bang.to); src.start(at, banks.sky.zero + t[0], t[1]); rolling = [...rolling.filter((r) => r.until > now), { g, src, until: at + t[1] }];
 }
 function round(name) { const k = pick(name), s = ctx.createBufferSource(); s.buffer = k.buffer; s.loop = true; s.loopStart = k.from; s.loopEnd = k.from + k.length; return s; }
 /** v: the slider, 0 to 1. Ears count in steps, so half the slider is not half the power. */
@@ -85,7 +103,7 @@ export const setVolume = (v) => { volume = Math.sqrt(v); if (out) out.gain.value
 /** Where the microphone is. stun: ears ringing, seconds left. */
 export function listen(x, y, z, yaw, world, stun) {
   Object.assign(ear, { x, y, z, yaw, world }); if (!ctx) return; const now = ctx.currentTime; ear.space = spaceAt(x, y - 0.3, z);
-  if (night) { const outside = ear.space === 'yard'; night.g.gain.setTargetAtTime(outside ? 0.2 : 0.09, now, 0.35); night.f.frequency.setTargetAtTime(outside ? 9000 : 520, now, 0.35); }
+  if (night) { const outside = ear.space === 'yard'; night.g.gain.setTargetAtTime(outside ? 0.2 : 0.09, now, 0.35); night.f.frequency.setTargetAtTime(outside ? 9000 : 520, now, 0.35); night.in?.gain.setTargetAtTime(outside ? 0 : 0.16, now, 0.35); }
   if (Math.abs(stun - ear.stun) > 0.02) {
     ear.stun = stun; ear.low.frequency.setTargetAtTime(stun > 0.1 ? 420 : 20000, now, stun > 0.1 ? 0.03 : 0.5);
     if (!ring) { ring = ctx.createGain(); ring.gain.value = 0; for (const [f, v] of [[4130, 1], [6270, 0.4]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.value = v; o.connect(g).connect(ring); o.start(); } ring.connect(out); }
@@ -93,7 +111,7 @@ export function listen(x, y, z, yaw, world, stun) {
   }
 }
 /** Nobody is playing: the night goes quiet. */
-export function rest() { if (night) night.g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); if (ring) { ring.gain.setTargetAtTime(0, ctx.currentTime, 0.1); ear.stun = 0; ear.low.frequency.setTargetAtTime(20000, ctx.currentTime, 0.1); } }
+export function rest() { if (night) { night.g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); night.in?.gain.setTargetAtTime(0, ctx.currentTime, 0.2); } for (const r of rolling) { r.g.gain.setTargetAtTime(0, ctx.currentTime, 0.3); r.src.stop(ctx.currentTime + 2); } rolling = []; if (ring) { ring.gain.setTargetAtTime(0, ctx.currentTime, 0.1); ear.stun = 0; ear.low.frequency.setTargetAtTime(20000, ctx.currentTime, 0.1); } }
 
 // ---------- How a sound gets to you ----------
 const maps = new WeakMap();
@@ -142,7 +160,7 @@ function place(at, loud, reach, bus = soft) {
 // ---------- What there is to hear ----------
 // name: [how loud, metres, [take, gain, seconds later, speed, how much the speed varies], ...]
 const S = {
-  wood: [0.3, 5, ['wood', 1, 0, 1, 0.07], ['cloth', 0.1, 0.02, 1, 0.15]], tile: [0.2, 5, ['tile', 1, 0, 0.95, 0.07], ['cloth', 0.12, 0.02, 1, 0.15]], soft: [0.24, 4, ['soft', 1, 0, 1, 0.08], ['cloth', 0.14, 0.02, 1, 0.15]], grass: [0.17, 4.5, ['grass', 1, 0, 1, 0.08], ['cloth', 0.12, 0.02, 1, 0.15]],
+  wood: [0.3, 5, ['wood', 1, 0, 1, 0.07], ['cloth', 0.1, 0.02, 1, 0.15]], tile: [0.2, 5, ['tile', 1, 0, 0.95, 0.07], ['cloth', 0.12, 0.02, 1, 0.15]], soft: [0.24, 4, ['soft', 1, 0, 1, 0.08], ['cloth', 0.14, 0.02, 1, 0.15]], grass: [0.17, 4.5, ['grass', 1, 0, 1, 0.08], ['cloth', 0.12, 0.02, 1, 0.15]], snow: [0.24, 5, ['snow', 1, 0, 1, 0.08], ['cloth', 0.12, 0.02, 1, 0.15]],
   dry: [0.22, 5, ['dry', 1, 0, 1, 0.03]], torch: [0.14, 5, ['click', 1, 0, 1.2, 0.04]], swap: [0.22, 4, ['cloth', 1, 0, 1, 0.1], ['strap', 0.35, 0.1, 1, 0.1], ['safety', 0.4, 0.26, 1, 0.05]], rope: [0.3, 5, ['cloth', 1, 0, 0.9, 0.1], ['strap', 0.7, 0.05, 1, 0.1]],
   plaster: [0.5, 9, ['plaster', 1, 0, 1, 0.12]], hard: [0.4, 9, ['hard', 1, 0, 0.95, 0.14]], steel: [0.5, 12, ['steel', 1, 0, 1, 0.1]], flesh: [0.55, 7, ['flesh', 1, 0, 1, 0.08]], hurt: [0.6, 5, ['hurt', 1, 0, 1, 0.06], ['grunt', 0.3, 0.05, 0.94, 0.05]], fall: [0.55, 10, ['grunt', 0.35, 0, 0.9, 0.06], ['cloth', 0.4, 0.15, 0.9, 0.1], ['body', 1, 0.45, 1, 0.06]],
   scuff: [0.3, 6, ['scuff', 1, 0, 1, 0.08]], swing: [0.3, 5, ['swing', 0.8, 0.02, 0.9, 0.08], ['cloth', 0.7, 0, 1.1, 0.1]], boot: [0.95, 20, ['boot', 1, 0, 1, 0.06]], strain: [0.8, 16, ['strain', 1, 0, 1, 0.08]], splinter: [0.95, 18, ['splinter', 1, 0, 1, 0.07], ['strain', 0.6, 0.02, 0.9, 0.06]], burst: [1.25, 24, ['burst', 1, 0, 1, 0.05], ['splinter', 0.7, 0.01, 0.92, 0.05]], slam: [1.1, 20, ['slam', 1, 0, 0.94, 0.04]],
@@ -195,7 +213,7 @@ export function snap(at, near) { if (!ready()) return; const p = place(at, 1.1 *
 const HANDS = { cloth: ['cloth', 0.5], out: ['_out', 1], in: ['_in', 1.1], bolt: ['_bolt', 1.1], pump: ['pump', 1], open: ['_open', 1], close: ['_bolt', 1.1], eject: ['_eject', 0.9], drop: ['magazine', 0.45] };
 /** Plays one movement now. step: a name from HANDS. at: where, or null for your own. floor: what a magazine falls on ('wood', 'tile', 'soft', 'grass'). */
 export function handle(id, step, at = null, floor = null) {
-  if (!ready() || !HANDS[step]) return; const [take, gain] = HANDS[step], hush = step === 'drop' && (floor === 'soft' || floor === 'grass'), name = take[0] === '_' ? id + take : take;
+  if (!ready() || !HANDS[step]) return; const [take, gain] = HANDS[step], hush = step === 'drop' && (floor === 'soft' || floor === 'grass' || floor === 'snow'), name = take[0] === '_' ? id + take : take;
   const p = place(at, 0.34 * gain * (hush ? 0.35 : 1), 6); if (p) count(start(p.to, where[name] ? name : 'strap', ctx.currentTime + 0.001, 1, vary(0.03) * (hush ? 0.8 : 1)));
 }
 

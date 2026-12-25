@@ -36,3 +36,7 @@ test('somebody who leaves while everybody else is ready lets the round start', (
 test('rubbish from a stranger does no harm', () => {
   const { host, join, step } = house(), a = join('Ann'); host.start(); for (const m of [{ k: 'ready', kit: 'x', spot: 99, set: true }, { k: 'ready', kit: { gun: '__proto__', stats: 5 }, spot: 0.5, set: true }, { k: 'team', team: 'x' }, { k: 'do', r: 1, n: 'x', c: 5 }, { k: 'do', r: 1, n: 1, c: [[], [null], 'x'] }, { k: 7 }]) host.asked(a.me, m); ready(host); assert.equal(host.phase, 'play'); for (const m of [{ k: 'do', r: 1, n: 1, c: [[9, 'a', null, 1e99, NaN, {}, -5]] }, { k: 'do' }]) host.asked(a.me, m); step(0.5, [a]); assert.ok(host.match.fighters.every((f) => Number.isFinite(f.x + f.z + f.yaw)));
 });
+test('everybody in the room is out in the same weather', () => {
+  for (const sky of ['fog', 'any']) { const { host, join } = house({ size: [1, 1], sky }), a = join('Ann'); assert.equal(a.set.sky, sky); host.start(); ready(host, a); assert.equal(a.match.sky, host.match.sky); if (sky !== 'any') assert.equal(a.match.sky.id, sky); }
+  const { host, join } = house(), a = join('Ann'); a.change('sky', 'snow'); assert.equal(host.set.sky, 'any', 'only the host changes that'); host.change('sky', 'snow'); assert.equal(a.set.sky, 'snow'); host.change('sky', 'frogs'); assert.equal(host.set.sky, 'snow');
+});

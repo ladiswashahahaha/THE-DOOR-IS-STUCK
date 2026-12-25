@@ -27,7 +27,7 @@ export class Flair {
   loading(k) { this.door.style.setProperty('--k', k); }
   /** Two kicks and it gives. inside: called while the door is still shut, to get what is behind it ready. */
   async kick(inside, loud = true) {
-    if (this.busy) return; this.busy = this.kicking = true; // nothing can be pressed meanwhile
+    if (this.kicking) return; if (this.busy) { inside(); return; } this.busy = this.kicking = true; // nothing can be pressed meanwhile
     try {
       if (calm.matches) { inside(); this.pose('gone'); return; }
       this.pose(loud ? 'shut over' : 'shut'); this.door.style.setProperty('--k', 1); await wait(loud ? 170 : 60);

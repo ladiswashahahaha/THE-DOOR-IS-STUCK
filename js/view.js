@@ -28,7 +28,7 @@ export class View {
     lightUp(this.mats); this.torches = new Torches(this.scene); this.spots = []; this.setQuality('high'); this.tick = 0;
   }
   async load(progress = () => {}) {
-    const l = new GLTFLoader(), files = ['models', 'people', 'gear'], got = files.map(() => 0); l.setMeshoptDecoder(MeshoptDecoder); this.models = {};
+    const l = new GLTFLoader(), files = ['models', 'people', 'gear', 'men'], got = files.map(() => 0); l.setMeshoptDecoder(MeshoptDecoder); this.models = {};
     const all = await Promise.all(files.map((n, i) => this.fetchAll(new URL(`../assets/${n}.glb`, import.meta.url).href, (k) => { got[i] = k; progress(got.reduce((a, b) => a + b) / files.length); }).then((b) => l.parseAsync(b, ''))));
     for (const g of all) this.unpack(g); // the later file wins where both have a model
     for (const m of ['floor', 'wallpaper', 'tile', 'pines', 'brick', 'siding', 'grass', 'carpet', 'concrete', 'shingle', 'rug', 'paint', 'gyp', 'ceil', 'trim', 'pine', 'pineold', 'walnut', 'insul', 'dust', 'stencil', 'portrait', 'steel']) this.mats.get(m);
@@ -59,10 +59,10 @@ export class View {
     this.house?.dispose(); this.people?.dispose(); this.hands?.dispose(); this.effects?.dispose(); this.lasers?.dispose();
     this.match = match; this.world = match.world; this.house = new House(this.scene, this.mats, this.models, this.world); this.house.sky.material.uniforms.moon.value.copy(MOON);
     { const { x, z, arm } = match.world.map.street; this.street.position.set(x + arm[0], 5.2, z + arm[1]); this.street.target.position.set(x + arm[0] * 1.6, 0, z + arm[1] * 1.6 + 0.4); }
-    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player); this.lasers = new Lasers(this.scene); this.effects = new Effects(this.scene, this.mats, this.house, this); this.ropes?.dispose(); this.ropes = new Ropes(this.scene, match); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.torches.start(match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; }
+    this.field.spots = null; this.field.bake(this.world); this.people = new People(this.scene, this.models, match); this.hands = new Hands(this.camera, this.models, match.player, this.people.list.get(match.player)?.look); this.lasers = new Lasers(this.scene); this.effects = new Effects(this.scene, this.mats, this.house, this); this.ropes?.dispose(); this.ropes = new Ropes(this.scene, match); this.drones?.dispose(); this.drones = new Drones(this.scene, this.models, match); this.torches.start(match); this.post.fresh = true; for (const s of this.spots) { s.lamp = null; s.k = 0; }
   }
   /** Whose arms and gun are in the picture: yours, or those of whoever you are watching. */
-  hold(f) { if (this.hands.f === f) return; this.hands.dispose(); this.hands = new Hands(this.camera, this.models, f); }
+  hold(f) { if (this.hands.f === f) return; this.hands.dispose(); this.hands = new Hands(this.camera, this.models, f, this.people.list.get(f)?.look); }
   lights(dt) {
     const c = this.camera.position, d = this.camera.getWorldDirection(new THREE.Vector3());
     const score = (l) => { const x = l.x - c.x, z = l.z - c.z, far = Math.hypot(x, z, (l.y - 0.4 - c.y) * 3); return far - (x * d.x + z * d.z) * 0.35; }; // the lamps on your own floor first

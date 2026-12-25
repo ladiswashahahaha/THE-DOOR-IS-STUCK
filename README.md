@@ -25,11 +25,11 @@ No build step: it is plain files, and `npm start` serves them at http://localhos
 | `js/maps/` | The buildings: one file each with rooms, doors, drone slots, stairs and furniture. `build.js` turns that into walls, floors, railings and lamps. To add one, write a file and list it in `js/map.js`; the tests check that every room can be reached, by people and by drones. |
 | `js/map.js`, `js/world.js`, `js/brief.js` | The building in use; walls as 10 cm squares that break, floors, doors and routes over all storeys; where the bots stand, breach and go in. No graphics. |
 | `js/ops.js`, `js/loadout.js`, `js/match.js`, `js/bots.js`, `js/drone.js` | Guns, parts, abilities, stats and every number to tune; what a loadout does; the rules; what bots do. No graphics. |
-| `js/view.js` and `house`, `shell`, `people`, `hands`, `drones`, `bodycam`, `effects`, `light`, `materials`, `post` | Everything you see. |
+| `js/view.js` and `house`, `shell`, `people`, `body`, `moves`, `hands`, `arms`, `torches`, `drones`, `bodycam`, `effects`, `light`, `materials`, `post` | Everything you see. |
 | `js/kitscreen.js`, `js/gear.js` | The loadout screen; putting guns together from their parts and taking their pictures. |
 | `js/hud.js`, `js/main.js`, `js/pad.js`, `js/assist.js`, `js/sound.js` | On-screen info, menus and controls, controller, sound (made in code, no recordings). |
-| `tools/` | The Blender and Python scripts that made the models and textures. `gear.py` makes `assets/gear.glb` (guns, parts and gear), `people.py` makes `assets/people.glb` (packed with `pack2.mjs`). Not needed to play. |
+| `tools/` | The Blender and Python scripts that made the models and textures. `gear.py` makes `assets/gear.glb` (guns, parts and gear), `people.py` makes `assets/people.glb` (packed with `pack2.mjs`). `soldiers.py` makes the people. Not needed to play. |
 
 `index.html?test` exposes the running match as `window.game`.
 
-three.js (MIT) is in `vendor/`. Barlow Condensed (OFL) is in `assets/`. Models, textures and sounds were made for this game.
+three.js (MIT) is in `vendor/`. Barlow Condensed (OFL) is in `assets/`. The people and their recorded movements come from the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox) (MIT, see `assets/men/LICENSE.txt`), changed for this game. All other models, textures and sounds were made for it.

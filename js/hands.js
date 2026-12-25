@@ -2,6 +2,8 @@
 // something heavy does, and it points where you aim even when the camera hasn't caught up yet.
 import * as THREE from 'three';
 import { FIT, assemble, lineOf, reticle, tipOf } from './gear.js';
+import { Arms } from './arms.js';
+import { holdOf } from './people.js';
 import { ABILITIES, GUNS } from './ops.js';
 
 const mix = (a, b, t) => a + (b - a) * t, smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
@@ -9,23 +11,24 @@ const mix = (a, b, t) => a + (b - a) * t, smooth = (t) => { t = Math.max(0, Math
 /** A weight on a spring. stiff: how fast it comes back. calm: 1 stops dead, less swings past. */
 class Spring { constructor(stiff, calm) { Object.assign(this, { stiff, calm, x: 0, v: 0 }); } step(dt, to = 0) { const n = Math.max(1, Math.ceil(dt / 0.012)), h = dt / n; for (let i = 0; i < n; i++) { this.v += ((to - this.x) * this.stiff * this.stiff - this.v * 2 * this.calm * this.stiff) * h; this.x += this.v * h; } return this.x; } }
 
+const FORWARD = new THREE.Vector3(0, 0, 1), t1 = new THREE.Vector3();
 // what you hold catches a little more light than the same thing across the room, or dark gloves turn into a black shape
 const NEARER = new WeakMap();
 function near(m) { let c = NEARER.get(m); if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.color.multiplyScalar(1.6); NEARER.set(m, c); } return c; }
 
 export class Hands {
-  constructor(camera, models, f) {
+  constructor(camera, models, f, look = 'attack1') {
     Object.assign(this, { camera, group: new THREE.Group(), s: { x: new Spring(11, 0.55), y: new Spring(11, 0.55), roll: new Spring(8, 0.5), back: new Spring(24, 0.6), up: new Spring(19, 0.55), side: new Spring(15, 0.45), stepX: new Spring(9, 0.5), stepZ: new Spring(9, 0.5) }, bob: 0, show: 0, last: null, lower: 0, tilt: 0 }); camera.add(this.group); this.group.visible = false; if (!f) return;
-    this.f = f; const side = f.team === 'attack' ? 'attack' : 'defend';
+    this.f = f; 
     this.guns = f.guns.map((g) => { const m = assemble(models, g), see = reticle(g); this.group.add(m, see); return { id: g.id, g, m, see, home: see.position.clone(), mag: m.children[1], fit: FIT[g.id], line: lineOf(g), side: GUNS[g.id].slot === 'side' }; });
-    this.left = models['handL_' + side].clone(true); this.right = models['handR_' + side].clone(true); this.group.add(this.left, this.right);
+    this.arms = new Arms(models[look]); camera.add(this.arms.group);
     this.tools = {}; for (const [n, name] of [[f.gadget, f.gadget === 'camera' ? 'gnomecam' : f.gadget]]) { const t = models[name].clone(true); t.visible = false; this.group.add(t); this.tools[n] = t; } this.tools[f.gadget].scale.setScalar({ camera: 0.45, spikes: 0.18, charge: 0.6, tripwire: 0.3, extinguisher: 0.8 }[f.gadget] ?? 1);
-    this.group.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; if (!o.material.isMeshBasicMaterial) o.material = near(o.material); } });
+    for (const g of [this.group, this.arms.group]) g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.frustumCulled = false; if (!o.material.isMeshBasicMaterial) o.material = near(o.material); } });
   }
   fired(s) { const k = s.pellets > 1 ? 1.7 : 0.8 + s.kick * 12, q = this.s; q.back.v = Math.min(60, q.back.v + 34 * k); q.up.v = Math.min(36, q.up.v + s.kick * 900 + 4); q.side.v += (Math.random() - 0.5) * 16 * k; q.roll.v += (Math.random() - 0.5) * 2.2 * k; }
   toolUsed(kind) { if (ABILITIES[kind]) this.tool = { kind, t: 0.45 }; }
   draw(dt, turn, visible, time, off = null) {
-    const { f, group: g } = this; g.visible = !!f && visible && f.alive; if (!g.visible) return;
+    const { f, group: g } = this; g.visible = !!f && visible && f.alive; if (this.arms) this.arms.group.visible = g.visible; if (!g.visible) return;
     const ads = smooth(f.ads), gun = this.guns[f.gun], id = gun.id, h = gun.fit.hip, small = gun.side, pace = Math.hypot(f.vx, f.vz), k = 1 - Math.exp(-11 * dt);
     if (this.last !== f.gun) { this.last = f.gun; this.show = 0; } this.show = Math.min(1, this.show + dt / 0.32);
     this.guns.forEach((q, n) => { q.m.visible = n === f.gun; });
@@ -50,7 +53,15 @@ export class Hands {
     if (tool && a > 0.05) { const t = this.tools[tool], push = this.tool ? Math.sin((1 - this.tool.t / 0.45) * Math.PI) : 0.6; t.visible = true; t.position.set(-0.06, -0.33 + a * 0.2, -0.42 - push * 0.12); t.rotation.set(tool === 'charge' ? 0 : 0.2, tool === 'charge' ? 0 : 0.6, 0); this.free = true; } else this.free = false;
     g.rotation.set(rx, ry, rz); g.position.set(x, y, z); if (off) { const turned = this.off ??= new THREE.Quaternion(), e = this.e ??= new THREE.Euler(0, 0, 0, 'YXZ'); turned.setFromEuler(e.set(off.pitch, off.yaw, 0)); g.position.applyQuaternion(turned); g.quaternion.premultiply(turned); }
     for (const t of Object.values(this.tools)) if (t.visible) { const e = this.camera; void e; t.position.sub(g.position); }
-    this.left.position.set(lx, ly - (this.free ? -0.06 : 0), lz); this.left.rotation.set(0, 0, lr); this.right.position.set(0, 0, 0); this.left.visible = !(small && f.running);
+    // the arms follow: each palm to its place on the gun, or to whatever else it is doing
+    g.updateMatrix(); const A = this.arms, spin = new THREE.Quaternion().setFromAxisAngle(FORWARD, lr); let on = 0;
+    for (const s of ['L', 'R']) {
+      const H = holdOf(s, id), palm = H.at.clone(), fingers = H.f.clone(), thumb = H.side.clone(); if (s === 'L') { palm.add(t1.set(lx, ly, lz)); fingers.applyQuaternion(spin); thumb.applyQuaternion(spin); } palm.applyMatrix4(g.matrix); fingers.applyQuaternion(g.quaternion); thumb.applyQuaternion(g.quaternion);
+      if (s === 'L' && a > 0.02) { const w = Math.sin(time * 9) * 0.02 * (this.tool ? 0 : 1), push = this.tool ? Math.sin((1 - this.tool.t / 0.45) * Math.PI) : 0.6; palm.lerp(t1.set(-0.09 + w, -0.2 + w * 0.6, -0.4 - push * 0.12), a); fingers.lerp(t1.set(0.35, 0.25, -0.9), a); thumb.lerp(t1.set(0.5, 0.8, 0.2), a); on = a; }
+      if (s === 'L' && small && this.lower > 0.02) palm.lerp(t1.set(-0.24, -0.42, -0.22), this.lower * (1 - ads));
+      A.put(s, palm, fingers, thumb);
+    }
+    A.pose({ L: [small ? 'hold' : 'guard', 'loose', Math.max(on * 0.5, mag * 0.3)], R: [f.wait > 0 || ads > 0.5 ? 'trigger' : 'grip', 'trigger', f.wait > 0 ? 1 : 0] }, ads * 0.5);
     this.guns.forEach((q, n) => { q.see.visible = n === f.gun && ads > 0.5; q.see.position.copy(q.home); if (q.g.parts) q.m.children[2].visible = !(q.g.parts.sight === 'scope' && ads > 0.5); });
   }
   /** The red dot shows where a bullet would go, wherever the eye behind it is, and is gone when that is outside the glass. */
@@ -60,5 +71,5 @@ export class Hands {
   }
   /** Where the barrel ends, in the world. */
   muzzle(out) { return this.group.localToWorld(tipOf(this.guns[this.f.gun].g, out)); }
-  dispose() { this.camera.remove(this.group); }
+  dispose() { this.camera.remove(this.group); if (this.arms) this.camera.remove(this.arms.group); }
 }

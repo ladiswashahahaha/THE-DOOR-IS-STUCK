@@ -209,6 +209,7 @@ export class People {
   suffer(p, dt) {
     const R = p.rag, { P } = R, f = p.f; if (R.t > 3) R.t = 3; const t = this.match.time + p.seed, k = Math.min(1, R.t / 1.5) * (1 - 0.8 * (f.bleeding.t / f.bleeding.time)), h = Math.min(dt, 0.05), move = (n, to, w) => { t1.copy(to).sub(P[n].p); const l = t1.length(); if (l > 0.02) P[n].p.addScaledVector(t1, Math.min(w * (w > 30 ? 1 : k) * h, (w > 30 ? 0.07 : 0.012) / l)); };
     const by = f.bleeding.by; if (by) { R.floor = this.ground(f.x, f.z, f.y); move('che', t2.set(f.x, f.y + 0.3, f.z), 60); for (const s of SIDES) move('sh' + s, t2.set(f.x + (P['sh' + s].p.x - P.che.p.x), f.y + 0.3, f.z + (P['sh' + s].p.z - P.che.p.z)), 40); }
+    else if (f.bleeding.at) move('che', t2.set(f.bleeding.at.x, P.che.p.y, f.bleeding.at.z), 6); // online: to where they lie for everybody
     move('wrL', t2.copy(P.pel.p).lerp(P.che.p, 0.35).setY(P.pel.p.y + 0.14), 5); const s = Math.sin(t * 0.55) > 0 ? 'L' : 'R', up = Math.max(0, Math.sin(t * 1.1 + 0.4)); if (up > 0.2) move('kn' + s, t2.copy(P['hi' + s].p).lerp(P['an' + s].p, 0.45).setY(R.floor + 0.1 + up * 0.3), 4); move('che', t2.copy(P.che.p).setY(P.che.p.y + Math.max(0, Math.sin(t * 5)) * 0.03), 6);
     const at = (n, r, head) => ({ x: P[n].p.x, y: P[n].p.y, z: P[n].p.z, r, head }); f.bleeding.body = [at('che', 0.22), at('pel', 0.2), at('knL', 0.12), at('knR', 0.12), at('hea', 0.15, true)];
   }

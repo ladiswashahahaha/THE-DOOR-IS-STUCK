@@ -29,7 +29,7 @@ export class Mirror extends Match {
   /** The host started the round. */
   begin(b) {
     useMap(b.map); this.map = this.map.id === b.map ? this.map : useMap(b.map); this.sites = SITES; this.world = new World(); this.world.locked = true;
-    Object.assign(this, { time: b.t, clock: b.clock, over: null, device: null, falling: [], fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], events: [], roundTime: 0, snaps: [], offset: null, view: b.t, pending: [], number: 0, unsent: 0, newest: 0, slip: null });
+    Object.assign(this, { round: b.round, time: b.t, clock: b.clock, over: null, device: null, falling: [], fighters: [], thrown: [], placed: [], charges: [], clouds: [], drones: [], noises: [], pings: [], events: [], roundTime: 0, snaps: [], offset: null, view: b.t, pending: [], number: 0, unsent: 0, newest: 0, slip: null });
     b.fighters.forEach((q, id) => { const f = new Fighter(id, q.name, q.team, q.kit, q.bot); Object.assign(f, { op: q.op, person: q.person, x: q.x, y: q.y, z: q.z, yaw: q.yaw, lie: q.yaw, top: q.y, gate: q.gate === null ? undefined : SPAWNS[q.gate] }); this.fighters.push(f); });
     this.player = this.fighters.find((f) => f.person === this.me) ?? null; for (const id of b.drones) this.drones.push(new Drone(this, this.fighters[id])); this.packer = new Packer(this); this.sides(b.state); this.phase = b.state.phase;
   }
@@ -38,7 +38,8 @@ export class Mirror extends Match {
   step(dt, input = null) {
     if (!['prep', 'action', 'end'].includes(this.phase)) return; const me = this.player;
     this.roundTime += dt; this.clock -= dt;
-    this.view = Math.max(this.view + dt * 0.5, Math.min(this.view + dt * 2, this.offset === null ? this.view + dt : this.seconds() + this.offset - LATE)); this.time = this.view; this.shine();
+    const due = this.offset === null ? this.view + dt : this.seconds() + this.offset - LATE; this.view = due > this.view + 1 ? due : Math.max(this.view + dt * 0.5, Math.min(this.view + dt * 2, due)); // more than a second behind: this tab was asleep
+    this.time = this.view; this.shine();
     if (me && input) { const c = { n: ++this.number, dt, input: { ...input }, seen: this.view }; this.pending.push(c); if (this.pending.length > 240) this.pending.shift(); const b = this.body(); this.lean(b, -1); this.command(me, c); if (this.slip) { const k = Math.exp(-12 * dt); for (const q of ['x', 'y', 'z']) this.slip[q] *= k; } this.lean(b, 1); this.unsent += dt; }
     this.place(); for (const f of this.fighters) this.go(f, dt);
     for (const c of this.clouds) c.age += dt; this.clouds = this.clouds.filter((c) => c.age < c.life); for (const c of this.charges) c.t -= dt; if (this.device) this.device.next -= dt;
@@ -46,7 +47,7 @@ export class Mirror extends Match {
     if (this.unsent >= SEND) this.post();
   }
   /** Sends what was pressed lately. */
-  post() { this.unsent = 0; const list = this.pending.slice(-REPEAT); if (list.length) this.sendIt({ k: 'do', n: list[0].n, v: Math.round(this.view * 1e4) / 1e4, c: list.map(writeMoment) }, true); }
+  post() { this.unsent = 0; const list = this.pending.slice(-REPEAT); if (list.length) this.sendIt({ k: 'do', r: this.round, n: list[0].n, v: Math.round(this.view * 1e4) / 1e4, c: list.map(writeMoment) }, true); }
   /** What this person moves: themselves, or their drone. */
   body() { return (this.player && this.flown(this.player)) ?? this.player; }
   /** A mistake of a few centimetres is made up for little by little: until then they are shown next to where they really are. */
@@ -98,7 +99,7 @@ export class Mirror extends Match {
   }
   /** Where everybody is. */
   found(s) {
-    if (s.n <= this.newest) return; this.newest = s.n; const o = s.t - this.seconds(); this.offset = this.offset === null || o > this.offset || o < this.offset - 1 ? o : this.offset + (o - this.offset) * 0.01; if (this.snaps.length === 0) this.view = s.t - LATE;
+    if (s.r !== this.round || s.n <= this.newest) return; this.newest = s.n; const o = s.t - this.seconds(); this.offset = this.offset === null || o > this.offset || o < this.offset - 1 ? o : this.offset + (o - this.offset) * 0.01; if (this.snaps.length === 0) this.view = s.t - LATE;
     this.snaps.push(s); if (this.snaps.length > 40) this.snaps.shift(); this.clock = s.c;
     this.thrown = (s.g ?? []).map((q) => { const fresh = !this.packer.things.has(+q.$.slice(1)), g = this.packer.open(q); if (!fresh) g.to = [q.v.x, q.v.y, q.v.z]; return g; });
     if (s.me && this.player?.alive) this.correct(s.me);

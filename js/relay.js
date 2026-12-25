@@ -46,7 +46,7 @@ export class Relay {
     for (const id of this.guests) this.send(id, message);
   }
   /** What somebody pressed. */
-  hear(id, message) { this.fighterOf(id)?.remote?.add(message.n, message.c, message.v); }
+  hear(id, message) { if (message.r === this.match.round) this.fighterOf(id)?.remote?.add(message.n, message.c, message.v); }
   /** Somebody is gone. A bot carries on. */
   leave(id) { this.guests.delete(id); const f = this.fighterOf(id); if (f) this.match.takeOver(f); }
   /** Call it after every step of the match, before anyone clears its events. */
@@ -60,7 +60,7 @@ export class Relay {
     for (const id of this.guests) { const list = this.events.filter((e) => e.own !== id).map((e) => e.text); if (parts || list.length) this.send(id, `{"k":"news"${parts}${list.length ? `,"e":[${list}]` : ''}}`); } this.events = [];
     if (['done', 'over'].includes(m.phase)) return;
     const at = m.fighters.map((f) => { const p = f.bleeding ? lies(f) : f; return JSON.stringify(MOTION.map((k) => Math.round((k === 'x' || k === 'z' ? p[k] : f[k] ?? 0) * 1e3) / 1e3)); }), rest = `${m.phase === 'prep' ? `,"d":${JSON.stringify(m.drones.map((d) => [d.x, d.y, d.z, d.yaw, d.pitch, d.vx, d.vz].map((n) => Math.round(n * 1e3) / 1e3)))}` : ''}${m.thrown.length ? `,"g":${this.text(m.thrown)}` : ''}`;
-    for (const id of this.guests) { const f = this.fighterOf(id); this.send(id, `{"k":"at","n":${this.sent},"t":${m.time.toFixed(4)},"c":${m.clock.toFixed(3)},"f":[${at.map((s, k) => (m.fighters[k] === f && f.alive ? 'null' : s))}]${rest}${f?.remote && f.alive ? `,"me":${this.own(f)}` : ''}}`, true); }
+    for (const id of this.guests) { const f = this.fighterOf(id); this.send(id, `{"k":"at","r":${m.round},"n":${this.sent},"t":${m.time.toFixed(4)},"c":${m.clock.toFixed(3)},"f":[${at.map((s, k) => (m.fighters[k] === f && f.alive ? 'null' : s))}]${rest}${f?.remote && f.alive ? `,"me":${this.own(f)}` : ''}}`, true); }
   }
   own(f) { const o = { a: f.remote.done, was: bits(f.was), guns: f.guns.map((g) => [g.ammo, g.spare]) }, d = this.match.flown(f); for (const k of OWN) o[k] = this.pack.pack(f[k] ?? null); for (const k of ACTIONS) if (f[k]) o[k] = this.pack.pack(f[k]); if (d?.alive) o.drone = FLIES.map((k) => this.pack.pack(d[k])); return JSON.stringify(o); }
   /** Everything that is different since the last time, as pieces of JSON. */

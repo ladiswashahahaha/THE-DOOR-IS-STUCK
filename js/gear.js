@@ -102,3 +102,13 @@ export class Studio {
     g.putImageData(img, 0, 0); if (this.done.size > 60) this.done.delete(this.done.keys().next().value); this.done.set(key, out); return out;
   }
 }
+
+/** A hammer, a pry bar and a drill. The right palm is at 0, the working end is along y. */
+export function handTools(mats) {
+  const make = (...parts) => { const g = new THREE.Group(); for (const [geo, mat, x, y, z, rx = 0, rz = 0] of parts) { const m = new THREE.Mesh(geo, mats.get(mat)); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; g.add(m); } return g; }, box = (x, y, z) => new THREE.BoxGeometry(x, y, z), rod = (r, l, q = r) => new THREE.CylinderGeometry(r, q, l, 14);
+  return {
+    hammer: make([rod(0.011, 0.24, 0.015), 'walnut', 0, 0.06, 0], [box(0.024, 0.026, 0.05), 'gunmetal', 0, 0.19, 0], [rod(0.0145, 0.028), 'gunmetal', 0, 0.19, 0.038, Math.PI / 2], [box(0.022, 0.008, 0.055), 'gunmetal', 0, 0.197, -0.048, 0.3]),
+    bar: make([rod(0.0095, 0.52), 'gunmetal', 0, 0.1, 0], [box(0.024, 0.075, 0.008), 'gunmetal', 0, 0.38, 0.018, 0.5]),
+    drill: make([box(0.034, 0.05, 0.12), 'rubber', 0, 0.0, 0.02], [box(0.058, 0.07, 0.045), 'gunmetal', 0, 0.0, 0.1], [rod(0.029, 0.15), 'rubber', 0, 0.05, -0.055], [rod(0.015, 0.05, 0.022), 'gunmetal', 0, 0.15, -0.055], [rod(0.004, 0.07), 'gunmetal', 0, 0.2, -0.055]),
+  };
+}

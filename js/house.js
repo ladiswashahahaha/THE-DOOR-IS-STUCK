@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { CELL, HIGH, STOREY } from './map.js';
 import { SIZES, cut } from './maps/build.js';
+import { work } from './acts.js';
 import { MADE, flat, roof, shell } from './shell.js';
 
 // finish: material, metres per tile, and what runs along the bottom
@@ -52,7 +53,7 @@ export class House {
     for (const w of world.walls) this.seen.set(w, w.version);
     this.mergeWalls(); this.fixed(); this.furniture(); this.lamps(); this.openings(); this.outside();
     this.panels = new THREE.Group(); this.fluff = this.instanced('fluff', 700); this.studs = this.instanced('splinter', 300); this.group.add(this.panels); this.lumps = 0; this.splints = 0;
-    this.leaves = [];
+    this.shaking = new Map(); this.leaves = [];
   }
 
   // ---------- Models ----------
@@ -333,6 +334,34 @@ export class House {
     for (const c of g.children) c.matrixAutoUpdate = true;
     this.group.add(g); this.leaves.push(g);
   }
-  step(dt) { for (const l of this.leaves) if (l.userData.t < 1) { l.userData.t = Math.min(1, l.userData.t + dt * 1.9); const t = l.userData.t; l.rotation.x = (Math.PI / 2 - 0.02) * t * t * (t > 0.92 ? 1 : 1); } }
+  /** A blow that doesn't break it: the door jumps in its frame and stays a little crooked. dir: the way it was hit. */
+  shudder(w, dir, hard = 1) { if (w.open) return; const old = this.shaking.get(w); this.shaking.set(w, { t: 0, hard, dir: w.axis === 'x' ? Math.sign(dir.z) : Math.sign(dir.x), bent: Math.min(0.03, (old?.bent ?? 0) + (w.kind === 'door' ? 0.007 : 0)) }); if (!this.loose.has(w)) this.seen.set(w, -1); }
+  /** What is half done: boards nailed up so far, and the steel somebody is bolting on. */
+  works(match, alarm = null) {
+    this.jobs ??= new Map(); for (const [b, g] of this.jobs) if (!match.fighters.some((f) => f.busy === b)) { this.group.remove(g); this.jobs.delete(b); }
+    for (const f of match.fighters) {
+      const b = f.busy; if (!b?.at) continue; const W = work(b, (this.doing ??= {}).L ? this.doing : undefined); this.doing = W;
+      if (W.item) { // what they are putting down, between their hands
+        let o = this.jobs.get(b); if (!o) { o = W.item === 'alarm' ? alarm() : this.model(W.item); this.jobs.set(b, o); this.group.add(o); } const c = Math.cos(f.yaw), n = Math.sin(f.yaw), r = (W.L[0] + W.R[0]) / 2, u = W.item === 'charge' ? 0 : Math.min(W.L[1], W.R[1]) - 0.04, d = Math.min(W.L[2], W.R[2]) - (W.item === 'charge' ? 0.05 : 0); o.position.set(b.at.x + c * r + n * d, b.at.y + u, b.at.z - n * r + c * d); o.rotation.y = W.item === 'charge' ? Math.atan2(b.spot.nx, b.spot.nz) : f.yaw; continue;
+      }
+      if (b.kind !== 'board' && b.kind !== 'seal') continue; let g = this.jobs.get(b);
+      if (!g) {
+        g = new THREE.Group(); this.jobs.set(b, g); this.group.add(g);
+        if (b.kind === 'seal') { const w = b.wall, n = Math.sign((w.axis === 'x' ? f.z : f.x) - w.at) || 1, p = this.model('panel'), x = w.axis === 'x', u = w.from + b.along; p.position.set(x ? u : w.at + n * (w.t / 2 + 0.03), w.y, x ? w.at + n * (w.t / 2 + 0.03) : u); p.rotation.y = x ? (n > 0 ? 0 : Math.PI) : n > 0 ? Math.PI / 2 : -Math.PI / 2; g.add(p); }
+        else { const o = b.o, x = o.axis === 'x', lo = o.type === 'window' ? o.y0 - 0.1 : 0, n = o.at + b.side * (o.t / 2 + 0.045), w = o.b - o.a + 0.2; for (let y = lo; y < o.y1; y += 0.2) { const m = new THREE.Mesh(this.plank ??= new THREE.BoxGeometry(1, 0.178, 0.026), this.mats.get('pine')); m.scale.x = w - hash(y, 3) * 0.08; m.position.set(x ? o.x : n, o.y + y + 0.097, x ? n : o.z); m.rotation.set(0, x ? 0 : Math.PI / 2, (hash(y, 1) - 0.5) * 0.02); m.castShadow = m.receiveShadow = true; g.add(m); } }
+      }
+      if (b.kind === 'board') g.children.forEach((m, k) => { m.visible = k < (b.t / b.time) * (g.children.length + 1); });
+    }
+  }
+  step(dt) {
+    for (const l of this.leaves) if (l.userData.t < 2) { // torn out of the frame: it goes over, slams down and jumps once
+      const u = l.userData; u.t = Math.min(2, u.t + dt / 0.45); u.home ??= l.position.clone(); const t = Math.min(1, u.t), q = Math.max(0, u.t - 1), hop = Math.abs(Math.sin(q * Math.PI * 2)) * 0.07 * (1 - q) ** 2; l.rotation.x = (Math.PI / 2 - 0.02) * t ** 1.7 - hop; l.rotation.z = (u.skew ??= (Math.random() - 0.5) * 0.16) * t; const out = 0.34 * Math.sin(t * Math.PI * 0.5); l.position.set(u.home.x + Math.sin(l.rotation.y) * out, u.home.y + hop * 0.4, u.home.z + Math.cos(l.rotation.y) * out);
+    }
+    for (const [w, s] of this.shaking) {
+      const g = this.loose.get(w); if (!g || w.open) { this.shaking.delete(w); continue; } s.t += dt; const hit = Math.exp(-s.t * 8), swing = s.hard * hit * Math.cos(s.t * 46) * (1 - Math.exp(-s.t * 90)), a = s.dir * (swing * 0.05 + s.bent), x = w.axis === 'x', base = w.kind === 'boards' ? w.y ?? 0 : 0;
+      if (w.kind === 'boards') { g.position.set(x ? 0 : a * 0.6, base + swing * 0.006, x ? a * 0.6 : 0); continue; }
+      const turn = x ? -a : a, c = Math.cos(turn), n = Math.sin(turn), px = x ? w.from : w.at, pz = x ? w.at : w.from; g.rotation.y = turn; g.position.set(px - (px * c + pz * n), swing * 0.004, pz - (-px * n + pz * c)); // about its hinges
+    }
+  }
   dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); for (const g of [this.walls, ...this.loose.values()]) for (const c of g.children) c.geometry?.dispose(); }
 }

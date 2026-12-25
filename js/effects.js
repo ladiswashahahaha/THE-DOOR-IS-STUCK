@@ -15,7 +15,7 @@ function pictures() {
   return art;
 }
 /** The smoke alarm: a white plastic saucer with slots, a button and a red light that comes on with every chirp. */
-function alarm(mats) {
+export function alarm(mats) {
   const g = new THREE.Group(), add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = m.receiveShadow = true; g.add(m); return m; }, white = mats.get('white'), dark = mats.get('rubber');
   add(new THREE.CylinderGeometry(0.105, 0.115, 0.03, 40), white, 0.015); add(new THREE.CylinderGeometry(0.1, 0.1, 0.012, 40), dark, 0.034); add(new THREE.CylinderGeometry(0.07, 0.105, 0.026, 40), white, 0.052); add(new THREE.CylinderGeometry(0.022, 0.022, 0.008, 24), mats.get('ceramic'), 0.067);
   for (let k = 0; k < 14; k++) { const b = add(new THREE.BoxGeometry(0.006, 0.014, 0.012), white, 0.034), a = (k / 14) * 6.283; b.position.x = Math.cos(a) * 0.1; b.position.z = Math.sin(a) * 0.1; b.rotation.y = -a; }
@@ -71,7 +71,18 @@ export class Effects {
   glass(e) { const o = e.pane.opening, w = o.b - o.a, g = this.house.glass[e.pane.id]; if (g) g.visible = false; for (let k = 0; k < 46; k++) { const u = o.a + Math.random() * w, y = o.y + o.y0 + 0.05 + Math.random() * (o.y1 - o.y0 - 0.1); this.throw(this.shards, o.axis === 'x' ? { x: u, y, z: o.at } : { x: o.at, y, z: u }, { x: rnd(1), y: 0, z: rnd(1) }, 1.1, 0.6 + Math.random() * 1.6); } }
   /** Boards come down, or lose a piece. */
   planks(e, n) { const o = e.wall.opening, x = o.axis === 'x', w = o.b - o.a, lo = (o.y ?? 0) + (o.type === 'window' ? o.y0 : 0.3), hi = (o.y ?? 0) + o.y1; for (let k = 0; k < n; k++) { const u = (Math.random() - 0.5) * w; this.throw(this.sticks, e.at ? { x: e.at.x + rnd(0.15), y: e.at.y + rnd(0.15), z: e.at.z + rnd(0.15) } : { x: x ? o.x + u : e.wall.at, y: lo + Math.random() * (hi - lo), z: x ? e.wall.at : o.z + u }, { x: e.dir.x + rnd(0.2), y: 0.15, z: e.dir.z + rnd(0.2) }, 1.9, 0.8 + Math.random() * 1.2); } this.puff(e.at ?? { x: o.x, y: lo + 0.4, z: o.z }, { x: e.dir.x * 0.4, y: 0.15, z: e.dir.z * 0.4 }, 0.25, 0.9, 1.1, this.shade(o), 0.2); }
-  door(e) { this.house.dropDoor(e.door, e.dir); const o = e.door.opening; for (let k = 0; k < 14; k++) this.throw(this.sticks, { x: o.x + rnd(0.3), y: o.y + 0.4 + Math.random() * 1.5, z: o.z + rnd(0.3) }, { x: e.dir.x, y: 0.2, z: e.dir.z }, 2.5, 0.4 + Math.random() * 0.5); for (let k = 0; k < 5; k++) this.puff({ x: o.x + e.dir.x * k * 0.35, y: o.y + 0.15, z: o.z + e.dir.z * k * 0.35 }, { x: rnd(0.4), y: 0.12, z: rnd(0.4) }, 0.4, 1, 1.6, this.shade({ x: o.x, y: o.y + 1, z: o.z }), 0.25); }
+  /** A boot on a door, boards or a wall: dust out of every crack, splinters where it landed. */
+  boot(e) {
+    const { at, dir, n, wall } = e, x = !n.x, w = e.wall ?? null, c = this.shade(at), o = w?.opening, wood = e.on === 'door' || e.on === 'boards'; void wall;
+    this.puff({ x: at.x + n.x * 0.05, y: at.y, z: at.z + n.z * 0.05 }, { x: n.x * 0.5, y: 0.15, z: n.z * 0.5 }, 0.12, 1.3, 0.8, c, 0.4); if (e.on === 'metal') return;
+    for (let k = 0; k < (wood ? 10 : 4); k++) this.throw(wood ? this.sticks : this.chunks, { x: at.x + rnd(0.09), y: at.y + rnd(0.12), z: at.z + rnd(0.09) }, { x: n.x * 0.9 + rnd(0.5), y: 0.35, z: n.z * 0.9 + rnd(0.5) }, 1.6 + Math.random() * 1.6, 0.2 + Math.random() * 0.45);
+    for (let k = 0; k < 14; k++) this.throw(this.small, { x: at.x + rnd(0.1), y: at.y + rnd(0.1), z: at.z + rnd(0.1) }, { x: n.x + rnd(0.7), y: 0.4, z: n.z + rnd(0.7) }, 1.5, 0.5 + Math.random() * 0.8);
+    if (!o) return; const mid = (o.a + o.b) / 2, half = (o.b - o.a) / 2; // years of dust out of the frame, on both sides
+    for (let k = 0; k < 14; k++) { const top = k % 3 === 0, u = top ? mid + rnd(half) : mid + (k % 2 ? half : -half), y = o.y + (top ? o.y1 : 0.3 + Math.random() * (o.y1 - 0.3)), s = k % 4 ? 1 : -1, p = x ? { x: u, y, z: at.z } : { x: at.x, y, z: u }; this.puff(p, { x: n.x * s * 0.35 + rnd(0.08), y: -0.12, z: n.z * s * 0.35 + rnd(0.08) }, 0.07, 0.5, 1.1 + Math.random() * 0.7, c, 0.3); if (k % 2) for (let j = 0; j < 3; j++) this.throw(this.small, p, { x: n.x * s, y: 0, z: n.z * s }, 0.7, 0.4 + Math.random() * 0.6); }
+  }
+  /** The door hits the floor. */
+  slam(e) { const c = this.shade({ ...e.at, y: e.at.y + 1 }); for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.283; this.puff({ x: e.at.x + Math.cos(a) * 0.45, y: e.at.y + 0.05, z: e.at.z + Math.sin(a) * 0.45 }, { x: Math.cos(a) * 0.9, y: 0.12, z: Math.sin(a) * 0.9 }, 0.16, 1.1, 1.3 + Math.random() * 0.5, c, 0.32); } }
+  door(e) { this.house.dropDoor(e.door, e.dir); const o = e.door.opening; for (let k = 0; k < 26; k++) this.throw(this.sticks, { x: o.x + rnd(0.4), y: o.y + 0.3 + Math.random() * 1.6, z: o.z + rnd(0.4) }, { x: e.dir.x + rnd(0.35), y: 0.25, z: e.dir.z + rnd(0.35) }, 2 + Math.random() * 3, 0.3 + Math.random() * 0.8); for (let k = 0; k < 5; k++) this.puff({ x: o.x + e.dir.x * k * 0.35, y: o.y + 0.15, z: o.z + e.dir.z * k * 0.35 }, { x: rnd(0.4), y: 0.12, z: rnd(0.4) }, 0.4, 1, 1.6, this.shade({ x: o.x, y: o.y + 1, z: o.z }), 0.25); }
   flesh(e) { this.puff(e.at, { x: e.dir.x * 0.6, y: 0, z: e.dir.z * 0.6 }, 0.09, 1.1, 0.4, new THREE.Color(0.1, 0.008, 0.008), 0.6); const w = this.view.world, h = w.ray(e.at.x + e.dir.x * 0.3, e.at.y, e.at.z + e.dir.z * 0.3, e.dir.x, e.dir.y - 0.12, e.dir.z, 2.2); if (h && h.kind === 'wall') this.decal(this.stains, { x: e.at.x + e.dir.x * (h.t + 0.3), y: e.at.y + (e.dir.y - 0.12) * h.t, z: e.at.z + e.dir.z * (h.t + 0.3) }, { x: h.nx, y: 0, z: h.nz }, 0.5 + Math.random() * 0.6); }
   /** Smoke or powder: big soft puffs that fill the room and stop at the walls. */
   cloud({ c }) {

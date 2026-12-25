@@ -5,13 +5,17 @@ import { DOOR, DUCK, VAULT } from './world.js';
 
 const gap = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 const toYaw = (dx, dz) => Math.atan2(-dx, -dz);
-const still = { x: 0, z: 0, run: false, crouch: false, lean: 0, fire: false, aim: false, reload: false, use: false, melee: false, gadget: false, swap: false, vault: false };
+const still = { x: 0, z: 0, run: false, crouch: false, prone: false, quiet: false, lean: 0, fire: false, aim: false, reload: false, use: false, melee: false, gadget: false, swap: false, vault: false };
 
 /** Hands out the jobs at the start of a round. */
 export function planRound(m) {
   const { site, random } = m, shuffle = (l) => [...l].sort(() => random() - 0.5);
   const defenders = m.team('defend').filter((f) => f.bot), anchors = shuffle(site.anchors), roam = shuffle(site.roam), seals = shuffle(site.seal);
   defenders.forEach((f, k) => { const post = k < 3 ? anchors[k] : roam[k - 3]; Object.assign(f.brain, { post: { x: post[0], z: post[1] }, roams: k >= 3, seal: seals[k] ?? null }); });
+  // boards over the doorways and windows nearest to what they guard; each closes the ones closest to their own post
+  const free = m.world.openings.filter((o) => m.world.canBoard(o)).map((o) => ({ o, far: Math.min(...site.anchors.map((a) => Math.hypot(a[0] - o.x, a[1] - o.z))) })).filter((q) => q.far < 5).sort((a, b) => a.far - b.far).slice(0, 7).map((q) => q.o), taken = new Set();
+  for (let round = 0; round < 2; round++) for (const f of defenders) { const p = f.brain.post, o = free.filter((q) => !taken.has(q)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (o && random() < 0.7) { taken.add(o); f.brain.boards.push(o); } }
+  defenders.forEach((f) => { f.brain.liesDown = !f.brain.roams && f.stats.pellets === 1 && random() < 0.35; });
   const attackers = m.team('attack').filter((f) => f.bot);
   // a different way in for everyone who can get one
   const ways = m.world.openings.filter((o) => o.ext).map((o) => ({ o, far: Math.hypot(o.x - m.gate.x, o.z - m.gate.z) + 0.6 * Math.hypot(o.x - site.x, o.z - site.z) + random() * 7 })).sort((a, b) => a.far - b.far).slice(0, 4);
@@ -20,7 +24,7 @@ export function planRound(m) {
 
 export class Brain {
   constructor(f, m) {
-    Object.assign(this, { f, m, yaw: f.yaw, pitch: 0, foe: null, seen: 0, lost: 9, last: null, look: null, lookWait: 0, think: m.random() * 0.12, way: null, wayTo: null, wayWait: 0, err: [0, 0], errTo: [0, 0], errWait: 0, burst: 0, rest: 0, stuck: 0, at: { x: f.x, z: f.z }, side: 1, sideWait: 0, watch: [], phase: 'enter', pause: 0, done: new Set(), press: {} });
+    Object.assign(this, { f, m, yaw: f.yaw, pitch: 0, foe: null, seen: 0, lost: 9, last: null, look: null, lookWait: 0, think: m.random() * 0.12, way: null, wayTo: null, wayWait: 0, err: [0, 0], errTo: [0, 0], errWait: 0, burst: 0, rest: 0, stuck: 0, at: { x: f.x, z: f.z }, side: 1, sideWait: 0, watch: [], phase: 'enter', pause: 0, done: new Set(), boards: [], press: {} });
   }
   get skill() { return this.m.skill; }
   /** Somebody shot it: that tells it roughly where from. */
@@ -36,6 +40,7 @@ export class Brain {
     else goal = f.team === 'attack' ? this.attack(k) : this.defend(k);
     if (this.foe && (this.sees || this.lost < 0.6)) this.fight(k, dt, goal); else { this.burst = 0; if (goal) this.go(goal, k, dt); this.idle(k); }
     this.gear(k);
+    if (k.vault || k.melee || k.use || k.run || (this.way?.[0]?.via && this.moving) || (f.team === 'attack' && this.moving)) k.prone = false;
     this.steer(dt, k);
     this.unstick(dt, k);
     return { ...k, yaw: this.yaw, pitch: this.pitch };
@@ -84,6 +89,11 @@ export class Brain {
       if (Math.hypot(p.x - f.x, p.z - f.z) < 0.5) { this.want = { ...wall, y: 1.4, keen: true }; if (Math.abs(gap(this.yaw, toYaw(wall.x - f.x, wall.z - f.z))) < 0.15) k.use = true; if (f.busy) k.use = true; if ((this.sealTry = (this.sealTry ?? 0) + 1) > 600) this.seal = null; return null; }
       return p;
     }
+    const o = this.boards[0]; if (o) { // from the side they are guarding
+      if (!m.world.canBoard(o) || (this.boardTry = (this.boardTry ?? 0) + 1) > 420) { this.boards.shift(); this.boardTry = 0; return this.post; }
+      const x = o.axis === 'x', s = Math.sign((x ? this.post.z : this.post.x) - o.at) || 1, off = o.t / 2 + 0.75, p = this.free(x ? o.x : o.at + s * off, x ? o.at + s * off : o.z); if (o.ext && !roomAt(p.x, p.z)) { this.boards.shift(); return this.post; }
+      if (Math.hypot(p.x - f.x, p.z - f.z) > 0.35) return p; this.want = { x: o.x, z: o.z, y: 1.35, keen: true }; if (f.busy || Math.abs(gap(this.yaw, toYaw(o.x - f.x, o.z - f.z))) < 0.12) k.use = f.busy?.kind === 'board' || m.offer(f)?.kind === 'board'; return null;
+    }
     return this.post;
   }
   free(x, z) { const s = this.m.world.stand(x, z); return s < 0 ? { x, z } : this.m.world.spot(s); }
@@ -93,9 +103,11 @@ export class Brain {
     if (this.roams && this.last && m.time - this.last.at < 5 && f.hp > 45) return Math.hypot(this.last.x - f.x, this.last.z - f.z) > 4 && roomAt(this.last.x, this.last.z) ? this.last : null;
     if (this.roams && (this.moveOn ??= m.time + 14 + m.random() * 14) < m.time) { this.moveOn = m.time + 16 + m.random() * 14; const r = m.random() < 0.5 ? s.roam : s.anchors, p = r[Math.floor(m.random() * r.length)]; this.post = { x: p[0], z: p[1] }; this.watch = []; }
     if (Math.hypot(f.x - post.x, f.z - post.z) > 0.6) return post;
-    if (this.crouchy ??= m.random() < 0.55) k.crouch = !this.roams;
+    if (this.liesDown && this.clearFlat()) k.prone = true; else if (this.crouchy ??= m.random() < 0.55) k.crouch = !this.roams;
     return null;
   }
+  /** Can they still see something from the floor? A sofa in front of your nose makes lying down pointless. */
+  clearFlat() { const { f, m } = this, at = Math.floor(m.time); if (this.flatAt === at) return this.flatOk; this.flatAt = at; const y = f.y + 0.36, d = f.look(), hit = m.world.ray(f.x, y, f.z, d.x, 0, d.z, 2.2); return (this.flatOk = f.flat > 0.5 ? !hit || hit.t > 0.9 : !hit); }
   attack(k) {
     const { f, m } = this, s = m.site, stand = { x: s.stand[0], z: s.stand[1] }, left = m.clock, room = roomAt(f.x, f.z);
     if (this.phase === 'enter' && room) { this.phase = 'inside'; this.pause = 0.5 + m.random(); }
@@ -138,12 +150,12 @@ export class Brain {
     this.want = { ...aimAt, keen: true, foe: true };
     k.aim = dist > 3 && f.stats.pellets === 1;
     this.sideWait -= dt; if (this.sideWait <= 0) { this.sideWait = 0.5 + m.random() * 1.1; this.side = m.random() < 0.35 ? 0 : m.random() < 0.5 ? -1 : 1; this.ducks = m.random() < 0.25; }
-    k.x = this.side * 0.8; k.crouch = this.ducks;
+    k.x = this.side * 0.8; k.crouch = this.ducks; if (f.flat > 0.3 && this.sees && this.liesDown) { k.prone = true; k.x = 0; }
     if (f.stats.pellets > 1 && dist > 7) k.z = -1; // a shotgun wants to be close
     if (f.team === 'attack' && f.busy?.kind === 'dial' && !this.sees) { k.use = true; k.x = 0; }
     this.rest -= dt;
     const on = Math.hypot(gap(this.yaw, this.aimYaw ?? 0), this.pitch - (this.aimPitch ?? 0));
-    const calm = (f.team === 'defend' ? 0.75 : 1.1) * (f.pace > 1 ? 1.3 : 0.8) * (foe.pace > 0.6 ? 0.85 : 1.35); // whoever waits sees whoever walks first
+    const calm = (f.team === 'defend' ? 0.85 : 0.95) * (f.pace > 1 ? 1.3 : 0.8) * (foe.pace > 0.6 ? 0.85 : 1.35); // whoever waits sees whoever walks first
     const ready = this.seen > skill.react * calm * (1 + dist / 30) && this.rest <= 0 && f.stun <= 0.4;
     if (ready && on < 0.03 + 0.28 / Math.max(1, dist) && (this.sees || (this.lost < 0.6 && m.random() < skill.walls))) {
       const g = f.stats; k.fire = g.auto || !f.was.fire;
@@ -209,7 +221,8 @@ export class Brain {
       if (past) { this.way.shift(); this.act = false; return; }
       this.want = { x: face.x, z: face.z, y: 1.3, keen: true };
       const straight = Math.abs(gap(this.yaw, toYaw(face.x - f.x, face.z - f.z))) < 0.2;
-      if (p.kind === VAULT) { if (straight && !f.was.vault) k.vault = true; if (straight && f.was.vault) k.z = -0.4; }
+      if (m.world.boarded(o)) { if (straight && f.melee <= 0 && !f.was.melee) k.melee = true; }
+      else if (p.kind === VAULT) { if (straight && !f.was.vault) k.vault = true; if (straight && f.was.vault) k.z = -0.4; }
       else if (p.kind === DOOR && o.door && !o.door.open) { if (straight && f.melee <= 0 && !f.was.melee) k.melee = true; }
       else this.push(k, dx, dz, d);
       return;
@@ -219,6 +232,7 @@ export class Brain {
     this.push(k, dx, dz, d);
     if (!this.want) { const n = this.way[1] && d < 1.2 ? this.way[1] : p, l = Math.hypot(n.x - f.x, n.z - f.z); this.want = l > 0.4 ? { x: f.x + (n.x - f.x) * (3 / l), z: f.z + (n.z - f.z) * (3 / l), y: 1.5 } : null; }
     if ((m.phase === 'prep' && (d > 1.2 || this.way.length > 1)) || (f.team === 'defend' && (m.dialBy || (!this.roams && d > 2)))) k.run = true;
+    if (f.team === 'attack' && this.phase === 'inside' && !m.dialBy && m.clock > 45 && !this.foe) k.quiet = this.patience > 1.6; // the patient ones take their time
     if (k.run && Math.abs(gap(this.yaw, toYaw(dx, dz))) > 0.6) k.run = false;
   }
   /** Turns a direction in the world into which keys to hold. */

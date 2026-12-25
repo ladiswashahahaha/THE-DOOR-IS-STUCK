@@ -54,3 +54,18 @@ test('a drone marks a defender it can see, and dies to one bullet', () => {
 test('the setup lasts its whole time and nothing cuts it short', () => {
   const m = begin(); still(m); run(m, RULES.prep - 1, { use: true, fire: true, ready: true, vault: true }); assert.equal(m.phase, 'prep'); run(m, 1.5); assert.equal(m.phase, 'action');
 });
+test('lying down is low and slow, fits through a kicked hole, and you only get up where there is room', () => {
+  const m = begin(); still(m); m.skipPrep(); for (const f of m.fighters) if (f !== m.player) place(f, -8, 20); const p = m.player; place(p, 9.5, 4.2, Math.PI); run(m, 1, { prone: true, yaw: Math.PI });
+  assert.equal(p.flat, 1); assert.ok(p.eye.y < 0.45); const w = m.world.ray(9.5, 0.4, 4.2, 0, 0, 1, 3).wall; m.world.smash(w, 9.5 - w.from, 0.3, 0.36);
+  run(m, 0.8, { z: -1, prone: true, yaw: Math.PI }); const slow = p.z - 4.2; assert.ok(slow > 0.2 && slow < 0.9, `${slow}`); run(m, 1.2, { z: -1, prone: true, yaw: Math.PI }); run(m, 1, { yaw: Math.PI }); 
+  if (Math.abs(p.z - w.at) < 0.25) assert.ok(p.flat > 0.5, 'still in the hole, so still flat'); run(m, 4, { z: -1, prone: true, yaw: Math.PI }); assert.ok(p.z > w.at + 0.3, 'through'); run(m, 1.5, { yaw: Math.PI }); assert.equal(p.flat, 0);
+});
+test('boards block a doorway, stop nobody forever, and can be shot to look through', () => {
+  const m = begin('defend', 'plasters'); still(m); const o = m.world.openings.find((q) => q.type !== 'window' && !q.ext && m.world.canBoard(q)), x = o.axis === 'x', from = x ? { x: o.x, y: 1.4, z: o.at - 1 } : { x: o.at - 1, y: 1.4, z: o.z }, to = x ? { ...from, z: o.at + 1 } : { ...from, x: o.at + 1 };
+  for (const f of m.fighters) if (f !== m.player) place(f, -8, 20); place(m.player, from.x, from.z, x ? Math.PI : -Math.PI / 2); assert.equal(m.offer(m.player).kind, 'board'); run(m, 2, { use: true, yaw: m.player.yaw }); assert.ok(m.world.boarded(o)); assert.equal(m.world.clear(from, to), false); assert.ok(m.world.path(from.x, from.z, to.x, to.z), 'bots still know a way');
+  const w = o.boards; m.world.smash(w, (x ? from.x : from.z) - w.from, 1.4, 0.07); assert.equal(m.world.clear(from, to), true); const dir = x ? { x: 0, y: 0, z: 1 } : { x: 1, y: 0, z: 0 }; for (let k = 0; k < 3; k++) m.batter(w, m.player, dir, { ...to, y: 1 }); assert.equal(m.world.boarded(o), false);
+});
+test('walking slowly is quiet', () => {
+  const loud = (i) => { const m = begin(); still(m); m.skipPrep(); for (const f of m.fighters) if (f !== m.player) place(f, -8, 20); place(m.player, 3, -3, -Math.PI / 2); m.noises.length = 0; let most = 0; for (let k = 0; k < 40; k++) { m.step(1 / 30, { ...IDLE, z: -1, yaw: -Math.PI / 2, ...i }); for (const n of m.noises) if (n.by === m.player) most = Math.max(most, n.r); } return most; };
+  assert.ok(loud({ quiet: true }) < loud({}) && loud({}) < loud({ run: true }));
+});

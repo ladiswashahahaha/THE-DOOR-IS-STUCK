@@ -12,7 +12,7 @@ const PAGES = {
 };
 const between = (v, a, b) => Math.max(0.03, Math.min(1, (v - a) / (b - a)));
 const BARS = { // each from 0 to 1, more is better
-  Damage: (g) => between(g.damage * g.pellets, 0, 155), 'Fire rate': (g) => between(1 / g.delay, 0, 18.5), Range: (g) => between(g.far, 0, 42), Lightness: (g) => between(-g.weight, -2.1, -0.4), 'Recoil control': (g) => between(-Math.sqrt(g.kick * (0.6 + 0.4 * g.climb)), -0.24, -0.05), 'Raise speed': (g) => between(-g.raise, -0.8, -0.1), 'Reload speed': (g) => between(-g.reload, -5.6, -1), Quietness: (g) => between(-g.loud, -42, -4),
+  Damage: (g) => between(g.damage * g.pellets, 0, 155), 'Fire rate': (g) => between(g.burst ? g.burst / (g.delay * (g.burst - 1) + g.gap) : 1 / g.delay, 0, 18.5), Range: (g) => between(g.far, 0, 42), Lightness: (g) => between(-g.weight, -2.1, -0.4), 'Recoil control': (g) => between(-Math.sqrt(g.kick * (0.6 + 0.4 * g.climb)), -0.24, -0.05), 'Raise speed': (g) => between(-g.raise, -0.8, -0.1), 'Reload speed': (g) => between(-g.reload, -5.6, -1), Quietness: (g) => between(-g.loud, -42, -4),
 };
 const signed = (n) => (n > 0 ? '+' : n < 0 ? '\u2212' : '') + Math.abs(Math.round(n));
 const EFFECT = { // in plain numbers, what the points do
@@ -60,7 +60,7 @@ export class KitScreen {
     const gun = page === 'ability' ? this.look(kit.ability) : page === 'arm' ? { id: kit.arm, parts: null } : { id: kit.gun, parts: this.parts() }, now = p.of[kit[page]];
     $('kitshot').replaceChildren(this.picture(gun, 620, 210, now.name)); $('kitsay').replaceChildren(el('b', '', now.name), el('p', '', now.tip));
     const pics = ['gun', 'arm', 'ability'].includes(page);
-    $('kitopts').style.setProperty('--n', p.list(side).length); $('kitopts').replaceChildren(...p.list(side).map((id) => { const o = p.of[id]; return this.button('choose', id, kit[page] === id, pics ? this.picture(page === 'ability' ? this.look(id) : { id, parts: page === 'gun' ? this.parts() : null }, 130, 62) : null, el('b', '', o.name), small(p.sub ? p.sub(o) : o.tip)); }));
+    $('kitopts').style.setProperty('--n', p.list(side).length > 6 ? Math.ceil(p.list(side).length / 2) : p.list(side).length); $('kitopts').replaceChildren(...p.list(side).map((id) => { const o = p.of[id]; return this.button('choose', id, kit[page] === id, pics ? this.picture(page === 'ability' ? this.look(id) : { id, parts: page === 'gun' ? this.parts() : null }, 130, 62) : null, el('b', '', o.name), small(p.sub ? p.sub(o) : o.tip)); }));
     this.bars(null);
     const left = POINTS.all - spent(kit.stats); $('kitleft').textContent = left ? `${left} ${left === 1 ? 'point' : 'points'} to spend` : 'All points spent'; $('kitleft').className = left ? 'some' : '';
     $('kitstats').replaceChildren(...Object.entries(STATS).map(([id, s]) => {

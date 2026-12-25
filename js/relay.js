@@ -6,6 +6,7 @@ import { lies } from './bleed.js';
 import { Packer } from './pack.js';
 import { ACTIONS, EVERY, FLIES, MOTION, OWN, PRIVATE, bits, foretold, readMoment } from './online.js';
 import { IDLE } from './match.js';
+import { tellGoal } from './modes.js';
 
 /** The buttons of one person far away, in a queue, so that they come out as evenly as they were pressed. */
 export class Remote {
@@ -37,7 +38,7 @@ export class Relay {
   text(v) { return JSON.stringify(this.pack.pack(v)) ?? 'null'; }
   ammo(f) { return JSON.stringify(f.guns.map((g) => [g.ammo, g.spare])); }
   worn(w) { return `[${w.id},${w.kicks},${!!w.wedged}]`; }
-  how() { const m = this.match; return JSON.stringify({ phase: m.phase, side: m.side, score: m.score, over: m.over && { team: m.over.team, why: m.over.why } }); }
+  how() { const m = this.match; return JSON.stringify({ phase: m.phase, side: m.side, score: m.score, over: m.over && { team: m.over.team, why: m.over.why }, goal: tellGoal(m.goal) }); }
   fighterOf(id) { return this.match.fighters.find((f) => f.person === id); }
   /** The round begins: who is where, with what. */
   start() {

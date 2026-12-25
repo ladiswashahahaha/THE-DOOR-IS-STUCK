@@ -1,6 +1,7 @@
 // The screens for playing with friends: your name and the code, and the room with both teams. friends.js does the work.
 import { MAPS } from './map.js';
 import { tidyCode } from './net.js';
+import { MODES } from './modes.js';
 import { badge } from './record.js';
 import { SKILLS } from './ops.js';
 import { TEAM_SIZES } from './friends.js';
@@ -14,7 +15,7 @@ export class Rooms {
     Object.assign(this, { friends, opts, save, show, note: '' }); $('myname').value = opts.name ?? '';
     $('myname').addEventListener('change', () => { opts.name = $('myname').value.trim(); save(); }); $('roomcode').addEventListener('input', () => { $('roomcode').value = tidyCode($('roomcode').value); });
     $('joinform').addEventListener('submit', (e) => { e.preventDefault(); this.join(); });
-    $('room').addEventListener('click', (e) => { const b = e.target.closest('button[data-r]'); if (!b) return; const { r, v, t } = b.dataset; if (r === 'team') friends.move(friends.me, +v); else if (r === 'size') friends.change('size', [+t, +v]); else friends.change(r, r === 'first' ? +v : v); if (['map', 'skill'].includes(r)) { (opts.room ??= {})[r] = v; save(); } if (r === 'size') { (opts.room ??= {}).size = [...friends.set.size]; save(); } });
+    $('room').addEventListener('click', (e) => { const b = e.target.closest('button[data-r]'); if (!b) return; const { r, v, t } = b.dataset; if (r === 'team') friends.move(friends.me, +v); else if (r === 'size') friends.change('size', [+t, +v]); else friends.change(r, r === 'first' ? +v : v); if (['map', 'mode', 'skill'].includes(r)) { (opts.room ??= {})[r] = v; save(); } if (r === 'size') { (opts.room ??= {}).size = [...friends.set.size]; save(); } });
     $('copylink').addEventListener('click', async () => { try { await navigator.clipboard.writeText(this.link); $('copylink').textContent = 'Copied'; } catch { $('copylink').textContent = "Couldn't copy"; } setTimeout(() => { $('copylink').textContent = 'Copy invite link'; }, 1600); });
     this.wait = el('p', 'small'); this.wait.id = 'waiting'; this.wait.hidden = true; $('pick').querySelector('nav').before(this.wait); this.goesOn = el('p', 'small'); $('pause').querySelector('h2').after(this.goesOn);
   }
@@ -22,7 +23,7 @@ export class Rooms {
   invited() { const code = tidyCode(new URLSearchParams(location.search).get('room') ?? ''); if (code.length === 5) { $('roomcode').value = code; this.note = 'Pick a name, then press Join.'; } return code.length === 5; }
   get link() { const u = new URL(location.href), meet = u.searchParams.get('meet'); u.hash = ''; u.search = ''; u.searchParams.set('room', this.friends.code); if (meet) u.searchParams.set('meet', meet); return u.href; }
   name() { this.opts.name = $('myname').value.trim(); this.save(); return this.opts.name; }
-  host() { this.note = ''; const r = this.opts.room ?? {}, ok = Array.isArray(r.size) && r.size.length === 2 && r.size.every((n) => TEAM_SIZES.includes(n)); this.friends.host(this.name(), { map: MAPS.some((m) => m.id === r.map) ? r.map : 'any', skill: Object.hasOwn(SKILLS, r.skill ?? '') ? r.skill : 'normal', ...(ok ? { size: [...r.size] } : {}) }); this.show('room'); }
+  host() { this.note = ''; const r = this.opts.room ?? {}, ok = Array.isArray(r.size) && r.size.length === 2 && r.size.every((n) => TEAM_SIZES.includes(n)); this.friends.host(this.name(), { map: MAPS.some((m) => m.id === r.map) ? r.map : 'any', mode: Object.hasOwn(MODES, r.mode ?? '') ? r.mode : 'alarm', skill: Object.hasOwn(SKILLS, r.skill ?? '') ? r.skill : 'normal', ...(ok ? { size: [...r.size] } : {}) }); this.show('room'); }
   join() { const code = tidyCode($('roomcode').value); if (code.length < 5) { this.note = 'The code is 5 letters and numbers. Your friend sees it after pressing "Make a room".'; this.fill(); return; } this.note = ''; this.friends.join(this.name(), code); this.show('room'); }
   /** The connection is gone, or never came. */
   closed(why) { this.note = why; this.show('friends'); }
@@ -40,8 +41,8 @@ export class Rooms {
       for (const p of crew) { const li = el('li', p.id === F.me ? 'you' : '', p.name); li.prepend(badge(p.level)); const tags = [p.id === F.me && 'you', p.id === 0 && 'host'].filter(Boolean).join(', '); if (tags) li.append(el('small', '', tags)); list.append(li); } for (let k = crew.length; k < n; k++) list.append(el('li', 'bot', 'Bot'));
       d.append(h, list); if (hosting) d.append(pick('size', TEAM_SIZES.map((k) => [k, String(k)]), n, (k) => busy || k < crew.length, { t })); if (F.you?.team !== t) { const b = el('button', '', crew.length < n ? `Go to ${TEAMS[t]}` : `${TEAMS[t]} is full`); Object.assign(b.dataset, { r: 'team', v: t }); b.disabled = busy || crew.length >= n; d.append(b); } return d;
     }));
-    const about = (k) => el('p', 'small', k); if (hosting) $('roomset').replaceChildren(row('Building', pick('map', [['any', 'Any'], ...MAPS.map((m) => [m.id, m.name])], set.map, () => busy)), row('Bots', pick('skill', Object.entries(SKILLS).map(([k, s]) => [k, s.name]), set.skill, () => busy)), about(SKILLS[set.skill].about), row('Attack first', pick('first', TEAMS.map((n, t) => [t, n]), set.first, () => busy)), about('First to 3 rounds. The teams swap jobs every round. If you close this page, the room closes for everybody.'));
-    else $('roomset').replaceChildren(about(`${MAPS.find((m) => m.id === set.map)?.name ?? 'Any building'}, bots: ${SKILLS[set.skill]?.name ?? ''}. First to 3 rounds. The teams swap jobs every round.`));
+    const about = (k) => el('p', 'small', k); if (hosting) $('roomset').replaceChildren(row('Building', pick('map', [['any', 'Any'], ...MAPS.map((m) => [m.id, m.name])], set.map, () => busy)), row('Mode', pick('mode', Object.entries(MODES).map(([k, s]) => [k, s.name]), set.mode, () => busy)), about(MODES[set.mode].about), row('Bots', pick('skill', Object.entries(SKILLS).map(([k, s]) => [k, s.name]), set.skill, () => busy)), about(SKILLS[set.skill].about), row('Attack first', pick('first', TEAMS.map((n, t) => [t, n]), set.first, () => busy)), about('First to 3 rounds. The teams swap jobs every round. If you close this page, the room closes for everybody.'));
+    else $('roomset').replaceChildren(about(`${MAPS.find((m) => m.id === set.map)?.name ?? 'Any building'}, ${MODES[set.mode]?.name ?? ''}, bots: ${SKILLS[set.skill]?.name ?? ''}. First to 3 rounds. The teams swap jobs every round.`));
     if (hosting && F.odd) $('roomset').append(about(`${F.odd} may have another version of the game. If something looks wrong, both reload the page.`)); $('startroom').hidden = !hosting; $('startroom').disabled = busy;
     if (a?.r) [...$('room').querySelectorAll('button[data-r]')].find((b) => b.dataset.r === a.r && b.dataset.v === a.v && b.dataset.t === a.t)?.focus(); // stay on the same button
   }

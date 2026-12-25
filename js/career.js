@@ -5,7 +5,7 @@ import { SKINS } from './skins.js';
 
 /** What is worth how much. */
 export const XP = {
-  kills: [50, 'Taken out'], heads: [20, 'Shots to the head'], revives: [60, 'Teammates patched up'], plants: [80, 'Alarm left'], defuses: [100, 'Battery taken out'], drones: [15, 'Drones shot down'],
+  kills: [50, 'Taken out'], heads: [20, 'Shots to the head'], revives: [60, 'Teammates patched up'], plants: [80, 'Alarm left'], defuses: [100, 'Battery taken out'], rescues: [80, 'Hostage cut loose'], drones: [15, 'Drones shot down'],
   rounds: [40, 'Rounds played'], roundWins: [60, 'Rounds won'], wins: [200, 'Match won'],
 };
 /** Better bots are worth more. */
@@ -19,7 +19,7 @@ export const stepUp = (n) => 500 + 110 * (n - 1);
 export function levelOf(xp) { let level = 1, left = Math.max(0, xp); while (level < TOP && left >= stepUp(level)) left -= stepUp(level++); return { level, into: level === TOP ? 0 : left, need: level === TOP ? 0 : stepUp(level), ...rankOf(level) }; }
 export function rankOf(level) { const n = Math.max(0, Math.min(TOP - 1, Math.floor(Number(level) || 1) - 1)), rank = Math.floor(n / STEPS), step = (n % STEPS) + 1; return { rank, step, name: `${RANKS[rank]} ${'I'.repeat(step)}` }; }
 
-const COUNTS = ['xp', 'kills', 'deaths', 'heads', 'shots', 'hits', 'revives', 'plants', 'defuses', 'drones', 'doors', 'matches', 'wins', 'rounds', 'roundWins', 'attacked', 'taken', 'defended', 'held', 'seconds', 'yeezy', 'streak'], BEST = ['bestRound', 'bestStreak', 'farthest'];
+const COUNTS = ['xp', 'kills', 'deaths', 'heads', 'shots', 'hits', 'revives', 'plants', 'defuses', 'rescues', 'drones', 'doors', 'matches', 'wins', 'rounds', 'roundWins', 'attacked', 'taken', 'defended', 'held', 'seconds', 'yeezy', 'streak'], BEST = ['bestRound', 'bestStreak', 'farthest'];
 const number = (v) => (Number.isFinite(v) && v > 0 ? v : 0), gunNow = () => ({ kills: 0, heads: 0, shots: 0, hits: 0 }), mapNow = () => ({ rounds: 0, won: 0 });
 /** A proper record out of whatever was stored. */
 export function tidy(raw) {
@@ -46,7 +46,7 @@ export class Career {
   /** A round starts. Whatever was going on before it and never ended doesn't count. */
   start(match, skill = 'normal') {
     this.match = match.player ? match : null; if (match.round === 1 || match.round !== this.round + 1) { this.game = this.blank(); this.game.before = this.game.after = this.record.xp; } this.round = match.round;
-    this.skill = Object.hasOwn(SKILLS, skill) ? skill : 'normal'; const them = match.fighters.filter((f) => match.player && f.team !== match.player.team); this.worth = them.some((f) => f.bot) ? WORTH[this.skill] ?? 1 : 1;
+    this.skill = Object.hasOwn(SKILLS, skill) ? skill : 'normal'; const them = match.fighters.filter((f) => match.player && f.team !== match.player.team && f.team !== 'civil'); this.worth = them.some((f) => f.bot) ? WORTH[this.skill] ?? 1 : 1;
     this.bots = them.length > 0 && them.every((f) => f.bot); this.now = { sums: {}, guns: {}, farthest: 0 };
   }
   stop() { this.match = null; this.round = -1; }
@@ -56,14 +56,14 @@ export class Career {
   hear(match) {
     if (!this.match || match !== this.match) return; const me = match.player, hit = new Set();
     for (const e of match.events) {
-      const foe = e.f && e.f.team !== me.team, how = gunCalled(e.how);
+      const foe = e.f && e.f.team !== me.team && e.f.team !== 'civil', how = gunCalled(e.how);
       if (e.type === 'shot' && e.f === me && match.phase === 'action') { this.count('shots'); this.gun(e.gun.id).shots++; }
       else if (e.type === 'hurt' && e.by === me && foe && how && !(GUNS[how].pellets > 1 && hit.has(how))) { hit.add(how); this.count('hits'); this.gun(how).hits++; } // a load of shot is one hit, however many of them land
       else if (e.type === 'down') {
         if (e.f === me) this.count('deaths');
         else if (e.by === me && foe) { this.count('kills'); if (how) this.gun(how).kills++; if (e.head) { this.count('heads'); if (how) this.gun(how).heads++; } this.now.farthest = Math.max(this.now.farthest, Math.hypot(e.f.x - me.x, e.f.y - me.y, e.f.z - me.z)); }
       } else if (e.type === 'up' && e.by === me && e.f !== me) this.count('revives');
-      else if (e.type === 'alarmSet' && e.f === me) this.count('plants'); else if (e.type === 'alarmOff' && e.f === me) this.count('defuses'); else if (e.type === 'door' && e.f === me) this.count('doors');
+      else if (e.type === 'alarmSet' && e.f === me) this.count('plants'); else if (e.type === 'alarmOff' && e.f === me) this.count('defuses'); else if (e.type === 'freed' && e.f === me) this.count('rescues'); else if (e.type === 'door' && e.f === me) this.count('doors');
       else if (e.type === 'droneDown' && e.by === me && me.team === 'defend') this.count('drones');
       else if (e.type === 'finish') { this.settle(match, e.mine); return; }
     }

@@ -21,7 +21,7 @@ export class Flair {
   /** Called whenever another screen comes up. */
   screen(id) {
     document.body.dataset.screen = id; if (this.busy) return;
-    if (id === 'title') { if (this.door.className !== 'open') this.pose('open'); } else if (!['settings', 'help', 'loading', 'broken'].includes(id) && this.door.className === 'open') this.pose(id === 'setup' && !calm.matches ? 'through' : 'gone');
+    if (['title', 'friends', 'room'].includes(id)) { if (this.door.className !== 'open') this.pose('open'); } else if (!['settings', 'help', 'loading', 'broken'].includes(id) && this.door.className === 'open') this.pose(id === 'setup' && !calm.matches ? 'through' : 'gone');
     else if (id === 'broken') this.pose('gone');
   }
   loading(k) { this.door.style.setProperty('--k', k); }
@@ -37,7 +37,14 @@ export class Flair {
       if (loud) { await wait(720); this.pose('gone'); }
     } catch (e) { this.pose('gone'); throw e; } finally { this.busy = false; }
   }
-  follow(match) { if (this.match !== match) Object.assign(this, { match, rounds: [], kills: 0 }); }
+  /** With friends everybody goes in at the same moment, so there is no time for kicks: the door is shut, and then it isn't. */
+  burst(inside) {
+    if (this.busy || calm.matches || document.hidden) { inside(); if (!this.busy) this.pose('gone'); return; } this.busy = true; this.pose('shut over');
+    try { inside(); } catch (e) { this.busy = false; this.pose('gone'); throw e; }
+    requestAnimationFrame(() => requestAnimationFrame(async () => { play('burst', null, 0.8); this.pose('burst over'); await wait(720); this.busy = false; this.pose('gone'); }));
+  }
+  /** Another match? Then count again. Online, the same match can come back as a new object. */
+  follow(match) { if (this.match === match) return; if (this.rounds.length !== match.round - 1 || match.round <= 1) this.rounds = []; Object.assign(this, { match, kills: 0 }); }
 
   /** The new match screen: what you are about to start, in one line. */
   setup(opts, maps, skills) {

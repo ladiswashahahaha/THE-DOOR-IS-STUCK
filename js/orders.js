@@ -25,21 +25,25 @@ function aim(m, f) {
 }
 /** How far off the middle of the picture something is, as an angle. */
 function off({ from: e, dir: d }, p) { const x = p.x - e.x, y = p.y - e.y, z = p.z - e.z; return Math.acos(clamp((x * d.x + y * d.y + z * d.z) / (Math.hypot(x, y, z) || 1), -1, 1)); }
-/** The one closest to the middle of the picture, if anybody is. */
+/** The one closest to the middle of the picture, if anybody is: head, chest or legs, as long as some of them can be seen. */
 function lookedAt(m, a, list, wide = 0.035) {
-  let best = null, least = Infinity; for (const o of list) { const far = Math.hypot(o.chest.x - a.from.x, o.chest.y - a.from.y, o.chest.z - a.from.z), n = off(a, o.chest); if (n < least && n < wide + 0.4 / Math.max(0.5, far) && m.sees(a.from, o.chest)) { least = n; best = o; } } return best;
+  let best = null, least = Infinity; for (const o of list) {
+    const c = o.chest, far = Math.hypot(c.x - a.from.x, c.y - a.from.y, c.z - a.from.z), room = wide + 0.3 / Math.max(0.5, far), legs = { x: o.x, y: o.y + 0.4, z: o.z }, n = Math.min(...[c, o.eye, legs].map((p) => off(a, p)));
+    if (n < least && n < room && (m.sees(a.from, c) || m.sees(a.from, o.eye))) { least = n; best = o; }
+  } return best;
 }
-function put(m, f, p, what, stays) { m.pings = m.pings.filter((q) => q.by !== f.id); m.pings.push({ team: f.team, f: null, by: f.id, what, x: p.x, y: p.y, z: p.z, at: m.time, stays }); }
+/** what: a word for it. icon: 'door', or nothing for the ordinary one (hud.js draws them; an enemy has a mark of their own, see Match.ping). */
+function put(m, f, p, what, stays, icon = '') { m.pings = m.pings.filter((q) => q.by !== f.id); m.pings.push({ team: f.team, f: null, by: f.id, what, icon, x: p.x, y: p.y, z: p.z, at: m.time, stays }); }
 
 /** An enemy you can make out, or else the spot itself, with a word for what it is. */
 function mark(m, f) {
   const a = aim(m, f), foe = lookedAt(m, a, m.fighters.filter((o) => o.alive && foes(o, f) && apart(o, a.from) < (a.drone ? 24 : m.seenFrom(o, a.from) * 1.4))); // nobody finds people in the dark by pressing a button
   if (foe) { m.ping(f.team, foe, CALL.foe); m.tell(f.team, foe); m.emit('marked', { f, foe }); return; }
-  if (!a.hit) return m.emit('marked', { f, foe: null, missed: true });
-  const t = a.hit.t, thing = m.placed.find((p) => foes(f, p) && ABILITIES[p.kind] && m.near(p, a.from, a.dir, t + 0.3, 0.2, 0.35)), o = opening(m, a), p = thing ? { x: thing.x, y: (thing.y ?? 0) + 0.3, z: thing.z } : a.at;
-  put(m, f, p, thing ? ABILITIES[thing.kind].name : o ? nameOf(o) : '', CALL.spot); m.emit('marked', { f, foe: null });
+  const t = a.hit?.t ?? CALL.far, thing = m.placed.find((p) => foes(f, p) && ABILITIES[p.kind] && m.near(p, a.from, a.dir, t + 0.3, 0.2, 0.35)), o = opening(m, a), p = thing ? { x: thing.x, y: (thing.y ?? 0) + 0.3, z: thing.z } : a.at;
+  put(m, f, p, thing ? ABILITIES[thing.kind].name : o ? nameOf(o) : '', CALL.spot, thing ? '' : doorIcon(o)); m.emit('marked', { f, foe: null });
   for (const q of m.team(f.team, true)) if (q.brain && apart(q, p) < 10) q.brain.glance = { ...p, until: m.time + 3.5 }; // those close by have a look
 }
+const doorIcon = (o) => (o && o.type !== 'window' ? 'door' : '');
 const nameOf = (o) => (o.type === 'window' ? 'Window' : o.door && !o.door.open ? 'Door' : o.boards && !o.boards.open ? 'Boards' : 'Doorway');
 /** The doorway or window they look at: a shut one, or the wall just next to it. through: or else the first open one they look through. */
 function opening(m, { from: e, dir: d, hit }, through = false) {
@@ -63,7 +67,7 @@ function give(m, f, kind) {
     const spots = spread(m, p, who.length); [...who].sort((x, y) => apart(x, p) - apart(y, p)).forEach((o, k) => set(o, f, kind, { spot: spots[k % spots.length] })); if (!one) put(m, f, { ...p, y: p.y + 0.9 }, 'Hold', CALL.order); return say(`${names} hold${all || s ? 's' : ''} ${one ? 'here' : 'there'}`);
   }
   const plan = breach(m, a, bots); if (!plan) return say('Look at a door, a window or a thin wall', false); if (plan.no) return say(plan.no, false);
-  for (const o of plan.crew) set(o, f, kind, { plan }); put(m, f, plan.mid, 'Breach', CALL.order); say(`${listed(plan.crew.map((o) => o.name))} go${plan.crew.length === 1 ? 'es' : ''} in there`);
+  for (const o of plan.crew) set(o, f, kind, { plan }); put(m, f, plan.mid, 'Breach', CALL.order, doorIcon(plan.o)); say(`${listed(plan.crew.map((o) => o.name))} go${plan.crew.length === 1 ? 'es' : ''} in there`);
 }
 function set(o, by, kind, more) { drop(o); o.order = { kind, by: by.id }; o.brain.task = { kind, at: o.brain.m.time, ...more }; }
 /** Back to what they were doing. */

@@ -6,7 +6,7 @@ import numpy as np
 from mathutils import Matrix as MX, Vector as V
 from PIL import Image, ImageFilter
 SRC, OUT = sys.argv[1:3]; HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/assets/'; os.makedirs(OUT, exist_ok=True); random.seed(5)
-W, H, T = 4096, 3072, 512; free = [(x, y) for y in range(0, H, T) for x in range(0, W, T)]; blocks = [(x, 2048) for x in (0, 1024, 2048)]; free = [(x, y) for x, y in free if not (y >= 2048 and x < 3072)]
+W, H, T = 4096, 4096, 512; free = [(x, y) for y in range(0, H, T) for x in range(0, W, T)]; blocks = [(x, 2048) for x in (0, 1024, 2048)] + [(x, 3072) for x in range(0, W, 1024)]; free = [(x, y) for x, y in free if y < 2048 or (y < 3072 and x >= 3072)]
 colour, normal, rough = Image.new('RGB', (W, H), (90, 90, 90)), Image.new('RGB', (W // 2, H // 2), (128, 128, 255)), Image.new('RGB', (W // 2, H // 2), (255, 200, 0)); slots = {}
 bpy.ops.wm.read_factory_settings(use_empty=True); scan = bpy.data.materials.new('scan'); made = {}; loaded = {}
 def picture(node, size, plain):
@@ -137,7 +137,7 @@ for sx in (-.475, .475):
             x += w + .03
 model('shelf_junk', *full)
 
-# ---- Kitchens, bathrooms, bins and lockers from fitted.py: three pictures of 1024 of their own, and scanned things on top.
+# ---- Kitchens, bathrooms, bins and lockers from fitted.py: seven pictures of 1024 of their own, and scanned things on top.
 with bpy.data.libraries.load(OUT + '/fitted.blend') as (there, here): here.meshes = [n for n in there.meshes if n.startswith('fit_')]
 for i, (x, y) in enumerate(blocks):
     for img, kind, k in ((colour, 'c', 1), (normal, 'n', 2), (rough, 'r', 2)): q = np.asarray(Image.open(f'{OUT}/sheet_{i}_{kind}.png').convert('RGB').resize(((1024 - 8) // k,) * 2, Image.LANCZOS)); img.paste(Image.fromarray(np.pad(q, ((4 // k,) * 2, (4 // k,) * 2, (0, 0)), 'edge')), (x // k, y // k))
@@ -156,6 +156,7 @@ def own(name, at=(0, 0, 0), size=(1, 1, 1), turn=0, cut=None):   # cut: keep onl
     me.transform(MX.Translation(at) @ MX.Rotation(math.radians(turn), 4, 'Z') @ MX.Diagonal((*size, 1))); return me
 def flip(me): me.flip_normals(); return me
 def ends(w, k=1): return own('side', (-w, 0, 0), (1, k, 1)), flip(own('side', (w, 0, 0), (-1, k, 1)))
+def core(size, at, m='foliage'): me = bpy.data.meshes.new('core'); bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); bmesh.ops.scale(bm, verts=bm.verts, vec=size); bmesh.ops.translate(bm, verts=bm.verts, vec=at); bm.to_mesh(me); bm.free(); me.uv_layers.new(name='UVMap'); me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m)); return me
 mug = lambda x, y, z: fit(load('pot_enamel_01'), (.16, None, None), 260, turn=200, at=(x, y, z))
 model('counter', own('drawers', (-.9, 0, 0)), own('door', (-.3, 0, 0)), own('door', (.3, 0, 0)), own('door', (.9, 0, 0)), own('top'), *ends(1.2), fit(load('vintage_microwave'), (.52, .36, .27), 420, at=(-.8, .08, .92)), fit(load('vintage_electric_kettle'), (.26, None, None), 700, turn=30, at=(.2, .05, .92)), fit(load('wooden_cutting_board'), (.4, None, None), 200, turn=8, at=(.8, -.05, .92)))
 k = .667 / .6; model('counter_hob', own('drawers', (-.967, 0, 0), (k, 1, 1)), own('door', (-.3, 0, 0), (k, 1, 1)), fit(load('electric_stove'), (.6, .62, .935), 1500, at=(.333, .0, 0)), own('door', (.967, 0, 0), (k, 1, 1)), own('top', (-.1, 0, 0), cut=(0, -1.2, .133)), own('top', (.1, 0, 0), cut=(0, .533, 1.2)), *ends(1.3), fit(load('brass_pot_01'), (.24, None, None), 500, at=(.2, .1, .935)), fit(load('brass_pan_01'), (.3, None, None), 400, turn=160, at=(.48, -.06, .935)), mug(-.95, .1, .92))
@@ -165,6 +166,14 @@ model('island', *c4, *[flip(own('side', (s * 1.06, 0, .015), (-s, 1.45, 1))) if 
 model('fridge', own('fridge')); model('washer', own('washer')); model('toilet', own('toilet')); model('bath', own('bath')); model('basin', own('basin'), own('mirrorframe')); model('locker', own('locker')); model('wheelie', own('wheelie')); model('bins', own('wheelie', (0, -.36, 0), turn=-90), own('wheelie', (.02, .36, 0), turn=-86))
 model('wardrobe', fit(load('GothicCabinet_01'), (1.8, .6, 2.1), 2600)); model('bench', fit(load('tool_cart'), (.95, .6, .95), 1600), fit(load('metal_tool_chest'), (.5, .34, None), 1100, turn=4, at=(-.12, .06, .72)))
 model('bin', fit(load('metal_trash_can', '^metal_trash_can(_handle.*)?$'), (.4, .38, .62), 700), fit(load('metal_trash_can', '^metal_trash_can_lid'), (.37, .37, .08), 300, at=(0, 0, .59))); model('basket', fit(load('wicker_basket_02', 'base'), (.46, .42, .5), 1000), fit(load('wicker_basket_02', 'lid'), (.47, .43, .12), 500, turn=9, at=(0, 0, .46))); model('crate', *[own('crateside', turn=t * 90) for t in range(4)], own('cratetop'))
+
+both = lambda name, *axis: [own(name), flip(own(name, size=tuple(-1 if i in axis else 1 for i in range(3))))]   # one half, and its mirror image
+model('truck', *both('truck', 1)); model('van', *both('van', 0)); X = lambda me: (me.transform(MX.Diagonal((-1, -1, 1, 1))), me)[1]
+model('container', *[own('cside', (-2.175 + i * 1.45, 0, 0)) for i in range(4)], *[X(own('cside', (-2.175 + i * 1.45, 0, 0))) for i in range(4)], own('crail'), X(own('crail')), *both('cpost', 1), *[X(q) for q in both('cpost', 1)], *[q for x in (-1.45, 1.45) for m in both('croof', 1) for q in [(m.transform(MX.Translation((x, 0, 0))), m)[1]]], *both('cdoor', 1), *[(m.transform(MX.Translation((-1.83, y, 0)) @ MX.Rotation(-math.pi / 2, 4, 'Z') @ MX.Diagonal((.76, 1, 1, 1))), m)[1] for y, m in ((-.55, own('cside')), (.55, own('cside')))])
+glow = lambda size, at: core(size, at, 'tube')
+model('vending', own('vending'), glow((.56, .02, .02), (-.112, -.345, 1.68)))
+model('reception', own('reception'), fit(load('classic_laptop'), (.36, None, None), 1000, turn=180, at=(-.2, .1, .76)))
+for n in ('turnstile', 'lifeguard', 'pump', 'cubicle', 'cloak', 'bleacher', 'floats', 'shower', 'marble', 'filter', 'pipes', 'boiler'): model(n, own(n))
 
 # ---- Leaves. Twigs are photographed flat, and hedges, trees and planters are built from those pictures.
 leaf = bpy.data.materials.new('leaves'); SPR = 512; sheet = Image.new('RGBA', (SPR * 2, SPR * 2)); 
@@ -191,7 +200,6 @@ def cards(spots, out, kinds=(0, 1, 2)):   # spots: (place, which way is out, siz
     for p in me.polygons: p.use_smooth = True
     for i, q in enumerate(uv): l.data[i].uv = q
     me.normals_split_custom_set_from_vertices(ns); return me
-def core(size, at, m='foliage'): me = bpy.data.meshes.new('core'); bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1); bmesh.ops.scale(bm, verts=bm.verts, vec=size); bmesh.ops.translate(bm, verts=bm.verts, vec=at); bm.to_mesh(me); bm.free(); me.uv_layers.new(name='UVMap'); me.materials.append(bpy.data.materials.get(m) or bpy.data.materials.new(m)); return me
 sp = []; hx, hy, hz = 2.24, .33, 1.06
 for i in range(1700):
     side = random.choices(('f', 'b', 't', 'l', 'r'), (4.6, 4.6, 3.2, .8, .8))[0]; x, y, z = random.uniform(-hx, hx), random.uniform(-hy, hy), random.uniform(.04, hz); bump = .035 * math.sin(x * 5 + z * 3) + random.uniform(-.05, .03)

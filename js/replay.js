@@ -55,7 +55,7 @@ export class Playback {
       if (c.deep.rope && b.fighters[n].deep.rope) g.rope.u += (b.fighters[n].deep.rope.flat.u - g.rope.u) * k;
       for (const s of ['busy', 'kick', 'vault', 'load', 'change', 'toss']) { const from = c.deep[s], to = b.fighters[n].deep[s]; if (from && to && from.src === to.src) g[s].t += (to.flat.t - from.flat.t) * k; }
     });
-    m.time = this.time; m.clock = a.clock; m.thrown = a.thrown.map((c) => this.put(c)); m.placed = a.placed; m.charges = a.charges; m.device = a.device && this.put(a.device);
+    m.time = this.time; m.clock = a.clock; m.thrown = a.thrown.map((c) => this.put(c)); m.placed = a.placed; m.alarms = this.live.alarms; m.charges = a.charges; m.device = a.device && this.put(a.device);
   }
   /** Smoke is one and the same cloud then and now, only younger. Sets it back, and returns what puts it right again. */
   thin() { const ago = this.live.time - this.time, was = this.live.clouds.map((c) => [c, c.age]); for (const [c, age] of was) c.age = Math.max(0, age - ago); return () => { for (const [c, age] of was) c.age = age; }; }

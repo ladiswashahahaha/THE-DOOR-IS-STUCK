@@ -26,7 +26,7 @@ export class Range extends Match {
   say(text) { this.said = text; this.saidAt = this.time; }
 
   step(dt, input = null) {
-    const f = this.player, c = this.course, held = c?.state === 'ready'; this.clock = 3600; const from = this.events.length;
+    const f = this.player, c = this.course, held = c?.state === 'ready'; if (this.phase === 'action') this.clock = 3600; const from = this.events.length;
     super.step(dt, held && input ? { ...input, x: 0, z: 0, fire: false, vault: false, melee: false, gadget: false } : input);
     for (const e of this.events.slice(from)) if (e.type === 'burst') this.blast(e.at, 5, 150); else if (e.type === 'boom') this.blast(e.at, 3.2, 120);
     for (const g of f.guns) g.spare = g.s.spare; f.plates = RULES.plates; // there is always more of everything

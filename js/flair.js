@@ -62,7 +62,7 @@ export class Flair {
   /** A round is over. */
   finish(e, match, wins) {
     this.follow(match); this.rounds.push({ mine: e.mine, why: e.why, side: match.side, kills: this.kills }); const b = $('banner'), last = Math.max(...match.score) >= wins;
-    b.className = e.mine ? 'won' : 'lost'; b.querySelector('h2').textContent = last ? (e.mine ? 'Match won' : 'Match lost') : e.mine ? 'Round won' : 'Round lost'; b.querySelector('p').textContent = e.why;
+    b.className = e.mine ? 'won' : 'lost'; b.querySelector('h2').textContent = match.mission ? (e.mine ? 'Mission done' : 'Mission failed') : last ? (e.mine ? 'Match won' : 'Match lost') : e.mine ? 'Round won' : 'Round lost'; b.querySelector('p').textContent = e.why; b.querySelector('div').hidden = !!match.mission;
     b.querySelector('div').replaceChildren(el('b', `us${e.mine ? ' up' : ''}`, numbers(match)[0]), squares(this.rounds, wins, false), el('b', `them${e.mine ? '' : ' up'}`, numbers(match)[1])); b.hidden = false; play('slam', null, 0.45, 0.12);
   }
   /** The match is over. */

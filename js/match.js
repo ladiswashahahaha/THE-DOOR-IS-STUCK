@@ -103,6 +103,8 @@ export class Match {
   fresh(f) { if (f.bot) { f.brain = new Brain(f, this); joinIn(this, f); } }
   /** Somebody left in the middle of a round: a bot carries on in their place. */
   takeOver(f) { if (!f || f.bot) return; Object.assign(f, { bot: true, person: null, remote: null, brain: new Brain(f, this) }); f.brain.pitch = f.pitch; joinIn(this, f); }
+  /** Seconds a round lasts, once it has started. */
+  get limit() { return MODES[this.mode].time ?? RULES.action; }
   team(t, alive = false) { return this.fighters.filter((f) => f.team === t && (!alive || f.alive)); }
 
   step(dt, input = null) {
@@ -119,7 +121,7 @@ export class Match {
     for (const d of this.falling) if (!d.down && this.time >= d.t) { d.down = true; this.noises.push({ ...d.at, r: d.soft ? 6 : 14, team: d.f?.team, by: d.f, at: this.time }); this.emit('slam', { at: d.at, soft: d.soft }); }
     this.gadgets(dt);
     this.noises = this.noises.filter((n) => this.time - n.at < 1.5); this.pings = this.pings.filter((p) => this.time - p.at < p.stays);
-    if (this.phase === 'prep' && this.clock <= 0) { this.phase = 'action'; this.clock = MODES[this.mode].time ?? RULES.action; this.emit('go', {}); }
+    if (this.phase === 'prep' && this.clock <= 0) { this.phase = 'action'; this.clock = this.limit; this.emit('go', {}); }
     if (this.goal && this.phase !== 'end') stepGoal(this, dt); if (this.phase === 'action') this.judge(dt);
     if (this.phase === 'end' && this.clock <= 0) this.phase = Math.max(...this.score) >= winsOf(this) ? 'over' : 'done';
   }
@@ -145,7 +147,7 @@ export class Match {
     try { return todo(); } finally { for (const [o, p] of back) { PLACE.forEach((q, n) => { o[q] = p[n]; }); if (!o.alive) o.y = this.world.floorAt(o.x, o.z, o.y); } this.drones.forEach((d, k) => { if (d.alive) [d.x, d.y, d.z] = drones[k]; }); }
   }
   /** The round has only just started and somebody is still on their way in from outside, without a shot fired: bots inside leave them be. */
-  arriving(o) { return !this.quick && this.phase === 'action' && this.clock > RULES.action - RULES.calm && o.team === 'attack' && !roomAt(o.x, o.z, o.y) && !this.noises.some((n) => n.by === o && n.r > 20); }
+  arriving(o) { return !this.quick && this.phase === 'action' && this.clock > this.limit - RULES.calm && o.team === 'attack' && !roomAt(o.x, o.z, o.y) && !this.noises.some((n) => n.by === o && n.r > 20); }
   /** Which way there is the most room to look. */
   openTo(p) { let best = 0, far = 0; const turn = this.random(); for (let k = 0; k < 16; k++) { const a = ((k + turn) / 16) * 2 * Math.PI, d = facing(a), t = this.world.ray(p.x, p.y + 1.4, p.z, d.x, 0, d.z, 14)?.t ?? 14; if (t > far) { far = t; best = a; } } return best; }
   /** Runs the rest of the setup at once. Only for tests: in the game nobody can skip it. */
@@ -256,7 +258,7 @@ export class Match {
       case 'mantlet': return { at: { x: b.spot.x, y: b.spot.y + 0.62, z: b.spot.z }, kneel: true, up: true };
       case 'satchel': return { at: ahead(0.52, 1.42) };
       case 'plant': return { at: ahead(0.5, 0.06), kneel: true };
-      case 'defuse': { const v = this.device, x = f.x - v.x, z = f.z - v.z, l = Math.hypot(x, z) || 1; return { at: { x: v.x, y: v.y + 0.06, z: v.z }, stand: { x: v.x + (x / l) * 0.55, z: v.z + (z / l) * 0.55 }, kneel: true }; }
+      case 'defuse': { const v = b.item ?? this.device, x = f.x - v.x, z = f.z - v.z, l = Math.hypot(x, z) || 1; return { at: { x: v.x, y: v.y + 0.06, z: v.z }, stand: { x: v.x + (x / l) * 0.55, z: v.z + (z / l) * 0.55 }, kneel: true }; }
       case 'firstaid': { const o = this.team(f.team, true).filter((q) => q !== f && q.hp < q.max && apart(q, f) < 3).sort((a, c) => apart(a, f) - apart(c, f))[0]; return o ? { at: { x: o.chest.x + ((f.x - o.x) / (apart(o, f) || 1)) * 0.19, y: o.chest.y + 0.06, z: o.chest.z + ((f.z - o.z) / (apart(o, f) || 1)) * 0.19 }, stand: { x: o.x + ((f.x - o.x) / (apart(o, f) || 1)) * 0.62, z: o.z + ((f.z - o.z) / (apart(o, f) || 1)) * 0.62 } } : {}; }
       case 'revive': { const o = lies(b.mate), l = Math.hypot(f.x - o.x, f.z - o.z) || 1; return { at: { x: o.x, y: o.y + 0.2, z: o.z }, stand: { x: o.x + ((f.x - o.x) / l) * 0.6, z: o.z + ((f.z - o.z) / l) * 0.6 }, kneel: true }; }
       case 'free': case 'lead': case 'stay': return goalPlace(this, f, b.kind);
@@ -490,7 +492,7 @@ export class Match {
     const knock = Math.floor(b.t / 0.42), was = b.t; b.t += dt * f.work * pace(f); if (b.kind === 'ram') { if (was < RAM.back && b.t >= RAM.back) this.emit('windup', { f }); if (was < RAM.go + 0.08 && b.t >= RAM.go + 0.08) this.emit('swing', { f }); } if (b.kind === 'board' && Math.floor(b.t / 0.42) !== knock) { this.emit('hammer', { f }); this.noise(f, 12); }
     if (b.kind === 'cutter' && Math.floor(b.t / 0.5) !== Math.floor(was / 0.5)) this.noise(f, 7); if (b.kind === 'spreader' && b.t < b.time * 0.72 && Math.floor(b.t / 0.55) !== Math.floor(was / 0.55)) { this.emit('pump', { f }); this.noise(f, 5); }
     if (b.lens) this.peep(f, b, was);
-    if ((b.kind === 'plant' && this.device) || (b.kind === 'defuse' && !this.device)) { f.busy = null; return; } // somebody was quicker
+    if ((b.kind === 'plant' && this.device) || (b.kind === 'defuse' && (b.item ? b.item.off : !this.device))) { f.busy = null; return; } // somebody was quicker
     if (b.hit && b.t >= b.hit) { // these do their work halfway, and are put away after it
       b.hit = 0; if (b.kind === 'ram') this.ramDown(f);
       if (b.kind === 'cutter') this.cutOut(f, b);
@@ -504,7 +506,7 @@ export class Match {
       if (b.kind === 'revive') getUp(this, b.mate, f);
       if (b.kind === 'rope') this.hook(f, b.rope);
       if (b.kind === 'plant') this.plant(f, b.site); if (['free', 'lead', 'stay'].includes(b.kind)) goalDone(this, f, b.kind);
-      if (b.kind === 'defuse') { this.device.off = true; this.emit('alarmOff', { f, at: this.device }); this.finish('defend', 'The battery is out'); }
+      if (b.item) this.took(f, b.item); else if (b.kind === 'defuse') { this.device.off = true; this.emit('alarmOff', { f, at: this.device }); this.finish('defend', 'The battery is out'); }
       if (b.kind === 'seal' && this.world.reinforce(b.wall, b.along)) { f.plates--; this.emit('sealed', { f, wall: b.wall }); }
       if (b.kind === 'board' && !this.inTheWay(b.o)) { const w = this.world.board(b.o, b.side); if (w) this.emit('boarded', { f, wall: w }); }
       if (b.kind === 'unboard') this.unboard(b.wall, f, undefined, true);

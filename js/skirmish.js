@@ -22,8 +22,10 @@ export function safePlace(m, f) {
   const foes = m.team(m.other(f.team), true), mates = m.team(f.team, true).filter((o) => o !== f), list = places(m).filter((p) => !mates.some((o) => apart(o, p) < 1.2) && m.world.fits(p.x, p.z, p.y, 1.76, 0.26)).map((p) => { const near = Math.min(40, ...foes.map((o) => apart(o, p))), seen = foes.some((o) => apart(o, p) < 40 && m.world.clear(o.eye, { x: p.x, y: p.y + 1.4, z: p.z })); return { p, good: near - (seen ? 60 : 0) - (near < 9 ? 20 : 0) }; }).sort((a, b) => b.good - a.good);
   return pick(m, list.filter((q, k) => k < 8 && q.good > Math.min(9, list[0].good - 4)))?.p ?? list[0]?.p ?? places(m)[0];
 }
-function comeBack(m, f) {
-  const p = safePlace(m, f), yaw = m.openTo(p); m.placed = m.placed.filter((q) => q.by !== f || q.kind === 'wedge'); // what they left behind goes with them, or the building fills up
+function comeBack(m, f) { const p = safePlace(m, f); putBack(m, f, p, m.openTo(p)); }
+/** Somebody who was out stands here again, as good as new. */
+export function putBack(m, f, p, yaw) {
+  m.placed = m.placed.filter((q) => q.by !== f || q.kind === 'wedge'); // what they left behind goes with them, or the building fills up
   Object.assign(f, { x: p.x, y: p.y, z: p.z, yaw, lie: yaw, pitch: 0, vx: 0, vz: 0, vy: 0, low: 0, flat: 0, lean: 0, top: p.y, air: false, alive: true, dead: false, head: false, bleeding: null, diedBy: null, how: '', hp: f.max, stun: 0, slow: 0, melee: 0, gun: 0, bloom: 0, wait: 0.4, left: 0, reload: 0, busy: null, kick: null, vault: null, rope: null, toss: null, change: null, load: null, hurtFrom: null, light: true, gadgets: ABILITIES[f.gadget].count, was: { ...f.input } });
   for (const g of f.guns) { g.ammo = g.s.clip; g.spare = g.s.spare; } m.world.settle(f, f.y, f.tall); m.fresh(f); m.emit('back', { f, yaw });
 }

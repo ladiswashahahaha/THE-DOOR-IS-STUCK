@@ -146,9 +146,10 @@ export class Effects {
     for (const l of this.lines) if ((l.t -= dt) <= 0) this.group.remove(l.m); this.lines = this.lines.filter((l) => l.t > 0);
     const c = this.view.camera.position; void c; this.dust.position.set(Math.sin(this.view.look.time * 0.07) * 0.3, Math.sin(this.view.look.time * 0.11) * 0.1, Math.cos(this.view.look.time * 0.05) * 0.3);
     // charges, grenades, the smoke alarm, and whatever is lying on the floor
-    const match = this.view.match, now = new Set([...match.charges, ...match.thrown, ...match.placed, ...(match.device ? [match.device] : [])]);
+    const match = this.view.match, now = new Set([...match.charges, ...match.thrown, ...match.placed, ...(match.device ? [match.device] : []), ...(match.alarms ?? [])]);
     for (const t of now) { let o = this.things.get(t); if (!o) { o = t.site ? alarm(this.mats) : this.house.model(t.wall ? 'charge' : t.kind === 'camera' ? 'gnomecam' : t.kind); this.group.add(o); this.things.set(t, o); const pin = o.getObjectByName('pin_' + t.kind); if (pin) pin.visible = false; if (t.wall) { o.position.set(t.x + t.nx * 0.01, t.y, t.z + t.nz * 0.01); o.rotation.y = Math.atan2(t.nx, t.nz); } else if (!match.thrown.includes(t)) { o.position.set(t.x, (t.y ?? 0) + 0.012, t.z); o.rotation.y = t.yaw + Math.PI; } } if (match.thrown.includes(t)) { o.position.set(t.x, t.y, t.z); o.rotation.x += t.vz * dt * 3; o.rotation.z -= t.vx * dt * 3; } }
     if (match.device) { const o = this.things.get(match.device), on = match.device.next > 0 && match.device.next > 0.28 + 2.3 * Math.max(0, match.clock / 45) - 0.12; o.userData.led.visible = on && !match.device.off; }
+    for (const a of match.alarms ?? []) this.things.get(a).userData.led.visible = !a.off && a.next > 3.2;
     for (const q of this.toppled) if (q.t < 1.3) { q.t += dt; const a = Math.min(1, (q.t / 0.5) ** 2), hop = q.t > 0.5 ? Math.abs(Math.sin((q.t - 0.5) * 8)) * 0.05 * Math.max(0, 1 - (q.t - 0.5) / 0.8) : 0; q.o.rotation.x = q.way * (Math.PI / 2 * a - hop); q.o.position.y = q.y + 0.012 + a * 0.05; }
     for (const [t, o] of this.things) if (!now.has(t)) { this.group.remove(o); this.things.delete(t); }
   }

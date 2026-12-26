@@ -183,6 +183,7 @@ export class Brain {
   attack(k) {
     const { f, m, spot } = this, v = m.device, left = m.clock, room = roomAt(f.x, f.z, f.y);
     if (this.phase === 'enter' && room) { this.phase = 'inside'; this.pause = 0.5 + m.random(); }
+    if (m.follow) { const to = m.follow(this, k); if (to !== undefined) return to; } // a mission somebody else leads
     if (m.goal) { const to = attackGoal(this, k); if (to !== undefined) return to; }
     if (f.rope && !this.rope) { k.z = 1; return null; } // no way in up here: down again
     if (v && !f.rope) { // it is chirping: stay near it, out of sight, and look at it now and then

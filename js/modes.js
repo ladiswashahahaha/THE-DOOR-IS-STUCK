@@ -13,7 +13,7 @@ export const MODES = {
   skirmish: { name: 'Skirmish', about: `Nothing to guard. Whoever goes down is back in ${SKIRMISH.back} seconds.`, wins: 1, prep: SKIRMISH.prep, time: SKIRMISH.time, how: 'One round decides it.' },
 };
 /** How many rounds win the match. */
-export const winsOf = (m) => MODES[m.mode]?.wins ?? RULES.wins;
+export const winsOf = (m) => m.wins ?? MODES[m.mode]?.wins ?? RULES.wins;
 /** The two numbers next to the clock and in the results: rounds, or takedowns. Yours first. */
 export const numbers = (m) => (m.goal?.points ? [m.goal.points[m.side], m.goal.points[m.other(m.side)]] : m.score);
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, ((a.y ?? 0) - (b.y ?? 0)) * 1.4), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), toYaw = (dx, dz) => Math.atan2(-dx, -dz), turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -94,7 +94,8 @@ function trace(m, o, h) {
   if (!o.rope && !o.air && (!end || Math.hypot(o.x - end.x, o.z - end.z) > 0.35 || Math.abs(o.y - end.y) > 0.6)) t.push(place(o));
   if (o.rope && apart(o, h) > 4) { drop(m); m.emit('nope', { f: o, text: "The hostage can't follow you on a rope" }); }
 }
-const outside = (m, p) => !roomAt(p.x, p.z, p.y) && m.map.spawns.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < GOAL.exit && Math.abs(p.y) < 1);
+/** Out of the building, where the attackers began. */
+export const outside = (m, p) => !roomAt(p.x, p.z, p.y) && m.map.spawns.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < GOAL.exit && Math.abs(p.y) < 1);
 /** Who wins, when it isn't about the smoke alarm. */
 export function judgeGoal(m, dt) {
   if (m.goal.points) return judgeSkirmish(m);

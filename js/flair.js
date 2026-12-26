@@ -55,14 +55,14 @@ export class Flair {
   /** Before a round. */
   brief(match, wins) {
     this.follow(match); this.kills = 0; $('pick').style.setProperty('--shot', `url(${picture(match.map.id)})`); $('pick').dataset.side = match.side;
-    $('standing').replaceChildren(el('b', 'us', numbers(match)[0]), el('b', 'them', numbers(match)[1]), squares(this.rounds, wins, true));
+    $('jobaims').replaceChildren(); $('standing').replaceChildren(el('b', 'us', numbers(match)[0]), el('b', 'them', numbers(match)[1]), squares(this.rounds, wins, true));
   }
   /** Somebody went down: counted for the results. */
   downed(e, match) { this.follow(match); if (match.player && e.by === match.player && e.f.team !== e.by.team && e.f.team !== 'civil') this.kills++; }
   /** A round is over. */
   finish(e, match, wins) {
     this.follow(match); this.rounds.push({ mine: e.mine, why: e.why, side: match.side, kills: this.kills }); const b = $('banner'), last = Math.max(...match.score) >= wins;
-    b.className = e.mine ? 'won' : 'lost'; b.querySelector('h2').textContent = last ? (e.mine ? 'Match won' : 'Match lost') : e.mine ? 'Round won' : 'Round lost'; b.querySelector('p').textContent = e.why;
+    b.className = e.mine ? 'won' : 'lost'; b.querySelector('h2').textContent = match.mission ? (e.mine ? 'Mission done' : 'Mission failed') : last ? (e.mine ? 'Match won' : 'Match lost') : e.mine ? 'Round won' : 'Round lost'; b.querySelector('p').textContent = e.why; b.querySelector('div').hidden = !!match.mission;
     b.querySelector('div').replaceChildren(el('b', `us${e.mine ? ' up' : ''}`, numbers(match)[0]), squares(this.rounds, wins, false), el('b', `them${e.mine ? '' : ' up'}`, numbers(match)[1])); b.hidden = false; play('slam', null, 0.45, 0.12);
   }
   /** The match is over. */

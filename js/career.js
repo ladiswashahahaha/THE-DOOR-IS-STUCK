@@ -7,7 +7,7 @@ import { SKINS } from './skins.js';
 /** What is worth how much. */
 export const XP = {
   kills: [50, 'Taken out'], heads: [20, 'Shots to the head'], revives: [60, 'Teammates patched up'], plants: [80, 'Alarm left'], defuses: [100, 'Battery taken out'], rescues: [80, 'Hostage cut loose'], drones: [15, 'Drones shot down'],
-  rounds: [40, 'Rounds played'], roundWins: [60, 'Rounds won'], wins: [200, 'Match won'],
+  missions: [120, 'Mission stars'], rounds: [40, 'Rounds played'], roundWins: [60, 'Rounds won'], wins: [200, 'Match won'],
 };
 /** Better bots are worth more. */
 export const WORTH = { easy: 0.6, normal: 1, hard: 1.4, yeezy: 1.8 };
@@ -68,6 +68,11 @@ export class Career {
       else if (e.type === 'droneDown' && e.by === me && me.team === 'defend') this.count('drones');
       else if (e.type === 'finish') { this.settle(match, e.mine); return; }
     }
+  }
+  /** Stars from a mission. Missions count for nothing else: they can be played again and again. */
+  grant(stars) {
+    const r = this.read(), had = Object.keys(SKINS).filter((id) => this.has(id)), xp = stars * XP.missions[0]; this.match = null; this.game = this.blank(); this.game.before = r.xp; r.xp += xp; this.game.after = r.xp; if (!stars) return;
+    this.game.sums.missions = { n: stars, xp }; this.game.earned = Object.keys(SKINS).filter((id) => !had.includes(id) && this.has(id)); this.write();
   }
   /** The round is over: now it counts. */
   settle(match, won) {

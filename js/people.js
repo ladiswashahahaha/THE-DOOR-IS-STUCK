@@ -90,6 +90,7 @@ export class People {
   draw(dt, camera) {
     for (const p of this.list.values()) {
       const { f, root } = p, mine = f === this.hidden, hide = Math.hypot(f.x - camera.position.x, f.z - camera.position.z) > 70; root.visible = !hide; this.own(p, mine);
+      if (f.absent) { root.visible = false; p.rag = null; continue; } // not here yet (courses.js)
       p.guns.forEach((g, k) => { g.visible = !mine && f.team !== 'civil' && (f.alive || k === f.gun); });
       if (!f.alive) { if (p.shield) p.shield.visible = false; if (!p.rag) { p.rag = this.collapse(p); } this.fall(p, dt); if (f.bleeding) this.suffer(p, dt); root.visible = !hide; continue; }
       p.rag = null;
@@ -239,7 +240,7 @@ export class People {
     const at = (n, r, head) => ({ x: P[n].p.x, y: P[n].p.y, z: P[n].p.z, r, head }); f.bleeding.body = [at('che', 0.22), at('pel', 0.2), at('knL', 0.12), at('knR', 0.12), at('hea', 0.15, true)];
   }
   /** Nobody was drawing them for a while: puts everyone where they are by now, and those who went down on the floor. */
-  settle() { for (const p of this.list.values()) { p.last = null; if (p.f.alive) continue; if (!p.rag) { p.pushed = null; this.stand(p, 0.016, false); p.vx = p.vz = 0; p.rag = this.collapse(p); } for (let k = 0; k < 40 && p.rag.t < 4; k++) this.fall(p, 0.06); } }
+  settle() { for (const p of this.list.values()) { p.last = null; if (p.f.alive || p.f.absent) continue; if (!p.rag) { p.pushed = null; this.stand(p, 0.016, false); p.vx = p.vz = 0; p.rag = this.collapse(p); } for (let k = 0; k < 40 && p.rag.t < 4; k++) this.fall(p, 0.06); } }
   /** The chest of somebody who went down: where the camera on it is, and how it is turned. */
   chest(f) { const p = this.list.get(f), R = p?.rag; if (!R) return null; const b = p.body.bones.Spine2, turn = (this.turned ??= Q()), at = (this.at ??= V()); p.root.updateWorldMatrix(true, true); b.getWorldPosition(at); b.getWorldQuaternion(turn); at.add(t1.set(0, 0.08, 0.19).applyQuaternion(turn)); at.y = Math.max(R.floor + 0.09, at.y); turn.multiply(q2.setFromAxisAngle(UP, Math.PI)); return { at, turn }; }
   dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }

@@ -173,7 +173,7 @@ export class Brain {
     if (this.last && m.time - this.last.at < 5 && f.hp > 45 && (this.roams || (siteAt(this.last.x, this.last.z, this.last.y) === m.sites[this.site] && this.lost > 3 && f.id % 2))) return far(this.last, f) > (this.prey ? 1.2 : 4) && roomAt(this.last.x, this.last.z, this.last.y) ? this.last : null;
     // two or more of them near the other site? One comes over to help.
     if (!m.goal && !this.roams && !this.moved && !this.foe && f.id % 2 && m.roundTime > 40) { const other = m.sites[1 - this.site], here = m.sites[this.site], seen = [...m.known.defend].filter(([o, s]) => o.alive && m.time - s.at < 6).map(([, s]) => s); if (seen.filter((s) => far(s, other) < 11).length >= 2 && !seen.some((s) => far(s, here) < 11)) { this.moved = true; this.site = 1 - this.site; const a = m.brief.sites[this.site].anchors; this.post = a[Math.floor(m.random() * a.length)]; this.watch = []; } }
-    if (this.roams && (this.moveOn ??= m.time + 14 + m.random() * 14) < m.time) { this.moveOn = m.time + 16 + m.random() * 14; const r = m.random() < 0.6 ? m.brief.roam : m.brief.sites[Math.floor(m.random() * 2)].anchors; this.post = r[Math.floor(m.random() * r.length)]; this.watch = []; }
+    if (this.roams && (this.moveOn ??= m.time + 14 + m.random() * 14) < m.time) { this.moveOn = m.time + 16 + m.random() * 14; const r = m.random() < 0.6 ? m.brief.roam : m.brief.sites[Math.floor(m.random() * m.brief.sites.length)].anchors; this.post = r[Math.floor(m.random() * r.length)]; this.watch = []; }
     if (far(f, post) > 0.6) return this.post;
     if (this.liesDown && this.clearFlat()) k.prone = true; else if (this.crouchy ??= m.random() < 0.55) k.crouch = !this.roams;
     return null;

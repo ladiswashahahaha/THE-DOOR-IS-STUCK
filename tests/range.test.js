@@ -34,7 +34,7 @@ test('you can do what both sides can: a rope outside and boards on a doorway', (
   const r = range(), f = r.player; Object.assign(f, { x: 11.5, z: 25, y: 0 }); f.yaw = 0; assert.equal(r.offer(f)?.kind, 'rope'); assert.equal(f.team, 'attack'); Object.assign(f, { x: 4, z: 17.2 }); f.yaw = Math.PI; assert.equal(r.offer(f)?.kind, 'board'); assert.equal(f.team, 'attack');
 });
 test('the course: hold the button, a count, targets that come up when you see them, and a time that counts the bystanders', () => {
-  const r = range('hinges', 'attack', 200), f = r.player, s = r.map.start; Object.assign(f, { x: s.x, z: s.z }); assert.equal(r.offer(f)?.kind, 'course'); const e = run(r, 1.2, { use: true }); assert.ok(e.some((q) => q.type === 'rebuilt')); assert.equal(r.course.state, 'ready');
+  const r = range('hinges', 'attack', 200), f = r.player, s = r.map.start; Object.assign(f, { x: 6.8, z: 13 }); assert.equal(r.offer(f)?.id, 'paper'); const e = run(r, 1.2, { use: true }); assert.ok(e.some((q) => q.type === 'rebuilt')); assert.equal(r.course.state, 'ready');
   run(r, 1, { z: -1 }); assert.ok(Math.hypot(f.x - s.x, f.z - s.z) < 0.1, 'nobody sets off early'); const go = run(r, 2.5); assert.ok(go.some((q) => q.type === 'course' && q.what === 'go'));
   const friend = r.targets.find((t) => t.friend); let done = null;
   for (const t of [friend, ...r.targets.filter((q) => q.course && !q.friend)]) { const n = { x: Math.sin(t.yaw), z: Math.cos(t.yaw) }; Object.assign(f, { x: t.x + n.x * 1.0, z: t.z + n.z * 1.0, y: t.y, vx: 0, vz: 0 }); run(r, 0.6); assert.ok(t.up, `comes up at ${t.x} ${t.z} ${t.y}`); r.mark(t, 100, true, 1.5, { u: 0, v: 1.62 }); done ??= r.events.find((q) => q.what === 'done'); done = run(r, 0.1).find((q) => q.what === 'done') ?? done; }
@@ -46,3 +46,34 @@ test('the course can be walked from the start to every target', () => {
   for (const p of r.map.course) assert.ok([...seen].some((k) => { const [a, b, c] = k.split(' ').map(Number); return Math.hypot(a / 4 - p.x, b / 4 - p.z) < 1.2 && Math.abs(c - p.y) < 1; }), `${p.x} ${p.z} ${p.y}`);
 });
 test('another loadout from the other side, without leaving', () => { const r = range(), kit = opsOf('defend')[0].id; run(r, 0.5); r.equip(kit, 'defend'); const f = r.player; assert.equal(f.team, 'defend'); assert.equal(f.gadget, OPS[kit].ability); run(r, 2); assert.ok(f.gadgets > 0 && r.targets.length === 6); });
+
+// ---------- With people in it ----------
+const course = (id, more = {}) => { const r = new Range({ kit: 'hinges', side: 'attack', bests: {}, seed: dice(9), ...more }); r.begin(); r.ready(id); return r; };
+test('each sign in the lobby starts its own course', () => {
+  for (const s of new Range({ kit: 'hinges' }).map.signs) { const r = range(), f = r.player; Object.assign(f, { x: s.x - 0.3, z: s.z }); assert.equal(r.offer(f)?.id, s.id); run(r, 1.2, { use: true }); assert.equal(r.course?.id, s.id); }
+});
+test('enemies: they stand out of sight of the door, shoot back, and the last one stops the clock', () => {
+  for (let n = 1; n < 6; n++) { const r = course('live', { seed: dice(n * 71) }), them = r.team('defend', true), door = { x: 8.9, y: 1.6, z: 16 }; assert.equal(them.length, 6); for (const f of them) { assert.ok(!r.world.clear(door, f.eye), 'not seen from the door'); assert.ok(f.x > 8 && f.x < 30 && f.z > 10); } }
+  const r = course('live'), them = r.team('defend'); run(r, 3.2); assert.equal(r.course.state, 'run'); const foe = them[0]; Object.assign(r.player, { x: foe.x, y: foe.y, z: foe.z + 1.6 }); foe.brain.post = { x: foe.x, y: foe.y, z: foe.z }; const e = run(r, 4); assert.ok(e.some((q) => q.type === 'shot' && q.f.bot), 'somebody shot'); assert.ok(e.some((q) => q.type === 'hurt' && q.f === r.player));
+  const w = course('live', { bests: { 'live-normal': 500 } }); run(w, 4); for (const f of w.team('defend')) w.hurt(f, 500, w.player, {}); const done = run(w, 0.1).find((q) => q.type === 'course'); assert.equal(done.what, 'done'); assert.ok(done.best && done.key === 'live-normal' && done.value < 5); assert.equal(w.course, null); assert.match(w.bar.text, /Your best, by/);
+});
+test('taken out in a course: back in the lobby in one piece, with nobody left', () => {
+  const r = course('live'), f = r.player; run(r, 4); r.hurt(f, 5000, r.team('defend')[0], {}); assert.ok(f.dead); const e = run(r, 5); assert.ok(e.some((q) => q.what === 'lost')); assert.equal(r.player, f); assert.ok(f.alive && f.hp === f.max && f.x < 8); assert.deepEqual(r.fighters, [f]); assert.equal(r.course, null); assert.match(r.bar.text, /^You were taken out\. 6 to go/); r.hurt(f, 500, null, {}); assert.ok(f.alive);
+});
+test('defense: with your loadout for that side, a group at a time, bigger ones, and something back in between', () => {
+  const r = course('hold', { kitFor: (side) => (side === 'defend' ? 'plasters' : 'hinges') }), f = r.player; assert.equal(f.team, 'defend'); assert.equal(f.op, 'plasters'); assert.equal(roomAt(f.x, f.z, f.y).id, 'loft'); assert.equal(r.team('attack', true).length, 0); f.yaw = 0;
+  const hurt = r.hurt; r.hurt = (o, ...a) => o !== f && hurt.call(r, o, ...a); let before = 0; for (let g = 1; g <= 8; g++) { const e = run(r, 26); assert.ok(e.some((q) => q.type === 'wave' && q.n === g)); f.hp = f.max; const them = r.team('attack', true); assert.ok(r.course.size >= before && them.length); before = r.course.size; f.plates = 0; for (const o of them) { assert.ok(!o.absent); r.hurt(o, 5000, f, {}); } if (r.device) r.device = null; f.hp = f.max; run(r, 0.1); assert.equal(r.course?.group, g + 1); assert.equal(f.plates, 2); }
+  assert.equal(before, 5); assert.ok(r.skill.react < 0.65 && r.course.stopped > 20);
+});
+test('defense: the alarm ends it when it has chirped long enough, and taking the battery out does not', () => {
+  const quiet = () => { const r = course('hold'); run(r, 26); for (const f of r.team('attack', true)) { f.bot = false; Object.assign(f, { x: -4, z: 27, y: 0 }); f.input = { ...IDLE }; } return r; }, plant = (r) => { const p = r.map.hold; r.plant(Object.assign(r.team('attack', true)[0], {}), r.sites[0]); Object.assign(r.device, p); };
+  const a = quiet(); plant(a); a.player.y = 0; a.player.x = 4; const e = run(a, 50); assert.ok(e.some((q) => q.type === 'chirp')); assert.ok(e.some((q) => q.what === 'lost')); assert.match(a.bar.text, /chirping/); assert.ok(a.player.alive && !a.course && !a.device);
+  const b = quiet(); plant(b); Object.assign(b.player, { x: b.device.x, z: b.device.z + 0.4, y: 3 }); assert.equal(b.offer(b.player)?.kind, 'defuse'); run(b, 9, { use: true }); assert.equal(b.device, null); assert.equal(b.course?.state, 'run'); assert.equal(b.phase, 'action');
+});
+test('groups of attackers find their way in, whoever they are', () => {
+  let got = 0; for (let n = 1; n < 7; n++) { const r = course('hold', { seed: dice(n * 313) }); r.course.group = 5; r.course.t = 0; r.player.hurtAt = 0; const hurt = r.hurt; r.hurt = (f, ...a) => f !== r.player && hurt.call(r, f, ...a); for (let s = 0; s < 80 && !r.device; s++) { Object.assign(r.player, { x: 3, z: 5, y: 0 }); run(r, 1, { yaw: 0 }); } if (r.device) got++; } assert.ok(got >= 5, `${got} of 6`);
+});
+test('other bots mean another best, and end a course with the old ones', () => { const r = course('live'); r.setSkill('hard'); assert.equal(r.course, null); r.ready('live'); assert.equal(r.skill.react, 0.25); run(r, 4); for (const f of r.team('defend')) r.hurt(f, 500, r.player, {}); run(r, 0.1); assert.deepEqual(Object.keys(r.bests), ['live-hard']); });
+test('a door shot full of holes can still be kicked in', () => {
+  const r = range(), f = r.player, o = r.world.openings.find((q) => q.door && q.axis === 'z' && Math.abs(q.at - 8) < 0.1); r.world.smash(o.door, (o.door.to - o.door.from) / 2, 1.3, 0.3); r.world.refresh(); Object.assign(f, { x: 7.1, z: 16, yaw: -Math.PI / 2, pitch: -0.2 }); for (let k = 0; k < 5; k++) { run(r, 0.05, { melee: true }); run(r, 1.6); } assert.ok(o.door.open);
+});

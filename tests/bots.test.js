@@ -16,7 +16,7 @@ const duel = (skill, seed) => {
   let t = 0; for (; t < 12 && p.alive; t += 1 / 30) { m.step(1 / 30, { ...IDLE, yaw: -Math.PI / 2, x: Math.floor(t) % 2 ? 0.5 : -0.5 }); m.events.length = 0; } return { t, head: !p.alive && p.head };
 };
 test('every step up is deadlier, the easy ones leave your head alone, and Yeezy does not', () => {
-  const N = 45, res = Object.keys(SKILLS).map((skill) => { const l = Array.from({ length: N }, (_, k) => duel(skill, k + 1)); return { skill, time: l.map((o) => o.t).sort((a, b) => a - b)[N >> 1], heads: l.filter((o) => o.head).length / N }; }), say = JSON.stringify(res), [easy, normal, hard, yeezy] = res;
+  const N = 135, res = Object.keys(SKILLS).map((skill) => { const l = Array.from({ length: N }, (_, k) => duel(skill, k + 1)); return { skill, time: l.map((o) => o.t).sort((a, b) => a - b)[N >> 1], heads: l.filter((o) => o.head).length / N }; }), say = JSON.stringify(res), [easy, normal, hard, yeezy] = res;
   assert.ok(easy.time > normal.time && normal.time > hard.time && hard.time > yeezy.time, say); assert.ok(easy.time > 2 && normal.time > 1.2 && yeezy.time < 0.6, say); assert.ok(easy.heads < 0.15 && normal.heads < 0.2 && yeezy.heads > 0.85, say);
 });
 test('only Yeezy knows where you are without seeing or hearing you', () => {

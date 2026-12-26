@@ -4,6 +4,7 @@ import { CELL, HIGH, MAP, STEPS, STOREY, boxOf, levelAt, rampAt, roomAt } from '
 
 export const RADIUS = 0.27, TALL = 1.76, LOW = 1.16, FLAT = 0.56, STEP = 0.3, CLIMB = 0.5, RISE = 0.3; // CLIMB: how much higher the floor may be a step further on; RISE: the same, for planning a route
 const GRID = 0.25, BIN = 2; let looks = 0; // looks: numbers every search through the bins, for all worlds together
+export const SCREEN = { wide: 1.2, deep: 0.16, high: 1.06 }; // a folding screen, in metres
 export const ROUTE = 2500; // squares a search for a way may look at in one step of the match
 export const OK = 1, DOOR = 2, VAULT = 3, DUCK = 4, SLOT = 5; // what it takes to cross a square of the nav grid
 
@@ -160,7 +161,7 @@ export class World {
   // ---------- Breaking things ----------
   // Online (relay.js, mirror.js): the host keeps a log of everything that breaks, and the others break the same things in the
   // same order. Their own copy is locked, so nothing breaks there before the host says so. All of it has to go through here.
-  again([what, id, ...more]) { const on = what === 'board' ? this.openings[id] : what === 'shatter' ? this.panes[id] : this.walls[id]; if (!on) return; this.locked = false; try { this[what](on, ...more); } finally { this.locked = true; } }
+  again([what, id, ...more]) { const on = what === 'board' ? this.openings[id] : what === 'shatter' ? this.panes[id] : what === 'screen' || what === 'fold' ? id : this.walls[id]; if (on === undefined) return; this.locked = false; try { this[what](on, ...more); } finally { this.locked = true; } }
   /** Breaks a hole around a point of a wall (metres along it and up from its foot). tall: makes a doorway instead of a circle. Returns how many cells went. */
   smash(w, along, up, r, power = 1, tall = false) {
     if (!w.soft || w.open || this.locked) return 0;
@@ -239,6 +240,22 @@ export class World {
   /** Too little left to hold? */
   loose(w) { let left = 0, all = 0; for (let i = 0; i < w.cells.length; i++) { all += w.whole[i]; left += w.cells[i] ? 1 : 0; } return left < all * 0.45; }
   shatter(p) { if (p.broken || this.locked) return false; this.log?.push(['shatter', p.id]); return (p.broken = true); }
+
+  // Folding screens: a steel plate on feet, waist high, along x or z. Bullets stop there, and people have to go round or over.
+  screenAt(x, z, y, axis) { const [a, b] = axis === 'x' ? [SCREEN.wide / 2, SCREEN.deep / 2] : [SCREEN.deep / 2, SCREEN.wide / 2]; return { x0: x - a, x1: x + a, z0: z - b, z1: z + b, y0: y, y1: y + SCREEN.high, screen: true, axis }; }
+  /** Puts one up. Returns its number. */
+  screen(x, z, y, axis) { if (this.locked) return -1; this.log?.push(['screen', x, z, y, axis]); const b = this.screenAt(x, z, y, axis); (this.screens ??= []).push(b); this.boxes.push(b); this.put(b, 2); this.touch([b.x0 - 0.6, b.z0 - 0.6, b.x1 + 0.6, b.z1 + 0.6]); return this.screens.length - 1; }
+  /** Knocked flat: out of everybody's way. */
+  fold(n) { const b = this.screens?.[n]; if (!b || b.open || this.locked) return; this.log?.push(['fold', n]); this.touch([b.x0 - 0.6, b.z0 - 0.6, b.x1 + 0.6, b.z1 + 0.6]); b.open = true; b.y0 = b.y1 = -99; }
+  /** Would something solid here cut one place off from another? Looks at the floor a few metres round it, so nobody can wall a room up. */
+  blocks(b, y) {
+    const { nav, high, w } = this, R = 13, n = 2 * R + 1, cx = this.gx((b.x0 + b.x1) / 2), cz = this.gz((b.z0 + b.z1) / 2), level = this.map.levels.findIndex((l) => Math.abs(l.y - y) < 0.6); if (level < 0) return true;
+    if (this.stairs.some((s) => (s.level === level || s.level === level - 1) && b.x1 > s.x0 - 0.9 && b.x0 < s.x1 + 0.9 && b.z1 > s.z0 - 0.9 && b.z0 < s.z1 + 0.9)) return true; // not at the top or the foot of the stairs
+    const free = new Uint8Array(n * n), left = new Uint8Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = cx + i - R, z = cz + j - R; if (x < 0 || z < 0 || x >= w || z >= this.d) continue; const c = level * this.floor + z * w + x, s = this.spot(c); if (!nav[c] || nav[c] === SLOT || Math.abs(high[c] - y) > 1.2) continue; free[j * n + i] = 1; left[j * n + i] = this.near(b, s.x, s.z, RADIUS) ? 0 : 1; }
+    const label = (on) => { const of = new Int16Array(n * n).fill(-1); let count = 0; for (let k = 0; k < on.length; k++) { if (!on[k] || of[k] >= 0) continue; const todo = [k]; of[k] = count; while (todo.length) { const q = todo.pop(), i = q % n; for (const [o, ok] of [[q + 1, i < n - 1], [q - 1, i > 0], [q + n, q + n < n * n], [q - n, q >= n]]) if (ok && on[o] && of[o] < 0) { of[o] = count; todo.push(o); } } count++; } return of; };
+    const was = label(free), now = label(left), into = new Map(); for (let k = 0; k < left.length; k++) if (left[k]) { const a = was[k]; if (into.has(a) && into.get(a) !== now[k]) return true; into.set(a, now[k]); }
+    return false;
+  }
 
   // ---------- Bodies ----------
   /** Moves a circle out of everything it overlaps. y: its feet, h: how tall it is. */

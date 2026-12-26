@@ -23,7 +23,7 @@ export class Hands {
     this.f = f; 
     this.guns = f.guns.map((g) => { const m = assemble(models, g, true), see = reticle(g); this.group.add(m, see); return { id: g.id, g, m, see, home: see.position.clone(), mag: m.children[1], slide: m.getObjectByName('slide'), brass: m.children[1].getObjectsByProperty('isMesh', true).filter((o) => o.material.name === 'brass'), fit: FIT[g.id], line: lineOf(g), side: GUNS[g.id].slot === 'side' }; });
     this.arms = new Arms(models[look]); camera.add(this.arms.group);
-    this.tools = {}; for (const n of ['flash', 'smoke', 'frag']) if (f.gadget === n) { const t = models[n].clone(true); t.visible = false; camera.add(t); this.tools[n] = t; }
+    this.tools = {}; for (const n of ['flash', 'smoke', 'frag', 'satchel']) if (f.gadget === n) { const t = models[n].clone(true); t.visible = false; camera.add(t); this.tools[n] = t; }
     if (f.gadget === 'shield') { this.shield = models.shield.clone(true); this.shield.visible = false; camera.add(this.shield); }
     this.kit = new THREE.Group(); camera.add(this.kit); for (const n of ['hammer', 'bar', 'drill', 'shell', 'pair', 'loader', 'ring']) { const t = models[n].clone(); t.name = n; t.visible = false; this.kit.add(t); }
     for (const g of [this.group, this.arms.group, this.kit, ...(this.shield ? [this.shield] : []), ...Object.values(this.tools)]) g.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = !o.material.isMeshBasicMaterial; o.onBeforeShadow = (r, q, c, light, geo) => { if (light.userData.own) geo.setDrawRange(0, 0); }; o.onAfterShadow = (r, q, c, light, geo) => geo.setDrawRange(0, Infinity); /* the shadow of your own arms and gun, but not from the light on that gun */ if (!o.material.isMeshBasicMaterial) o.material = near(o.material); } });
@@ -87,7 +87,7 @@ export class Hands {
       blend(L, { at: s.position.clone().add(t1.set(-0.012, -0.004, 0.022)), f: new THREE.Vector3(0.82, 0.05, -0.55), side: new THREE.Vector3(0.05, 1, 0.1), grasp: 'grip' }, smooth(f.shield / 0.35));
     }
     const sick = weak(f); if (sick) { const w = sick * 0.0055, busy = load || jobs || toss || f.change ? 1.8 : 1; L.at.x += Math.sin(time * 53) * w * busy; L.at.y += Math.sin(time * 41 + 1) * w * busy; L.at.z += Math.sin(time * 61 + 2) * w * busy; }
-    A.look(Math.max(0, Math.sin(-this.camera.rotation.x)), (this.knelt = mix(this.knelt ?? 0, job?.kneel ? 1 : 0, 1 - Math.exp(-6 * dt))));
+    A.look(Math.max(0, Math.sin(-this.camera.rotation.x)), (this.knelt = mix(this.knelt ?? 0, job?.kneel && !job.up ? 1 : 0, 1 - Math.exp(-6 * dt))));
     for (const s of ['L', 'R']) { // a hand can only go so fast, so it never jumps from one thing to the next
       const h = hand[s], was = T[s]; h.f.normalize(); h.side.normalize(); if (was && dt < 0.2) { const d = h.at.distanceTo(was.at), most = (this.work?.carry && jobs ? 9 : 4.2) * dt; if (d > most + 0.012) { const w = most / d; h.at.lerpVectors(was.at, h.at, w); h.f.lerpVectors(was.f, h.f, w * 1.3 > 1 ? 1 : w * 1.3); h.side.lerpVectors(was.side, h.side, w * 1.3 > 1 ? 1 : w * 1.3); } } T[s] = { at: h.at.clone(), f: h.f.clone(), side: h.side.clone() }; A.put(s, h.at, h.f, h.side);
     }
@@ -103,7 +103,7 @@ export class Hands {
     if (work2 && gun.slide) boltAt(work2, (this.m4 ??= new THREE.Matrix4())).decompose(gun.slide.position, gun.slide.quaternion, t1);
     else if (gun.slide) gun.slide.position.z = gun.fit.travel ? (load ? load.slide : small && !gun.g.ammo ? 1 : Math.sin(this.cycle * Math.PI)) * gun.fit.travel : load ? load.slide * (small ? 0.042 : 0.075) : (small && !gun.g.ammo && id !== 'revolver' ? 0.8 : Math.sin(this.cycle * Math.PI)) * (small ? 0.042 : 0.05);
     for (const t of Object.values(this.tools)) t.visible = false; const nade = toss?.held && this.tools[f.toss.kind];
-    if (nade) { const n = t1.crossVectors(L.f, L.side).normalize().clone(), up = L.side.clone().addScaledVector(L.f, 0.25).normalize(); nade.visible = true; nade.quaternion.setFromUnitVectors(UPWARD, up).multiply(ROUND); nade.getObjectByName('pin_' + f.toss.kind).visible = !toss.pulled; nade.position.copy(L.at).addScaledVector(n, 0.03).addScaledVector(up, -0.055); const ring = this.kit.getObjectByName('ring'); ring.visible = toss.pulled && toss.pull > 0.02 && f.toss.t < 0.9; ring.position.copy(R.at).addScaledVector(R.f, 0.07); }
+    if (nade) { const n = t1.crossVectors(L.f, L.side).normalize().clone(), up = L.side.clone().addScaledVector(L.f, 0.25).normalize(); nade.visible = true; nade.quaternion.setFromUnitVectors(UPWARD, up).multiply(ROUND); const pin = nade.getObjectByName('pin_' + f.toss.kind); if (pin) pin.visible = !toss.pulled; nade.position.copy(L.at).addScaledVector(n, 0.03).addScaledVector(up, -0.055); const ring = this.kit.getObjectByName('ring'); ring.visible = !!pin && toss.pulled && toss.pull > 0.02 && f.toss.t < 0.9; ring.position.copy(R.at).addScaledVector(R.f, 0.07); }
     this.guns.forEach((q, n) => { q.see.visible = n === f.gun && ads > 0.5; q.see.position.copy(q.home); if (q.g.parts) q.m.children[2].visible = !(q.g.parts.sight === 'scope' && ads > 0.5); });
   }
   /** The red dot shows where a bullet would go, wherever the eye behind it is, and is gone when that is outside the glass. */

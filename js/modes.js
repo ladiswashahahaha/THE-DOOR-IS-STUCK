@@ -2,13 +2,20 @@
 // hostage, and holding a room. match.goal is how far along it is, as plain data, because the host of an online match sends it
 // to everybody (relay.js). What bots do about it is at the bottom. No graphics.
 import { siteAt, roomAt } from './map.js';
+import { RULES } from './ops.js';
+import { SKIRMISH, judgeSkirmish, newSkirmish, roamSkirmish, stepSkirmish } from './skirmish.js';
 
 export const GOAL = { free: 3.5, lead: 0.7, stay: 0.4, exit: 5, hold: 12, extra: 25, news: 4 }; // seconds to cut somebody loose, to take them along, to have them wait; metres from where the attackers began; seconds in the room; seconds after the clock ran out; seconds between two sightings
 export const MODES = {
   alarm: { name: 'Smoke alarm', about: 'Attackers leave a chirping smoke alarm at A or B and guard it.' },
   hostage: { name: 'Hostage', about: 'Defenders hold somebody at A or B. Attackers have to find them and bring them outside alive.' },
   secure: { name: 'Hold the room', about: `Everything is about one room. Attackers have to clear it and stay in it for ${GOAL.hold} seconds.` },
+  skirmish: { name: 'Skirmish', about: `Nothing to guard. Whoever goes down is back in ${SKIRMISH.back} seconds.`, wins: 1, prep: SKIRMISH.prep, time: SKIRMISH.time, how: 'One round decides it.' },
 };
+/** How many rounds win the match. */
+export const winsOf = (m) => MODES[m.mode]?.wins ?? RULES.wins;
+/** The two numbers next to the clock and in the results: rounds, or takedowns. Yours first. */
+export const numbers = (m) => (m.goal?.points ? [m.goal.points[m.side], m.goal.points[m.other(m.side)]] : m.score);
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, ((a.y ?? 0) - (b.y ?? 0)) * 1.4), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), toYaw = (dx, dz) => Math.atan2(-dx, -dz), turnTo = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 /** Are these two out to get each other? A hostage is nobody's enemy. */
 export const foes = (a, b) => a.team !== b.team && a.team !== 'civil' && b.team !== 'civil';
@@ -18,6 +25,7 @@ const place = (f) => ({ x: f.x, y: f.y, z: f.z });
 /** The two sentences before a round. */
 export function goalText(m, prep, plates) {
   const s = m.goal && m.sites[m.goal.site], a = m.side === 'attack', [A, B] = m.sites, setup = `You have ${prep} seconds and steel for ${plates} walls first. Shoot their drones.`;
+  if (m.goal?.mode === 'skirmish') return `Both teams are out for each other, all over the building. The first to ${m.goal.to} takedowns wins. Whoever goes down is back ${SKIRMISH.back} seconds later, somewhere else.`;
   if (m.goal?.mode === 'hostage') return a ? `They hold a hostage at A (${A.name}) or B (${B.name}). Find out where with a drone, cut the hostage loose, and bring them out alive to where any of you started. Mind your fire: a dead hostage loses you the round.` : `The hostage is at ${s.id} (${s.name}). Keep them there until the time runs out, and don't hit them yourself. ${setup}`;
   if (m.goal?.mode === 'secure') return a ? `Scout with a drone first. Then clear ${s.id} (${s.name}) and stay in it for ${GOAL.hold} seconds without a defender inside.` : `They want ${s.id} (${s.name}). As long as one of you is in there, they can't have it. ${setup}`;
   return null;
@@ -25,12 +33,14 @@ export function goalText(m, prep, plates) {
 /** The bar at the top: { text, k } or nothing. */
 export function goalBar(m) {
   const g = m.goal; if (!g || m.phase === 'prep') return null; const mine = m.side === 'attack', by = m.fighters[g.by];
+  if (g.points) { const out = m.phase === 'action' && g.out.find(([id]) => id === m.player?.id); return out ? { text: `Back in ${Math.max(1, Math.ceil(out[1] - m.time))}`, k: Math.min(1, Math.max(0, 1 - (out[1] - m.time) / SKIRMISH.back)) } : null; }
   if (g.mode === 'secure') return g.hold > 0 || g.contested ? { text: g.contested ? 'Both teams are in the room' : mine ? 'Holding the room' : 'They are holding the room', k: g.hold } : null;
   if (g.state === 'follows') return { text: by === m.player ? 'The hostage follows you. Get outside' : mine ? `The hostage follows ${by?.name}` : 'The hostage is on the move', k: null };
   return g.state === 'waits' ? { text: mine ? 'The hostage is waiting for one of you' : 'The hostage is loose', k: null } : null;
 }
 /** Marks in the world, for whoever looks: [{ key, letter, note, x, y, z }]. up: how high above the floor. */
 export function goalMarks(m) {
+  if (m.goal.points) return [];
   const g = m.goal, s = m.sites[g.site], mark = (key, letter, p, up = 1.95) => ({ key, letter, x: p.x, y: p.y + up, z: p.z, floor: p.y }), h = hostageOf(m), attack = m.side === 'attack';
   if (g.mode === 'secure') return [mark('goal', s.id, s)];
   if (g.state === 'held') return !attack ? [mark('goal', 'H', h ?? s)] : g.found ? [mark('goal', 'H', g.at)] : m.sites.map((q) => mark('site' + q.id, q.id, q));
@@ -40,9 +50,9 @@ export function goalMarks(m) {
 // ---------- The rules ----------
 export const hostageOf = (m) => m.fighters.find((f) => f.team === 'civil') ?? null;
 /** What the next round is about. */
-export function newGoal(m) { return m.mode === 'alarm' ? null : { mode: m.mode, site: Math.floor(m.random() * m.sites.length), found: false, state: 'held', by: null, at: null, hold: 0, contested: false }; }
+export function newGoal(m) { return m.mode === 'alarm' ? null : m.mode === 'skirmish' ? newSkirmish(m) : { mode: m.mode, site: Math.floor(m.random() * m.sites.length), found: false, state: 'held', by: null, at: null, hold: 0, contested: false }; }
 /** Where the bots among the defenders start: at the site (0), the other one (1), or somewhere in between (2). */
-export const GUARDS = { hostage: [0, 0, 2, 0, 2], secure: [0, 2, 0, 2, 0] };
+export const GUARDS = { hostage: [0, 0, 2, 0, 2], secure: [0, 2, 0, 2, 0], skirmish: [0, 1, 2, 0, 1] };
 /** Whoever is being held, in a corner of the room. Fighter: the class, to keep this file out of match.js. */
 export function takeHostage(m, Fighter, seat) {
   const f = new Fighter(m.fighters.length, 'Hostage', 'civil', undefined, true); Object.assign(f, { x: seat.x, y: seat.y, z: seat.z, yaw: m.openTo(seat), low: 1, light: false, gadgets: 0, plates: 0 }); f.lie = f.yaw; f.brain = new Captive(f, m); m.fighters.push(f); m.goal.at = place(f);
@@ -70,7 +80,7 @@ export function hurtHostage(m, f, n, by, more) {
 }
 /** Every step: who sees the hostage, who follows whom, who is in the room. */
 export function stepGoal(m, dt) {
-  const g = m.goal; if (g.mode === 'secure') return; const h = hostageOf(m); if (!h?.alive) return;
+  const g = m.goal; if (g.points) return stepSkirmish(m); if (g.mode === 'secure') return; const h = hostageOf(m); if (!h?.alive) return;
   if (!g.found && (m.lookFor = (m.lookFor ?? 0) - dt) <= 0) {
     m.lookFor = 0.25; const c = h.chest, sees = (e, d, far) => { const x = c.x - e.x, z = c.z - e.z, l = Math.hypot(x, z); return l < far && (x * d.x + z * d.z) / (l || 1) > 0.6 && m.sees(e, c); };
     const who = m.team('attack', true).find((f) => sees(f.sight, f.look(), 16)) ?? (m.phase === 'prep' ? m.drones.find((d) => d.alive && sees(d.eye, d.look(), 9)) : null); if (who) { Object.assign(g, { found: true, at: place(h) }); m.emit('hostageSeen', { f: who.f ?? who, at: g.at }); }
@@ -87,6 +97,7 @@ function trace(m, o, h) {
 const outside = (m, p) => !roomAt(p.x, p.z, p.y) && m.map.spawns.some((s) => Math.hypot(s.x - p.x, s.z - p.z) < GOAL.exit && Math.abs(p.y) < 1);
 /** Who wins, when it isn't about the smoke alarm. */
 export function judgeGoal(m, dt) {
+  if (m.goal.points) return judgeSkirmish(m);
   const g = m.goal, A = m.team('attack', true), D = m.team('defend', true), late = m.clock <= 0;
   if (!D.length) return m.finish('attack', A.length ? 'No defenders left' : 'Nobody left'); if (!A.length) return m.finish('defend', 'No attackers left');
   if (g.mode === 'secure') {
@@ -98,7 +109,7 @@ export function judgeGoal(m, dt) {
   if (late && (g.state !== 'follows' || m.clock < -GOAL.extra)) m.finish('defend', 'Out of time');
 }
 /** The goal as it is sent to the others: no more often than anyone can see. */
-export const tellGoal = (g) => g && { ...g, hold: Math.round(g.hold * 50) / 50, at: g.at && { x: Math.round(g.at.x * 100) / 100, y: Math.round(g.at.y * 100) / 100, z: Math.round(g.at.z * 100) / 100 } };
+export const tellGoal = (g) => g && (g.points ? g : { ...g, hold: Math.round(g.hold * 50) / 50, at: g.at && { x: Math.round(g.at.x * 100) / 100, y: Math.round(g.at.y * 100) / 100, z: Math.round(g.at.z * 100) / 100 } });
 
 // ---------- The hostage ----------
 const still = { x: 0, z: 0, pitch: 0, run: false, crouch: false, prone: false, quiet: false, lean: 0, fire: false, aim: false, reload: false, use: false, melee: false, gadget: false, swap: false, vault: false, light: false, torch: false };
@@ -128,6 +139,7 @@ export function inLine(m, f, foe) {
 }
 /** An attacker, whatever else is going on. Returns where to go, null to stay put, or undefined for: carry on. */
 export function attackGoal(b, k) {
+  if (b.m.goal.points) return roamSkirmish(b, k);
   const { f, m } = b, g = m.goal, h = hostageOf(m); if (g.mode !== 'hostage' || f.rope || g.state === 'held' || !h?.alive) return undefined;
   b.phase = 'inside'; b.breach = null; b.patience = 1; const lead = m.fighters[g.by];
   if (lead === f) { const out = (b.out ??= [...m.map.spawns].sort((p, q) => apart(p, f) - apart(q, f))[0]); if (apart(h, f) > 3.4) { b.want = null; return null; } k.run = apart(h, f) < 2; return { x: out.x, y: 0, z: out.z }; } b.out = null;
@@ -150,7 +162,7 @@ export function insideGoal(b, k) {
 }
 /** A defender. undefined: carry on guarding. */
 export function defendGoal(b, k) {
-  const { f, m } = b, g = m.goal;
+  const { f, m } = b, g = m.goal; if (g.points) return roamSkirmish(b, k);
   if (g.mode === 'hostage') { if (g.state === 'held' || !g.at) return undefined; const d = apart(g.at, f); k.run = d > 6; return d > 2.5 ? g.at : null; }
   if (b.roams && (g.hold > 0.04 || g.contested)) { const a = m.brief.sites[g.site].anchors; Object.assign(b, { roams: false, site: g.site, post: a[f.id % a.length], watch: [] }); }
   if (!b.roams && (g.hold > 0 || g.contested) && siteAt(f.x, f.z, f.y) !== m.sites[g.site]) { k.run = true; return b.post; } return undefined;

@@ -7,6 +7,7 @@ import { Drone } from './drone.js';
 import { Fighter, Match } from './match.js';
 import { BLOWS, SWAP, pace } from './acts.js';
 import { RULES } from './ops.js';
+import { TRAPS } from './traps.js';
 import { Packer } from './pack.js';
 import { ACTIONS, FLIES, MOTION, OWN, TURNS, foretold, pressed, writeMoment } from './online.js';
 
@@ -23,7 +24,7 @@ export class Mirror extends Match {
   sides({ side, score }) { this.side = this.same ? side : this.other(side); this.score = this.same ? [...score] : [score[1], score[0]]; }
   prepare({ side, round, score, goal = null }) { this.goal = goal; useMap(this.map.id); this.sites = SITES; this.round = round; this.sides({ side, score }); this.phase = 'pick'; }
   // What only the host may decide. Here it does nothing.
-  hurt() {} shatter() {} breakGnome() {} kick() {} batter() {} giveWay() {} unboard() {} land() {} plant() {} ping() {} tell() {} noise() {} cloud() {} ramDown() {} cutOut() {} pryOpen() {} dent() {} finish() {} judge() {} bang() {} burst() {} takeOver() {}
+  hurt() {} shatter() {} breakGnome() {} kick() {} batter() {} giveWay() {} unboard() {} land() {} plant() {} ping() {} tell() {} noise() {} cloud() {} ramDown() {} cutOut() {} pryOpen() {} setOff() {} dent() {} finish() {} judge() {} bang() {} burst() {} takeOver() {}
   emit(type, data) { if (this.mute) return; const e = { type, ...data }; if (foretold(e)) this.events.push(e); }
 
   /** The host started the round. */
@@ -83,7 +84,7 @@ export class Mirror extends Match {
     for (const q of m.e ?? []) this.told(P.open(q));
   }
   told(e) {
-    const t = () => (this.tally.you ??= { kills: 0, deaths: 0 }), me = this.player; if (e.type === 'finish') e.mine = e.team === this.side; if (e.type === 'droneUp') e.d?.place(); if (e.type === 'chirp' && this.device) this.device.next = 0.28 + 2.3 * Math.max(0, this.clock / RULES.fuse);
+    if (e.type === 'flood' && e.p) e.p.on = this.time + TRAPS.floodlight.on; const t = () => (this.tally.you ??= { kills: 0, deaths: 0 }), me = this.player; if (e.type === 'finish') e.mine = e.team === this.side; if (e.type === 'droneUp') e.d?.place(); if (e.type === 'chirp' && this.device) this.device.next = 0.28 + 2.3 * Math.max(0, this.clock / RULES.fuse);
     if (e.type === 'down' && me) { if (e.f === me) t().deaths++; else if (e.by === me && e.f?.team !== 'civil') t().kills++; }
     this.events.push(e); if (this.events.length > 500) this.events.splice(0, 200); // nobody is looking
   }

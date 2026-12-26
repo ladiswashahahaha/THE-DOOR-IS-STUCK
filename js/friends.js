@@ -11,7 +11,7 @@ import { Room, SEATS } from './net.js';
 import { RULES, SKILLS } from './ops.js';
 import { Relay } from './relay.js';
 
-export const TALK = 7; // goes up whenever the messages change or a building or gear is added, so that an old copy of the game can't join a new one
+export const TALK = 9; // goes up whenever the messages change or a building or gear is added, so that an old copy of the game can't join a new one
 export const PICK = { first: 45, next: 25 }; // seconds to choose a loadout and a place before the round starts by itself
 export const TEAM_SIZES = [1, 2, 3, 4, 5].slice(0, RULES.size);
 const LAG = 1.2; // seconds the host waits longer than it says, for what was chosen at the last moment

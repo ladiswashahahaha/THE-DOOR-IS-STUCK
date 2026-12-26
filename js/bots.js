@@ -5,6 +5,7 @@ import { weak } from './acts.js';
 import { roomAt, siteAt } from './map.js';
 import { DOOR, DUCK, VAULT } from './world.js';
 import { rescue } from './bleed.js';
+import { obey } from './orders.js';
 import { attackGoal, defendGoal, foes, inLine, insideGoal } from './modes.js';
 
 const gap = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -61,8 +62,8 @@ export class Brain {
     if (this.think <= 0) { this.think = 0.1 + m.random() * 0.05; if (m.phase !== 'prep') { this.sense(); this.listen(); this.track(); } }
     if (this.foe && this.sees) { this.seen += dt * (this.clearly ?? 1); this.lost = 0; this.last = { x: this.foe.x, y: this.foe.y, z: this.foe.z, at: m.time }; } else { this.seen = Math.max(0, this.seen - dt * 0.7); this.lost += dt; if (this.lost > this.skill.keep) this.foe = null; }
     let goal = null; this.want = null; this.moving = false; // go() says whether it is walking. want: where to look
-    if (m.phase === 'prep') goal = f.team === 'defend' ? this.swat(k, dt) ? null : this.settleIn(k) : null;
-    else { const help = rescue(this, k); goal = help !== undefined ? help : f.team === 'attack' ? this.attack(k) : this.defend(k); }
+    let task; if (m.phase === 'prep') goal = f.team === 'defend' ? this.swat(k, dt) ? null : (task = obey(this, k)) !== undefined ? task : this.settleIn(k) : null;
+    else { const help = rescue(this, k); goal = help !== undefined ? help : (task = obey(this, k)) !== undefined ? task : f.team === 'attack' ? this.attack(k) : this.defend(k); }
     if (this.foe && (this.sees || this.lost < 0.6)) this.fight(k, dt, goal); else { this.burst = 0; if (goal) this.go(goal, k, dt); this.idle(k); }
     if (f.rope && this.foe && this.sees) k.x = k.z = 0; // hold still to shoot
     if (!this.moving && !f.rope && !f.busy && !f.flat && !k.prone && !k.use) k.lean = this.peek();
@@ -262,6 +263,7 @@ export class Brain {
     // heard or saw something? Look there. Otherwise keep an eye on the ways in.
     if (this.last && m.time - this.last.at < 4 && (this.alarm > 0 || !this.moving)) { this.want = { ...this.last, y: this.last.y + 1.35 }; k.aim = !this.moving && f.stats.pellets === 1; return; }
     if (this.moving) return;
+    if (this.glance?.until > m.time) { this.want = this.glance; return; } // somebody marked it
     if (!this.watch.length || far(this.watchedFrom, f) > 1) this.findWatch();
     this.lookWait -= 1 / 60;
     if (this.lookWait <= 0 || !this.look) { this.lookWait = 1.4 + m.random() * 3; this.look = this.watch[Math.floor(m.random() ** 1.6 * this.watch.length)] ?? null; }
@@ -357,8 +359,8 @@ export class Brain {
     if (p.kind === DUCK || !m.world.fits(f.x + (dx / d) * 0.4, f.z + (dz / d) * 0.4, m.world.floorAt(f.x + (dx / d) * 0.4, f.z + (dz / d) * 0.4, f.y), 1.76, 0.2)) k.crouch = true;
     this.push(k, dx, dz, d);
     if (!this.want) { const n = this.way[1] && d < 1.2 ? this.way[1] : p, l = Math.hypot(n.x - f.x, n.z - f.z); this.want = l > 0.4 ? { x: f.x + (n.x - f.x) * (3 / l), z: f.z + (n.z - f.z) * (3 / l), y: f.y + 1.5 + Math.max(-1.6, Math.min(1.6, ((n.y ?? f.y) - f.y) * (3 / l))) } : null; }
-    if ((m.phase === 'prep' && (d > 1.2 || this.way.length > 1)) || (f.team === 'defend' && !m.quick && (m.device || (!this.roams && d > 2)))) k.run = true;
-    if (f.team === 'attack' && !m.quick && this.phase === 'inside' && !m.device && m.clock > 45 && !this.foe) k.quiet = this.patience > 1.6; // the patient ones take their time
+    if ((m.phase === 'prep' && (d > 1.2 || this.way.length > 1)) || (f.team === 'defend' && !m.quick && !this.task && (m.device || (!this.roams && d > 2)))) k.run = true;
+    if (f.team === 'attack' && !m.quick && !this.task && this.phase === 'inside' && !m.device && m.clock > 45 && !this.foe) k.quiet = this.patience > 1.6; // the patient ones take their time
     if (k.run && Math.abs(gap(this.yaw, toYaw(dx, dz))) > 0.6) k.run = false;
   }
   /** Is this a doorstep: just outside, with a room right next to it? */

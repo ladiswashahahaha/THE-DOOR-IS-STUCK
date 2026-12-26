@@ -42,7 +42,7 @@ export class View {
     for (const m of ['floor', 'wallpaper', 'tile', 'pines', 'brick', 'siding', 'grass', 'carpet', 'concrete', 'shingle', 'rug', 'paint', 'gyp', 'ceil', 'trim', 'pine', 'pineold', 'walnut', 'insul', 'dust', 'stencil', 'portrait', 'steel']) this.mats.get(m);
     Object.assign(this.models, handTools(this.mats)); for (const n of ['flash', 'smoke', 'frag']) this.models[n].add(this.models['pin_' + n]); // each grenade wears its ring until somebody pulls it
     this.studio = new Studio(this.renderer, this.mats, this.models); this.studio.env = this.scene.environment;
-    progress(0.9); await this.mats.ready(); progress(1);
+    progress(0.9); await this.mats.ready(); this.mats.slim(this.qid === 'low'); progress(1);
   }
   unpack(g) {
     g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) { o.material = this.mats.get(o.material.name); o.castShadow = o.receiveShadow = true; } });
@@ -58,7 +58,7 @@ export class View {
   }
   setQuality(id) {
     if (!QUALITY[id]) id = 'high'; while (this.refused.has(id) && LOWER[id]) id = LOWER[id];
-    const q = this.q = QUALITY[id]; this.qid = id; this.ease = 1; this.slow = { n: 0, late: 0, at: 0 }; this.mats.setUltra(id === 'ultra', this.renderer);
+    const q = this.q = QUALITY[id]; this.qid = id; this.ease = 1; this.slow = { n: 0, late: 0, at: 0 }; this.mats.setUltra(id === 'ultra', this.renderer); this.mats.slim(id === 'low');
     for (const s of this.spots) { this.scene.remove(s.light, s.light.target); s.light.dispose(); }
     this.spots = Array.from({ length: q.spots }, () => { const l = new THREE.SpotLight(0xffffff, 0, 9, 1.16, 0.35, 1.9); l.castShadow = true; l.shadow.mapSize.set(q.shadow, q.shadow); l.shadow.camera.near = 0.12; l.shadow.bias = -0.002; l.shadow.normalBias = 0.02; l.shadow.radius = 2.5; this.scene.add(l, l.target); return { light: l, lamp: null, k: 0 }; });
     this.torches.setQuality(q); this.sky.setQuality(id); this.moon.shadow.mapSize.set(q.moon, q.moon); this.moon.shadow.map?.dispose(); this.moon.shadow.map = null; this.scene.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) m.needsUpdate = true; }); this.resize(); this.ready();

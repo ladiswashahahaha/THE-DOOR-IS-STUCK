@@ -166,6 +166,14 @@ export class Materials {
     const jobs = FINE.flatMap((n) => [n + '_c', n + '_n']), next = () => { const n = jobs.shift(); if (!n) return; const t = this.textures[n]; if (!t) return next(); new THREE.ImageLoader().load(base + 'fine/' + n + '.webp', (img) => { t.dispose(); t.image = img; t.anisotropy = sharp; t.needsUpdate = true; setTimeout(next, 60); }, undefined, next); }; next(); next();
   }
   ready() { return Promise.all(this.waiting); }
+  /** For weaker cards: the biggest pictures at half their size, which is a third less memory in all. None of them are see-through, so a canvas can shrink them. */
+  slim(on) {
+    for (const t of Object.values(this.textures)) {
+      if (on === !!t.userData.full) continue; const full = t.userData.full ?? t.image; if (!full || full.width <= 1024) continue; let image = full;
+      if (on) { image = document.createElement('canvas'); image.width = full.width / 2; image.height = full.height / 2; const g = image.getContext('2d', { alpha: false }); g.imageSmoothingQuality = 'high'; g.drawImage(full, 0, 0, image.width, image.height); }
+      t.userData.full = on ? full : null; t.dispose(); t.image = image; t.needsUpdate = true;
+    }
+  }
 }
 /** Something for shiny things to mirror: a dim room with a lamp and a window. */
 export function surroundings(renderer) {

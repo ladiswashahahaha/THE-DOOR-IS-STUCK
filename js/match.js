@@ -416,9 +416,10 @@ export class Match {
   /** V: a boot for doors, boards and thin walls, the stock of the gun for people and glass. It lands a moment later, in land(). */
   strike(f) {
     const e = f.sight, d = f.look(), w = this.world, hit = w.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.4, true), shut = this.phase === 'prep' && f.team === 'attack', over = this.boardsAt(f, 1.4), k = { style: 'butt', t: 0, landed: false }; f.reload = 0;
-    const wall = over && !(hit && hit.t < over.t - 0.1) ? over.o.boards : hit?.kind === 'wall' ? hit.wall : null;
+    const way = over ? null : w.openingAt(e, d, 1.4), door = way?.o.door && !way.o.door.open && !(hit && hit.t < way.t - 0.1) ? way : null; // also where it has been shot full of holes, and a foot aimed at one would go through
+    const wall = over && !(hit && hit.t < over.t - 0.1) ? over.o.boards : door ? door.o.door : hit?.kind === 'wall' ? hit.wall : null;
     if (!shut && !this.asSeen(f, () => this.foeAhead(f)) && wall) {
-      const x = wall.axis === 'x', side = Math.sign((x ? f.z : f.x) - wall.at) || 1, t = over && wall === over.o.boards ? over.t : hit.t, from = wall.from + 0.2, to = wall.to - 0.2, u = clamp((x ? e.x + d.x * t : e.z + d.z * t), Math.min(from, to), Math.max(from, to)), low = wall.opening?.type === 'window' ? wall.opening.y0 + 0.2 : 0.35;
+      const x = wall.axis === 'x', side = Math.sign((x ? f.z : f.x) - wall.at) || 1, t = over && wall === over.o.boards ? over.t : door ? door.t : hit.t, from = wall.from + 0.2, to = wall.to - 0.2, u = clamp((x ? e.x + d.x * t : e.z + d.z * t), Math.min(from, to), Math.max(from, to)), low = wall.opening?.type === 'window' ? wall.opening.y0 + 0.2 : 0.35;
       const y = f.y + (wall.kind === 'door' ? 1.02 : clamp(e.y + d.y * t - f.y, low, Math.max(low, 1.2))), face = wall.at + side * (wall.t / 2);
       Object.assign(k, { style: 'boot', wall, at: x ? { x: u, y, z: face } : { x: face, y, z: u }, n: x ? { x: 0, y: 0, z: side } : { x: side, y: 0, z: 0 } });
     }
@@ -700,10 +701,11 @@ export class Match {
   }
 
   // ---------- Who wins ----------
+  chirps(dt) { const v = this.device; if (v && (v.next -= dt) <= 0) { v.next = 0.28 + 2.3 * Math.max(0, this.clock / RULES.fuse); this.emit('chirp', { at: v, left: this.clock / RULES.fuse }); } }
   judge(dt) {
     if (this.goal) return judgeGoal(this, dt);
     const a = this.team('attack', true).length, d = this.team('defend', true).length, v = this.device;
-    if (v && (v.next -= dt) <= 0) { v.next = 0.28 + 2.3 * Math.max(0, this.clock / RULES.fuse); this.emit('chirp', { at: v, left: this.clock / RULES.fuse }); }
+    this.chirps(dt);
     if (!d) this.finish('attack', a ? 'No defenders left' : 'Nobody left');
     else if (!a && !v) this.finish('defend', 'No attackers left'); // once it chirps, somebody still has to take the battery out
     else if (this.clock <= 0) { if (v) this.finish('attack', 'Nobody can stand the chirping'); else if (!this.team('attack', true).some((f) => f.busy?.kind === 'plant')) this.finish('defend', 'Out of time'); }

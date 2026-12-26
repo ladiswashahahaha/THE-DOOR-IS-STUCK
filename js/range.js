@@ -1,43 +1,58 @@
 // The shooting range: a match with nobody else in it. Targets fall when they have had enough and say what hit them, bullets and gear come
-// back by themselves, you can do what both sides can do, and there is a course against the clock. Nothing in here counts for ranks.
+// back by themselves, you can do what both sides can do, and there are three courses: plywood people against the clock, and the two with
+// real ones, which are in courses.js. Nothing in here counts for ranks.
 import { Fighter, Match, IDLE, facing } from './match.js';
-import { RULES } from './ops.js';
+import { briefing } from './brief.js';
+import { HELMET, SIDES, VEST, bestText, clock, freshBot, phaseOf, startHold, startLive, stepCourse, timeOf } from './courses.js';
+import { RULES, SKILLS, opsOf } from './ops.js';
+import { putBack } from './skirmish.js';
 import { useMap } from './map.js';
 import { World } from './world.js';
 
-const W = { rise: 0.22, back: 1.6, refill: 2.2, near: 9, ready: 3, foes: 12, friends: 3, fine: 5 }; // seconds and metres. fine: seconds for shooting somebody with their hands up
+const W = { rise: 0.22, back: 1.6, refill: 2.2, near: 9, sign: 1.6, ready: 3, foes: 12, friends: 3, fine: 5, breath: 3.5, heal: 20 }; // seconds and metres. sign: how close to one you can start a course. fine: seconds for shooting somebody with their hands up. breath, heal: against enemies, seconds without being hit before you get better, and how much a second
 const HEAD = { r: 0.115, y: 1.62 }, BODY = { w: 0.235, y0: 0.5, y1: 1.46 }; // the parts of a target that count, above the floor
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), clock = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const CALLED = { paper: 'Start the target course', live: 'Start the course against enemies', hold: 'Start the defense course' };
 
 export class Range extends Match {
-  /** kit: a loadout. best: the fastest course so far, in seconds. */
-  constructor({ kit, side = 'attack', name = 'You', best = null, sky = 'clear', seed = Math.random } = {}) { super({ map: 'range', sky, side, name, size: [1, 1], seed }); Object.assign(this, { range: true, kit, best, sites: [], round: 1, course: null, said: null, saidAt: -9 }); }
+  /** kit: a loadout. best: the fastest target course so far, in seconds. bests: the same for the other two, by name (keyOf in courses.js). kitFor: your loadout for a side, for the courses that need the other one. */
+  constructor({ kit, side = 'attack', name = 'You', best = null, bests = {}, kitFor = null, skill = 'normal', sky = 'clear', seed = Math.random } = {}) { super({ map: 'range', sky, side, skill, name, size: [1, 1], seed }); Object.assign(this, { range: true, kit, best, bests, kitFor, skillId: SKILLS[skill] ? skill : 'normal', sites: [], round: 1, course: null, said: null, saidAt: -9, saidFor: 5 }); }
   begin() {
     useMap(this.map.id); const at = this.map.first; Object.assign(this, { phase: 'action', clock: 3600, over: null, device: null, noises: [], pings: [], drones: [], known: { attack: new Map(), defend: new Map(), range: new Map() }, roundTime: 0 });
-    this.player = Object.assign(new Fighter(0, this.people[0].name, this.side, this.kit, false), { person: this.me, light: false, x: at.x, y: at.y, z: at.z, yaw: at.yaw }); this.fighters = [this.player]; this.again(); this.emit('round', {});
+    this.player = Object.assign(new Fighter(0, this.people[0].name, this.side, this.kit, false), { person: this.me, light: false, x: at.x, y: at.y, z: at.z, yaw: at.yaw }); this.again(); { const b = briefing(this.world); this.brief = { ...b, roam: b.roam.filter((p) => this.map.inside.some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1)) }; } this.emit('round', {});
   }
-  /** Everything whole again: walls, doors, windows, targets. */
+  /** Everything whole again: walls, doors, windows, targets, and nobody else here. */
   again() {
-    this.world = new World(); Object.assign(this, { thrown: [], placed: [], charges: [], clouds: [], falling: [] }); const f = this.player; Object.assign(f, { vault: null, rope: null, busy: null, kick: null, toss: null, stun: 0 }); this.world.settle(f, f.y, f.tall);
+    this.world = new World(); Object.assign(this, { fighters: [this.player], sites: [], device: null, job: null, noises: [], pings: [], thrown: [], placed: [], charges: [], clouds: [], falling: [] }); for (const k of Object.values(this.known)) k.clear(); const f = this.player; Object.assign(f, { vault: null, rope: null, busy: null, kick: null, toss: null, stun: 0 }); this.world.settle(f, f.y, f.tall);
     this.targets = this.map.lanes.map((l, id) => ({ id, kind: l.kind, x: l.x, y: 0, z: l.z, yaw: -Math.PI / 2, run: l.run ?? null, way: 1, up: true, lift: 1, hits: [], taken: 0, shots: 0, since: null, wait: 0 }));
   }
   /** Something else in the hands, from either side. Puts the place back together too, because the pictures are made again anyway. */
-  equip(kit, side) { const { x, y, z, yaw, pitch } = this.player; Object.assign(this, { kit, side, course: null }); this.player = Object.assign(new Fighter(0, this.player.name, side, kit, false), { person: this.me, light: false, x, y, z, yaw, pitch }); this.fighters = [this.player]; this.again(); }
-  say(text) { this.said = text; this.saidAt = this.time; }
+  equip(kit, side) { const { x, y, z, yaw, pitch } = this.player; Object.assign(this, { kit, side, course: null }); this.player = Object.assign(new Fighter(0, this.player.name, side, kit, false), { person: this.me, light: false, x, y, z, yaw, pitch }); this.again(); }
+  say(text, time = 5) { this.said = text; this.saidAt = this.time; this.saidFor = time; }
+  /** Other bots from now on. A course against the old ones doesn't count any more. */
+  setSkill(id) { if (!SKILLS[id] || id === this.skillId) return; this.skillId = id; this.skill = SKILLS[id]; if (this.course?.live) this.home('Other enemies. Start the course again'); }
+  /** Back to where the courses start, in one piece. */
+  home(text) { const f = this.player, { x, y, z, yaw } = this.map.home, light = f.light; this.course = null; this.skill = SKILLS[this.skillId]; this.again(); putBack(this, f, { x, y, z }, yaw); f.light = light; if (text) this.say(text, 9); this.emit('rebuilt', { yaw }); }
+  /** With people in the course nobody bleeds out: down is down, and you are back in a moment. */
+  get quick() { return !!this.course?.live; }
+  arriving() { return false; }
+  fresh(f) { if (f.bot) freshBot(this, f); }
 
   step(dt, input = null) {
-    const f = this.player, c = this.course, held = c?.state === 'ready'; if (this.phase === 'action') this.clock = 3600; const from = this.events.length;
+    const f = this.player, c = this.course, held = c?.state === 'ready'; if (this.phase === 'action' && !this.device) this.clock = 3600; const from = this.events.length;
     super.step(dt, held && input ? { ...input, x: 0, z: 0, fire: false, vault: false, melee: false, gadget: false } : input);
     for (const e of this.events.slice(from)) if (e.type === 'burst') this.blast(e.at, 5, 150); else if (e.type === 'boom') this.blast(e.at, 3.2, 120);
-    for (const g of f.guns) g.spare = g.s.spare; f.plates = RULES.plates; // there is always more of everything
+    for (const g of f.guns) g.spare = g.s.spare; if (c?.live) { f.full ??= f.gadgets; if (f.alive && this.time - f.hurtAt > W.breath) f.hp = Math.min(f.max, f.hp + W.heal * dt); for (const t of this.targets) this.stand(t, dt); return this.running(dt); } f.plates = RULES.plates; // there is always more of everything
     if (f.gadgets < f.full) { if ((f.empty = (f.empty ?? 0) + dt) > W.refill && !f.busy && !f.toss) { f.gadgets++; f.empty = 0; } } else { f.full ??= f.gadgets; f.empty = 0; }
     if (this.time - f.hurtAt > 3) f.hp = Math.min(f.max, f.hp + 30 * dt);
     for (const p of this.placed) if (['spikes', 'tripwire', 'wire', 'floodlight'].includes(p.kind) && p.team !== 'range') { p.age = (p.age ?? 0) + dt; if (p.age > 2.5) p.team = 'range'; } // nobody else is here to walk into them, so they will do for you
     for (const t of this.targets) this.stand(t, dt); this.running(dt);
   }
   judge() {} // nobody wins
-  /** It hurts, but you can't die here. */
-  hurt(f, n, by, more) { super.hurt(f, Math.min(n, f.hp - 1), by, more); }
+  /** With people in the course the battery is only one of many, so that the match goes on. */
+  finish(team, why) { if (!this.course?.live) return super.finish(team, why); if (this.device?.off) { this.device = null; this.say('The battery is out'); } }
+  /** It hurts, but you can't die here, unless you asked for enemies. */
+  hurt(f, n, by, more) { const c = this.course; if (c?.state === 'lost' && f === this.player) return; super.hurt(f, c?.live ? (f === this.player ? (more?.head ? Math.min(n, HELMET) : n * VEST) : n) : Math.min(n, f.hp - 1), by, more); }
 
   // ---------- Targets ----------
   stand(t, dt) {
@@ -69,28 +84,32 @@ export class Range extends Match {
 
   // ---------- The course ----------
   offer(f) {
-    if (this.course?.state === 'ready') return null; const s = this.map.start; if (!this.course && Math.hypot(f.x - s.x, f.z - s.z) < 1.8 && Math.abs(f.y) < 1) return { kind: 'course', time: 0.7, text: 'Start the course' };
-    const mine = super.offer(f); if (mine) return mine; f.team = this.other(this.side); try { return super.offer(f); } finally { f.team = this.side; } // steel, boards and ropes, whichever side you came as
+    const mine = super.offer(f), able = mine?.kind === 'plant' && f === this.player ? null : mine; if (this.course?.live || f !== this.player) return this.course?.state === 'ready' && f === this.player ? null : able;
+    if (this.course?.state === 'ready') return null; const s = !this.course && Math.abs(f.y) < 1 && this.map.signs.map((q) => ({ ...q, far: Math.hypot(f.x - q.x, f.z - q.z) })).sort((a, b) => a.far - b.far)[0]; if (s && s.far < W.sign) return { kind: 'course', id: s.id, time: 0.7, text: CALLED[s.id] + bestText(this, s.id) };
+    if (able) return able; f.team = this.other(this.side); try { return super.offer(f); } finally { f.team = this.side; } // steel, boards and ropes, whichever side you came as
   }
   useThings(f, dt) {
-    if (!f.input.use && f.busy?.kind === 'course') f.busy = null; const b = f.busy; super.useThings(f, dt); if (b?.kind === 'course' && !f.busy && b.t >= b.time) this.ready();
+    if (!f.input.use && f.busy?.kind === 'course') f.busy = null; const b = f.busy; super.useThings(f, dt); if (b?.kind === 'course' && !f.busy && b.t >= b.time) this.ready(b.id);
   }
   /** On the mark: a whole house, and other people in it every time. */
-  ready() {
-    const f = this.player, s = this.map.start; this.again(); Object.assign(f, { x: s.x, y: s.y, z: s.z, vx: 0, vz: 0, reload: 0, load: null }); for (const g of f.guns) g.ammo = g.s.clip; if (f.full) f.gadgets = f.full;
+  ready(id = 'paper') {
+    const side = SIDES[id]; if (side && side !== this.side) { this.side = side; this.kit = this.kitFor?.(side) ?? opsOf(side)[0].id; this.player = Object.assign(new Fighter(0, this.player.name, side, this.kit, false), { person: this.me, light: this.player.light }); }
+    const f = this.player, s = id === 'hold' ? this.map.hold : this.map.start; this.again(); Object.assign(f, { x: s.x, y: s.y, z: s.z, vx: 0, vz: 0, reload: 0, load: null, hp: f.max, gun: 0 }); for (const g of f.guns) g.ammo = g.s.clip; if (f.full) f.gadgets = f.full; this.said = null; this.emit('rebuilt', { yaw: s.yaw });
+    if (id !== 'paper') { f.plates = id === 'hold' ? RULES.plates + 2 : 0; this.course = (id === 'live' ? startLive : startHold)(this); return; }
     const spots = [...this.map.course].sort(() => this.random() - 0.5).slice(0, W.foes + W.friends); this.targets.push(...spots.map((p, k) => ({ id: 100 + k, kind: 'paper', x: p.x, y: p.y, z: p.z, yaw: (p.turn * Math.PI) / 2, run: null, up: false, lift: 0, hits: [], taken: 0, shots: 0, since: null, wait: 0, course: true, friend: k >= W.foes, done: false })));
-    this.course = { state: 'ready', t: -W.ready, left: W.foes, n: W.foes, fines: 0 }; this.said = null; this.emit('rebuilt', { yaw: s.yaw });
+    this.course = { id, state: 'ready', t: -W.ready, left: W.foes, n: W.foes, fines: 0 };
   }
   running(dt) {
     const c = this.course; if (!c) return; const was = c.t; c.t += dt;
     if (c.state === 'ready') { if (c.t >= 0) { c.state = 'run'; this.emit('course', { what: 'go' }); } else if (Math.floor(was) !== Math.floor(c.t)) this.emit('course', { what: 'beep' }); return; }
+    if (c.state === 'rest' && c.t < 0 && c.t > -3 && Math.floor(was) !== Math.floor(c.t)) this.emit('course', { what: 'beep' }); if (c.live) return stepCourse(this, c, dt);
     if (c.left > 0) { if (c.t > 600) this.course = null; return; }
     const time = c.t + c.fines * W.fine, best = this.best === null || time < this.best, before = this.best; if (best) this.best = time; this.course = null; this.last = time;
     this.emit('course', { what: 'done', time, best, text: `${clock(time)}${c.fines ? `, with ${c.fines * W.fine} s extra` : ''}. ${best ? (before === null ? 'Your first time' : `Your best, by ${(before - time).toFixed(1)} s`) : `Your best is ${clock(before)}`}` });
   }
   /** For the writing on the screen. */
-  get clockText() { const c = this.course; return c ? (c.state === 'ready' ? String(Math.ceil(-c.t)) : clock(c.t + c.fines * W.fine)) : this.last !== undefined ? clock(this.last) : '0:00.0'; }
-  get phaseText() { return this.course ? (this.course.state === 'ready' ? 'Get ready' : `${this.course.left} to go`) : this.best !== null ? `Best ${clock(this.best)}` : 'The Range'; }
-  get bar() { return this.said && this.time - this.saidAt < 5 ? { text: this.said, k: null } : null; }
+  get clockText() { const c = this.course; return c?.live ? timeOf(c, this.device && this.clock) : c ? (c.state === 'ready' ? String(Math.ceil(-c.t)) : clock(c.t + c.fines * W.fine)) : this.last !== undefined ? clock(this.last) : '0:00.0'; }
+  get phaseText() { return this.course?.live ? phaseOf(this.course) : this.course ? (this.course.state === 'ready' ? 'Get ready' : `${this.course.left} to go`) : this.best !== null ? `Best ${clock(this.best)}` : 'The Range'; }
+  get bar() { return this.said && this.time - this.saidAt < this.saidFor ? { text: this.said, k: null } : null; }
 }
 export { IDLE };

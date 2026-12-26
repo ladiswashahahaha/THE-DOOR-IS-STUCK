@@ -3,7 +3,7 @@
 import { IDLE } from './match.js';
 
 export const EVERY = 0.04; // seconds between two messages from the host
-export const BUTTONS = ['run', 'crouch', 'prone', 'quiet', 'fire', 'aim', 'reload', 'use', 'melee', 'gadget', 'swap', 'vault', 'light', 'watching']; // watching: not done with their replay
+export const BUTTONS = ['run', 'crouch', 'prone', 'quiet', 'fire', 'aim', 'reload', 'use', 'melee', 'gadget', 'swap', 'vault', 'light', 'watching', 'mark', 'follow', 'hold', 'breach', 'carry']; // watching: not done with their replay
 const num = (n, lo, hi) => (Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : 0), round = (n, k) => Math.round(n * k) / k;
 export const bits = (i) => BUTTONS.reduce((n, k, b) => n | (i?.[k] ? 1 << b : 0), 0);
 export const pressed = (n) => Object.fromEntries(BUTTONS.map((k, b) => [k, !!(n & (1 << b))]));
@@ -19,7 +19,7 @@ export const ACTIONS = ['busy', 'kick', 'vault', 'rope', 'load', 'change', 'toss
 export const OWN = ['x', 'y', 'z', 'vx', 'vz', 'vy', 'low', 'flat', 'lie', 'lean', 'ads', 'bloom', 'wait', 'left', 'reload', 'melee', 'stun', 'slow', 'stepped', 'top', 'gun', 'running', 'air', 'light', 'gadgets', 'plates', 'guard', 'shield'];
 export const FLIES = ['x', 'y', 'z', 'vx', 'vz', 'vy', 'wait'];
 /** Only of use to the host, or worked out again by everybody. Any other field of a fighter is sent whenever it changes. */
-export const PRIVATE = new Set([...MOTION, ...ACTIONS, 'bleeding', 'vy', 'bloom', 'left', 'melee', 'slow', 'stepped', 'top', 'air', 'input', 'was', 'brain', 'guns', 'kit', 'remote', 'person', 'gate', 'home', 'glow', 'spot', 'shotAt', 'dim', 'spotted', 'held']);
+export const PRIVATE = new Set([...MOTION, ...ACTIONS, 'bleeding', 'vy', 'bloom', 'left', 'melee', 'slow', 'stepped', 'top', 'air', 'input', 'was', 'brain', 'guns', 'kit', 'remote', 'person', 'gate', 'home', 'glow', 'spot', 'shotAt', 'dim', 'spotted', 'held', 'asked', 'markedAt']);
 
 const OWN_EVENTS = new Set(['shot', 'step', 'land', 'lie', 'vault', 'rope', 'windup', 'swing', 'torch', 'swap', 'reload', 'load', 'pin', 'toss', 'dry', 'empty', 'nope', 'busy', 'hammer', 'grab', 'letgo', 'droneHop', 'pump', 'raise']);
 /** Does whoever did this see it on their own computer before the host has heard of it? */

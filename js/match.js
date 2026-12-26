@@ -13,8 +13,9 @@ import { BLEED, bleedOut, care, finish, getUp, goDown, grab, lies, rayFallen } f
 
 const EYE = 1.62, EYE_LOW = 1.0, CAM = 1.46, CAM_LOW = 0.94, EYE_FLAT = 0.36; // a player looks through the camera on their chest
 import { BACK, BLOWS, RAM, REACH, SWAP, TOSS, load, pace, ramming } from './acts.js';
+import { direct, forget, stepOrders } from './orders.js';
 import { TRAPS, dragged, lights, satchelOf, screenSpot, sweep, tick } from './traps.js';
-export const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0, run: false, crouch: false, prone: false, quiet: false, lean: 0, fire: false, aim: false, reload: false, use: false, melee: false, gadget: false, swap: false, vault: false, light: false };
+export const IDLE = { x: 0, z: 0, yaw: 0, pitch: 0, run: false, crouch: false, prone: false, quiet: false, lean: 0, fire: false, aim: false, reload: false, use: false, melee: false, gadget: false, swap: false, vault: false, light: false, mark: false, follow: false, hold: false, breach: false, carry: false };
 /** How far apart two things are, floors and all. */
 export const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z, ((a.y ?? 0) - (b.y ?? 0)) * 1.4);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -35,7 +36,7 @@ export class Fighter {
     const k = clean(kit, team === 'attack' ? team : 'defend'), able = ABILITIES[k.ability], b = body(k.stats), parts = { sight: k.sight, muzzle: k.muzzle, grip: k.grip }, op = typeof kit === 'string' ? kit : null;
     Object.assign(this, { id, name, team, op, bot, x: 0, z: 0, y: 0, yaw: 0, pitch: 0, low: 0, flat: 0, lie: 0, lean: 0, vx: 0, vz: 0, vy: 0, kit: k, title: k.name, max: b.max, pace0: b.pace, tread: b.tread, work: b.work, hp: b.max, alive: true, up: 1, ads: 0,
       guns: [[k.gun, parts, k.skin], [k.arm, null, k.armskin]].map(([id, on, skin]) => { const s = tune(id, on, k.stats); return { id, parts: on, skin, s, ammo: s.clip, spare: s.spare }; }), gun: 0, wait: 0, left: 0, reload: 0, bloom: 0, held: false, gadgets: able.count, gadget: k.ability, guard: false, shield: 0, plate: k.ability === 'shield' ? SHIELD.holds : 0, busy: null, plates: team === 'defend' ? RULES.plates : 0,
-      stun: 0, slow: 0, melee: 0, kick: null, vault: null, rope: null, spotted: 0, stepped: 0, was: {}, kills: 0, input: { ...IDLE }, hurtFrom: null, hurtAt: -9, bleeding: null, dead: false, light: !bot, glow: 0, spot: null, shotAt: -9 });
+      stun: 0, slow: 0, melee: 0, kick: null, vault: null, rope: null, spotted: 0, stepped: 0, was: {}, kills: 0, input: { ...IDLE }, hurtFrom: null, hurtAt: -9, order: null, bleeding: null, dead: false, light: !bot, glow: 0, spot: null, shotAt: -9 });
   }
   get stats() { return this.guns[this.gun].s; }
   get tall() { return this.flat > 0.5 ? FLAT : TALL + (LOW - TALL) * this.low; }
@@ -110,6 +111,7 @@ export class Match {
     this.time += dt; this.roundTime += dt; this.clock -= dt;
     this.world.refresh(); this.shine(); if (this.job) { if (this.job.asked < this.time - dt * 1.5) this.job = null; else { this.planned = this.time; this.job.search.go(ROUTE); } } // nobody asks for it any more
     const mine = this.player ? this.flown(this.player) : null; // attackers spend the setup behind a drone
+    if (this.player && input) direct(this, this.player, input); stepOrders(this);
     if (this.player && input) this.player.input = mine ? { ...IDLE, yaw: this.player.yaw } : input;
     if (this.phase === 'prep') for (const d of this.drones) if (!d.f.remote) d.step(dt, d === mine ? input ?? IDLE : null);
     if (this.phase !== 'end') for (const f of this.fighters) if (f.bot && f.alive) f.input = f.brain.step(dt);
@@ -134,7 +136,7 @@ export class Match {
   /** A moment of somebody playing on another computer: how long it took, what they pressed, and when what they saw happened (seen). The same thing happens there and here. */
   command(f, { dt, input, seen = null }) {
     const d = this.flown(f); this.acting = f; this.seen = seen; f.input = d ? { ...IDLE, yaw: f.yaw, pitch: f.pitch } : input;
-    try { d?.step(dt, input); if (f.alive) this.move(f, dt); if (f.alive) this.act(f, dt); } finally { this.acting = this.seen = null; }
+    try { d?.step(dt, input); direct(this, f, input); if (f.alive) this.move(f, dt); if (f.alive) this.act(f, dt); } finally { this.acting = this.seen = null; }
   }
   /** Remembers where everybody was, for asSeen(). */
   remember() { this.past ??= []; this.past.push({ t: this.time, at: this.fighters.map((f) => (f.alive ? PLACE.map((k) => f[k]) : null)), drones: this.drones.map((d) => [d.x, d.y, d.z]) }); while (this.past.length > 2 && this.past[0].t < this.time - 0.6) this.past.shift(); }
@@ -519,7 +521,7 @@ export class Match {
   /** The smoke alarm goes down, with a battery that is nearly flat. From now on the clock is how long anyone can bear it. */
   plant(f, site) {
     const d = facing(f.yaw), p = { x: f.x + d.x * 0.5, z: f.z + d.z * 0.5 }; if (!this.world.fits(p.x, p.z, f.y, 0.4, 0.12) || !roomAt(p.x, p.z, f.y) || Math.abs(this.world.floorAt(p.x, p.z, f.y) - f.y) > 0.2) Object.assign(p, { x: f.x, z: f.z });
-    this.device = { ...p, y: this.world.floorAt(p.x, p.z, f.y), yaw: f.yaw, site, by: f, at: this.time, next: 0 }; this.clock = RULES.fuse;
+    this.device = { ...p, y: this.world.floorAt(p.x, p.z, f.y), yaw: f.yaw, site, by: f, at: this.time, next: 0 }; this.clock = RULES.fuse; forget(this, 'defend');
     this.emit('alarmSet', { f, site, at: this.device });
   }
   chargeSpot(f) {

@@ -34,12 +34,13 @@ test('there is a button for everything, for keys, controllers and other computer
   assert.equal(PAD[13], 'point'); assert.deepEqual(Object.values(CALLS), Object.keys(ORDERS)); for (const k of ['mark', ...Object.keys(ORDERS)]) { assert.ok(BUTTONS.includes(k)); assert.equal(pressed(bits({ [k]: true }))[k], true); assert.equal(IDLE[k], false); }
 });
 test('a mark goes where you look, one for each person, and is gone after a while', () => {
-  const m = start(); before(m, (o) => o.door && !o.door.open); const seen = tap(m, 'mark'); assert.equal(m.pings.length, 1); assert.equal(m.pings[0].what, 'Door'); assert.equal(m.pings[0].by, m.player.id); assert.ok(seen.some((e) => e.type === 'marked')); assert.ok(far(m.pings[0], m.player) < 4);
-  run(m, 0.4); m.player.pitch = -1.2; tap(m, 'mark'); assert.equal(m.pings.length, 1); assert.equal(m.pings[0].what, ''); run(m, 8.2); assert.equal(m.pings.length, 0);
+  const m = start(); before(m, (o) => o.door && !o.door.open); const seen = tap(m, 'mark'); assert.equal(m.pings.length, 1); assert.equal(m.pings[0].what, 'Door'); assert.equal(m.pings[0].icon, 'door'); assert.equal(m.pings[0].by, m.player.id); assert.ok(seen.some((e) => e.type === 'marked')); assert.ok(far(m.pings[0], m.player) < 4);
+  run(m, 0.4); m.player.pitch = -1.2; tap(m, 'mark'); assert.equal(m.pings.length, 1); assert.equal(m.pings[0].what, ''); assert.equal(m.pings[0].icon, ''); run(m, 8.2); assert.equal(m.pings.length, 0);
 });
+test('looking at nothing at all, such as the sky, still pings', () => { const m = start(); Object.assign(m.player, { x: m.map.spawns[0].x, z: m.map.spawns[0].z, y: 0, pitch: 1.3 }); tap(m, 'mark'); assert.equal(m.pings.length, 1); assert.equal(m.pings[0].icon, ''); });
 test('an enemy you can see is marked for the team; one in the dark, or behind a wall, is not', () => {
   const m = start(), f = m.player, foe = m.team('defend')[0], g = m.map.spawns[0]; mates(m).forEach((o) => { o.brain.step = () => ({ ...IDLE }); }); Object.assign(f, { x: g.x, z: g.z, y: 0 }); let put = null; for (let k = 0; k < 16 && !put; k++) { const p = { x: g.x + Math.sin(k) * 5, z: g.z + Math.cos(k) * 5 }; if (m.world.fits(p.x, p.z, 0, 1.8) && m.world.clear(f.eye, { ...p, y: 1.3 })) put = p; } assert.ok(put);
-  Object.assign(foe, put, { y: 0 }); m.seenFrom = () => 30; look(f, foe.chest); tap(m, 'mark'); assert.equal(m.pings[0].f, foe); assert.ok(m.known.attack.get(foe));
+  Object.assign(foe, put, { y: 0 }); m.seenFrom = () => 30; for (const p of [foe.eye, { ...foe.chest, y: 0.4 }, foe.chest]) { m.pings = []; look(f, p); tap(m, 'mark'); run(m, 0.4); assert.equal(m.pings[0]?.f, foe, 'head, legs or chest'); } assert.ok(m.known.attack.get(foe));
   m.pings = []; m.seenFrom = () => 1; run(m, 0.4); tap(m, 'mark'); assert.ok(m.pings.every((p) => p.f !== foe)); m.pings = []; m.seenFrom = () => 30; m.sees = () => false; run(m, 0.4); tap(m, 'mark'); assert.ok(m.pings.every((p) => p.f !== foe));
 });
 for (const { id, name } of MAPS) test(`${name}: they follow you in, up the stairs, and then hold where you say`, () => {

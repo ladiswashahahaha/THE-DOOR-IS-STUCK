@@ -58,7 +58,7 @@ test('a charge makes a hole you can walk through', () => {
 test('steel stops bullets, plain walls do not', () => {
   for (const steel of [false, true]) {
     const m = begin(); still(m); m.skipPrep(); clearOut(m); const { wall, along, near, far, yaw } = thinWall(m.world); place(m.player, near.x, near.z, yaw);
-    if (steel) assert.ok(m.world.reinforce(wall, along)); const enemy = m.team('defend')[0]; place(enemy, far.x, far.z); run(m, 2.5, { fire: true, aim: true, yaw }); assert.equal(enemy.hp < 100, !steel, steel ? 'through steel' : 'through plaster');
+    if (steel) assert.ok(m.world.reinforce(wall, along)); const enemy = m.team('defend')[0]; place(enemy, far.x, far.z); run(m, 2.5, { fire: true, aim: true, yaw }); assert.equal(enemy.hp < enemy.max, !steel, steel ? 'through steel' : 'through plaster');
   }
 });
 const plantAt = (m, n) => { const a = m.brief.sites[n].anchors[0]; place(m.player, a.x, a.z, 0, a.y); return run(m, RULES.plant + 1, { use: true }); };
@@ -134,7 +134,7 @@ test('walking slowly is quiet', () => {
 
 test('ready-made loadouts are fair and pass their own check', () => {
   for (const [id, o] of Object.entries(OPS)) { assert.equal(spent(o.stats), POINTS.all, id); const k = clean(id, o.side); for (const p of ['gun', 'sight', 'muzzle', 'grip', 'arm', 'ability']) assert.equal(k[p], o[p], `${id} ${p}`); assert.deepEqual(k.stats, o.stats); }
-  for (const side of ['attack', 'defend']) assert.deepEqual(new Set(abilitiesOf(side)).size, 6);
+  for (const side of ['attack', 'defend']) for (const a of abilitiesOf(side)) assert.ok(opsOf(side).some((o) => o.ability === a), `nobody brings the ${a}`);
 });
 test('nonsense and cheating loadouts are put right', () => {
   for (const bad of [null, 7, 'nobody', {}, { gun: 'pistol', arm: 'rifle', sight: 'constructor', ability: 'wedge', stats: { tough: 99, speed: -4, aim: NaN, hands: 'x' } }, { stats: { tough: 5, speed: 5, aim: 5, hands: 5, quiet: 5, tools: 5 } }]) {
@@ -275,3 +275,30 @@ test('the bolt has to be worked between two shots, and the two barrels are fille
   run(m, 0.05, { swap: true }); run(m, 1.2); assert.equal(p.gun, 1); for (let k = 0; k < 2; k++) { run(m, 0.05, { fire: true }); run(m, 0.4); } assert.equal(p.guns[1].ammo, 0); run(m, 0.05, { reload: true }); const seen = run(m, 3.2).filter((e) => e.type === 'load').map((e) => e.step); assert.deepEqual(seen, ['open', 'eject', 'cloth', 'in', 'close']); assert.equal(p.guns[1].ammo, 2); assert.equal(p.guns[1].spare, 12);
 });
 test('the silenced pistol is only heard close by', () => { const m = alone('defend', custom({ arm: 'hush' })); run(m, 0.05, { swap: true }); run(m, 1.2); m.noises.length = 0; run(m, 0.03, { fire: true }); assert.ok(m.noises.length && m.noises.every((n) => n.r < 8)); });
+const inDoor = (m) => m.world.doors.find((d) => d.opening.axis === 'x' && !d.opening.ext && d.y === 0 && [-2.5, -1.7, -1, 1, 1.7, 2.5].every((k) => m.world.fits(d.opening.x, d.opening.at + k, 0, 1.8, 0.35)));
+test('a cutting torch gets through steel, quietly, and leaves a hole to shoot through but not to climb through', () => {
+  const m = alone('attack', custom({ ability: 'cutter' })), { wall, along, near, far, yaw } = thinWall(m.world); assert.ok(m.world.reinforce(wall, along)); const enemy = m.team('defend')[0]; place(enemy, far.x, far.z); place(m.player, near.x, near.z, yaw);
+  const e = m.player.sight, d = m.player.look(), shut = () => !!m.world.ray(e.x, e.y, e.z, d.x, d.y, d.z, 1.2); assert.ok(shut()); m.noises.length = 0; let loud = 0; run(m, 0.05, { gadget: true, yaw }); assert.equal(m.player.busy?.kind, 'cutter');
+  for (let k = 0; k < 40; k++) { run(m, 0.1, { yaw }); for (const n of m.noises) loud = Math.max(loud, n.r); } assert.ok(loud < 10, `heard from ${loud} m`); run(m, 1, { yaw });
+  assert.equal(shut(), false, 'a hole at eye height'); assert.equal(m.player.gadgets, ABILITIES.cutter.count - 1); assert.equal(m.world.fits(wall.axis === 'x' ? near.x : wall.at, wall.axis === 'x' ? wall.at : near.z, 0, 1.0, 0.2), false, 'nobody fits through'); run(m, 2, { fire: true, aim: true, yaw }); assert.ok(enemy.hp < enemy.max, 'shot through the hole');
+});
+test('a door spreader opens a wedged door and boards without waking the house', () => {
+  const m = alone('attack', custom({ ability: 'spreader' })), door = inDoor(m), o = door.opening; door.wedged = true; door.kicks += 3; place(m.player, o.x, o.at - 1, Math.PI, o.y); let loud = 0; run(m, 0.05, { gadget: true }); assert.ok(!door.open);
+  for (let k = 0; k < 45; k++) { run(m, 0.1); for (const n of m.noises) loud = Math.max(loud, n.r); } assert.ok(door.open); assert.ok(loud < 10, `heard from ${loud} m`); assert.equal(m.player.gadgets, ABILITIES.spreader.count - 1);
+  const b = alone('attack', custom({ ability: 'spreader' })), q = b.world.openings.find((q) => q.type !== 'window' && !q.ext && q.axis === 'x' && b.world.canBoard(q)); b.world.board(q, 1); place(b.player, q.x, q.at - 1, Math.PI, q.y); run(b, 0.05, { gadget: true }); run(b, 4.5); assert.equal(b.world.boarded(q), false);
+});
+test('a fibre-optic camera under a door marks who is behind it, and can be turned and pulled back', () => {
+  const m = alone('attack', custom({ ability: 'snake' })), o = inDoor(m).opening, enemy = m.team('defend')[0]; place(m.player, o.x, o.at - 0.9, Math.PI, o.y); place(enemy, o.x, o.at + 2.5, 0, o.y); m.known.attack.clear(); assert.equal(m.known.attack.has(enemy), false);
+  run(m, 0.05, { gadget: true }); assert.equal(m.player.busy?.kind, 'snake'); const lens = m.player.busy.lens; assert.ok(lens.z > o.at, 'it comes out on the other side'); run(m, 2.2, { yaw: Math.PI }); assert.ok(m.known.attack.has(enemy), 'seen'); assert.ok(m.pings.some((p) => p.f === enemy && p.team === 'attack'));
+  run(m, 0.3, { yaw: Math.PI + 1 }); assert.ok(m.player.busy.turn > 0.9); assert.ok(Math.abs(Math.sin(m.player.yaw)) < 0.01, 'the body stays where it is'); run(m, 0.05, { yaw: Math.PI, gadget: true }); run(m, 0.8, { yaw: Math.PI }); assert.equal(m.player.busy, null, 'put away early');
+});
+test('a shield stops bullets from the front, not from behind, and cracks in the end', () => {
+  const m = alone('attack', custom({ ability: 'shield' })), p = m.player, foe = m.team('defend')[0]; const { near, away, yaw } = thinWall(m.world); place(p, near.x, near.z, yaw + Math.PI); run(m, 0.05, { gadget: true }); run(m, 2.5); assert.equal(p.gun, 1, 'one hand left, so the sidearm'); assert.equal(p.shield, 1);
+  const from = { x: away.x, y: 1.25, z: away.z }, shoot = (o, d) => m.bullet(foe, o, d, { ...foe.guns[0].s, damage: 25 }), l = { x: -Math.sin(p.yaw), y: 0, z: -Math.cos(p.yaw) }; place(foe, away.x, away.z); p.hp = p.max; shoot(from, { x: -l.x, y: 0, z: -l.z }); assert.equal(p.hp, p.max); assert.ok(p.plate < 600);
+  shoot({ x: p.x - l.x * 0.6, y: 1.25, z: p.z - l.z * 0.6 }, l); assert.ok(p.hp < p.max, 'nothing on the back'); p.hp = p.max; shoot({ ...from, y: 0.4 }, { x: -l.x, y: 0, z: -l.z }); assert.ok(p.hp < p.max, 'the legs show'); p.hp = p.max;
+  run(m, 0.05, { gadget: true }); run(m, 0.8); assert.equal(p.shield, 0); run(m, 0.05, { gadget: true }); run(m, 1.2); assert.equal(p.shield, 1); for (let k = 0; k < 40 && p.gadgets; k++) shoot(from, { x: -l.x, y: 0, z: -l.z }); assert.equal(p.gadgets, 0); run(m, 0.1); assert.equal(p.shield, 0);
+});
+test('bots use the new ways in', () => {
+  const used = new Set(); for (let n = 0; n < 24 && used.size < 4; n++) { const m = new Match({ side: 'attack', map: MAPS[n % MAPS.length].id, seed: dice(n * 31 + 5), size: [5, 5], people: [] }); m.prepare(); m.begin(null); m.skipPrep(); for (let t = 0; t < 100 && m.phase === 'action'; t += 1 / 60) { m.step(1 / 60, null); m.events.length = 0; for (const f of m.team('attack', true)) { if (['cutter', 'spreader', 'snake'].includes(f.busy?.kind)) used.add(f.busy.kind); if (f.shield === 1) used.add('shield'); } } }
+  assert.deepEqual([...used].sort(), ['cutter', 'shield', 'snake', 'spreader']);
+});

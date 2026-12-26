@@ -5,7 +5,7 @@ import { Playback, Recorder } from './replay.js';
 import { placeName } from './map.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, $ = (id) => document.getElementById(id);
-const BLACK = { head: 1.5, bled: 0.8 }; // seconds of black before the replay
+const BLACK = { head: 1.5, bled: 0.8, quick: 0.5 }; // seconds of black before the replay
 /** Things that change the building, or the score. They go on for real while you watch the replay. */
 const REAL = new Set(['door', 'wall', 'glass', 'boarded', 'unboarded', 'sealed', 'cloud', 'boom', 'down', 'dead', 'up', 'finish']);
 /** What is worth seeing and hearing again. The building itself stays as it is. */
@@ -20,12 +20,13 @@ export class Ending {
   get busy() { return this.stage !== 'alive' && this.stage !== 'done'; }
   /** Keeps what happened, and moves on. skip: the player pressed a button. */
   step(dt, m, me, skip) {
+    this.rec.quick = m.quick;
     for (const e of m.events) if (e.f === me && e.type === 'down') this.rec.mark(me, me.diedBy); else if (e.f === me && e.type === 'dead' && e.finish) this.rec.mark(me, me.diedBy, me.diedAt);
     this.rec.take(m); this.t += dt; const go = (stage) => { this.stage = stage; this.t = 0; };
     if (me.alive) { if (this.stage !== 'alive') { this.stop(); this.rec = new Recorder(); go('alive'); } this.black = 0; } // somebody got them back on their feet
     else if (me.bleeding) { if (this.stage !== 'floor') go('floor'); const b = me.bleeding; this.black = smooth((b.t - b.time + 2.4) / 2.4); }
     else if (this.stage === 'alive' || this.stage === 'floor') { go('black'); this.black = 1; }
-    else if (this.stage === 'black') { this.black = 1; if (this.t > (me.head ? BLACK.head : BLACK.bled) && (this.rec.full || this.t > 3)) { if (this.rec.worth) { this.film = new Playback(m, this.rec); this.view.rewind(this.film.match); go('film'); } else go('out'); } }
+    else if (this.stage === 'black') { this.black = 1; if (this.t > (m.quick ? BLACK.quick : me.head ? BLACK.head : BLACK.bled) && (this.rec.full || this.t > 3)) { if (this.rec.worth) { this.film = new Playback(m, this.rec); this.view.rewind(this.film.match); go('film'); } else go('out'); } }
     else if (this.stage === 'film') { this.film.step(dt); this.black = 1 - smooth(this.t / 0.3); if (this.film.done || (skip && this.t > 0.4)) { this.stop(); go('out'); this.black = 1; } }
     else if (this.stage === 'out') { this.black = 1; go('done'); }
     else if (this.stage === 'done') this.black = 1 - smooth((this.t - 0.05) / 0.4); // onto a teammate by now

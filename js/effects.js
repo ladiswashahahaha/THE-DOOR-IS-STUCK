@@ -1,8 +1,9 @@
 // Muzzle flashes, holes, dust, flying plaster, splinters of glass, and the things people leave lying around.
 import * as THREE from 'three';
 import { HOUSE, MAP, roomAt } from './map.js';
-import { Heap } from './house.js';
+import { Heap, free } from './house.js';
 import { paint } from './paint.js';
+import { work } from './acts.js';
 
 const V = (o) => new THREE.Vector3(o.x, o.y, o.z), rnd = (a = 1) => (Math.random() - 0.5) * 2 * a, UP = new THREE.Vector3(0, 0, 1);
 function dab(draw, n = 128) { const c = document.createElement('canvas'); c.width = c.height = n; draw(c.getContext('2d'), n); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
@@ -24,8 +25,8 @@ export function alarm(mats) {
 }
 export class Effects {
   constructor(scene, mats, house, view) {
-    pictures(); Object.assign(this, { scene, mats, house, view, group: new THREE.Group(), bits: [], puffs: [], clouds: [], lines: [], things: new Map(), holes: 0, tmp: new THREE.Matrix4(), q: new THREE.Quaternion(), dusts: [] }); scene.add(this.group);
-    this.chunks = this.pool('chunk', 520); this.sticks = this.pool('splinter', 90); this.small = this.simple(new THREE.BoxGeometry(0.018, 0.012, 0.015), mats.get('gyp'), 500); this.shards = this.simple(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.07, 0.01, 0, 0.03, 0.08, 0.004], 3)), new THREE.MeshBasicMaterial({ color: 0x8fa9ba, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 260); this.cases = this.simple(new THREE.CylinderGeometry(0.0045, 0.0045, 0.03, 7), mats.get('brass'), 120);
+    pictures(); Object.assign(this, { scene, mats, house, view, group: new THREE.Group(), bits: [], puffs: [], clouds: [], lines: [], things: new Map(), toppled: [], holes: 0, tmp: new THREE.Matrix4(), q: new THREE.Quaternion(), dusts: [] }); scene.add(this.group);
+    this.chunks = this.pool('chunk', 520); this.sticks = this.pool('splinter', 90); this.small = this.simple(new THREE.BoxGeometry(0.018, 0.012, 0.015), mats.get('gyp'), 500); this.shards = this.simple(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.07, 0.01, 0, 0.03, 0.08, 0.004], 3)), new THREE.MeshBasicMaterial({ color: 0x8fa9ba, transparent: true, opacity: 0.35, side: THREE.DoubleSide }), 260); this.cases = this.simple(new THREE.CylinderGeometry(0.0045, 0.0045, 0.03, 7), mats.get('brass'), 120); this.sparks = this.simple(new THREE.BoxGeometry(0.004, 0.004, 0.014), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4.2, 1.1) }), 160);
     this.marks = this.simple(new THREE.PlaneGeometry(0.11, 0.11), mats.lit(new THREE.MeshStandardMaterial({ map: art.hole, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 420); this.stains = this.simple(new THREE.PlaneGeometry(0.4, 0.4), mats.lit(new THREE.MeshStandardMaterial({ map: art.spot, transparent: true, depthWrite: false, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })), 60);
     this.line = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.2, 1.1), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }); this.rod = new THREE.BoxGeometry(0.007, 0.007, 1);
     this.motes(); this.puffMap = art.puff;
@@ -68,6 +69,16 @@ export class Effects {
     const c = this.shade({ x: at.x - n.x, y: at.y, z: at.z - n.z }); for (let k = 0; k < 16; k++) this.puff({ x: at.x + rnd(0.4), y: f + 0.4 + Math.random() * 1.6, z: at.z + rnd(0.4) }, { x: -n.x * Math.random() * 1.6 + rnd(0.5), y: rnd(0.2), z: -n.z * Math.random() * 1.6 + rnd(0.5) }, 0.7, 1.5, 2.4 + Math.random() * 2, c, 0.42);
     this.settle({ x: at.x - n.x * 0.9, y: at.y, z: at.z - n.z * 0.9 }, 1.5); this.settle({ x: at.x + n.x * 0.6, y: at.y, z: at.z + n.z * 0.6 }, 1); this.things.get(this.near(at))?.removeFromParent();
   }
+  /** A cutting torch at work: a white point, a rain of sparks on both sides, and a line that keeps glowing for a while. */
+  cutting(f, dt) {
+    const b = f.busy, W = (this.job = work(b, this.job)), s = b.spot; if (!W.flame || !s) return; const x = !!s.nz, c = Math.cos(f.yaw), n = Math.sin(f.yaw), [r, u] = W.flame, at = { x: x ? b.at.x + Math.sign(c) * r : b.at.x, y: b.at.y + u, z: x ? b.at.z : b.at.z - Math.sign(n) * r }, near = Math.hypot(at.x - this.view.camera.position.x, at.y - this.view.camera.position.y, at.z - this.view.camera.position.z); if (near > 22) return;
+    const l = this.view.flash; if (l.intensity < 5) { l.position.set(at.x + s.nx * 0.12, at.y, at.z + s.nz * 0.12); l.intensity = 2.2 + Math.random() * 2; }
+    b.spray = (b.spray ?? 0) + dt * 70; while (b.spray > 1) { b.spray--; const way = Math.random() < 0.65 ? 1 : -1, t = way > 0 ? 0.02 : -(s.wall.t + 0.05); this.throw(this.sparks, { x: at.x + s.nx * t, y: at.y, z: at.z + s.nz * t }, { x: s.nx * way * 0.8 + rnd(0.5), y: -0.1, z: s.nz * way * 0.8 + rnd(0.5) }, 1.5 + Math.random() * 1.5, 0.5 + Math.random(), { dies: 0.25 + Math.random() * 0.5 }); }
+    b.seam = (b.seam ?? 0) + dt; if (b.seam > 0.07) { b.seam = 0; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.flash, color: new THREE.Color(4, 1.3, 0.25), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.position.set(at.x + s.nx * 0.01, at.y, at.z + s.nz * 0.01); m.scale.setScalar(0.045); this.group.add(m); this.puffs.push({ m, v: { x: 0, y: 0, z: 0 }, grow: 0, life: 1.6, t: 0, alpha: 1 }); }
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: art.flash, color: new THREE.Color(9, 11, 16), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, rotation: Math.random() * 6 })); m.position.set(at.x + s.nx * 0.02, at.y, at.z + s.nz * 0.02); m.scale.setScalar(0.09 + Math.random() * 0.05); this.group.add(m); this.puffs.push({ m, v: { x: 0, y: 0, z: 0 }, grow: 0, life: 0.03, t: 0, alpha: 1 });
+  }
+  /** The piece that was cut loose drops out on the other side. */
+  cutout({ at, n, wall }) { const c = this.shade(at); for (let k = 0; k < 9; k++) this.throw(wall.kind === 'door' || wall.kind === 'boards' ? this.sticks : this.chunks, { x: at.x + (n.z ? rnd(0.15) : -n.x * wall.t), y: at.y + rnd(0.15), z: at.z + (n.x ? rnd(0.15) : -n.z * wall.t) }, { x: -n.x, y: 0, z: -n.z }, 0.7, 0.6 + Math.random() * 0.8); for (let k = 0; k < 26; k++) this.throw(this.sparks, at, { x: rnd(0.7), y: 0.1, z: rnd(0.7) }, 1.4, 0.5 + Math.random(), { dies: 0.3 + Math.random() * 0.6 }); this.puff(at, { x: -n.x * 0.3, y: 0.3, z: -n.z * 0.3 }, 0.2, 0.8, 1.4, c, 0.4); this.house.stuff(wall); }
   near(at) { for (const k of this.things.keys()) if (k.wall && Math.hypot(k.x - at.x, k.z - at.z) < 0.3) return k; return null; }
   glass(e) { const o = e.pane.opening, w = o.b - o.a, g = this.house.glass[e.pane.id]; if (g) g.visible = false; for (let k = 0; k < 46; k++) { const u = o.a + Math.random() * w, y = o.y + o.y0 + 0.05 + Math.random() * (o.y1 - o.y0 - 0.1); this.throw(this.shards, o.axis === 'x' ? { x: u, y, z: o.at } : { x: o.at, y, z: u }, { x: rnd(1), y: 0, z: rnd(1) }, 1.1, 0.6 + Math.random() * 1.6); } }
   /** Boards come down, or lose a piece. */
@@ -116,7 +127,9 @@ export class Effects {
   // ---------- Every frame ----------
   draw(dt) {
     const m = this.tmp, e = new THREE.Vector3(), s = new THREE.Vector3();
+    for (const f of this.view.match.fighters) if (f.busy?.kind === 'cutter') this.cutting(f, dt);
     for (const b of this.bits) {
+      if (b.dies !== undefined && !b.done && (b.dies -= dt) <= 0) { b.done = true; b.pool.set(b.i, m.makeScale(0, 0, 0)); continue; } if (b.done && b.dies !== undefined) continue;
       if (!b.rest) {
         b.vy -= 11 * dt; const ox = b.x, oz = b.z; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.r.x += b.sx * dt; b.r.y += b.sy * dt;
         if ((this.view.tick + b.i) % 3 === 0) { const d = Math.hypot(b.vx, b.vz); if (d > 0.4) { const h = this.view.world.ray(ox, Math.max(b.floor + 0.03, b.y), oz, b.vx / d, 0, b.vz / d, d * dt * 3 + 0.03); if (h && !(h.kind === 'wall' && h.t < 0.01)) { b.vx *= -0.25; b.vz *= -0.25; b.x = ox; b.z = oz; } } }
@@ -136,8 +149,11 @@ export class Effects {
     const match = this.view.match, now = new Set([...match.charges, ...match.thrown, ...match.placed, ...(match.device ? [match.device] : [])]);
     for (const t of now) { let o = this.things.get(t); if (!o) { o = t.site ? alarm(this.mats) : this.house.model(t.wall ? 'charge' : t.kind === 'camera' ? 'gnomecam' : t.kind); this.group.add(o); this.things.set(t, o); const pin = o.getObjectByName('pin_' + t.kind); if (pin) pin.visible = false; if (t.wall) { o.position.set(t.x + t.nx * 0.01, t.y, t.z + t.nz * 0.01); o.rotation.y = Math.atan2(t.nx, t.nz); } else if (!match.thrown.includes(t)) { o.position.set(t.x, (t.y ?? 0) + 0.012, t.z); o.rotation.y = t.yaw + Math.PI; } } if (match.thrown.includes(t)) { o.position.set(t.x, t.y, t.z); o.rotation.x += t.vz * dt * 3; o.rotation.z -= t.vx * dt * 3; } }
     if (match.device) { const o = this.things.get(match.device), on = match.device.next > 0 && match.device.next > 0.28 + 2.3 * Math.max(0, match.clock / 45) - 0.12; o.userData.led.visible = on && !match.device.off; }
+    for (const q of this.toppled) if (q.t < 1.3) { q.t += dt; const a = Math.min(1, (q.t / 0.5) ** 2), hop = q.t > 0.5 ? Math.abs(Math.sin((q.t - 0.5) * 8)) * 0.05 * Math.max(0, 1 - (q.t - 0.5) / 0.8) : 0; q.o.rotation.x = q.way * (Math.PI / 2 * a - hop); q.o.position.y = q.y + 0.012 + a * 0.05; }
     for (const [t, o] of this.things) if (!now.has(t)) { this.group.remove(o); this.things.delete(t); }
   }
+  /** A folding screen is knocked over, and stays on the floor. way: 1 to its front. */
+  topple({ p, way }) { const o = this.house.model('mantlet'); o.rotation.order = 'YXZ'; o.position.set(p.x, p.y + 0.012, p.z); o.rotation.y = p.yaw + Math.PI; this.group.add(o); this.toppled.push({ o, t: 0, way, y: p.y }); if (this.toppled.length > 6) this.group.remove(this.toppled.shift().o); this.puff({ x: p.x, y: p.y + 0.15, z: p.z }, { x: 0, y: 0.2, z: 0 }, 0.3, 1.2, 0.8, this.shade({ x: p.x, y: p.y + 0.5, z: p.z }), 0.25); }
   /** An empty magazine falls out of a gun and stays where it lands. */
   drops(e, hands, seen, landed) {
     const mine = e.f === seen, gun = mine ? hands.guns?.[e.f.gun]?.m : this.view.people.list.get(e.f)?.guns[e.f.gun]; if (!gun) return; const o = paint(this.house.model('mag_' + e.id), e.id, e.f.guns[e.f.gun].skin, true), q = new THREE.Quaternion(), box = new THREE.Box3().setFromObject(o), mid = box.getCenter(new THREE.Vector3()), g = new THREE.Group(); o.position.sub(mid); g.add(o); gun.updateWorldMatrix(true, false); g.position.copy(mid).applyMatrix4(gun.matrixWorld); g.quaternion.copy(gun.getWorldQuaternion(q)); this.group.add(g);
@@ -150,6 +166,6 @@ export class Effects {
       if (d.down) { d.t += dt; const side = new THREE.Vector3(1, 0, 0).applyQuaternion(d.g.quaternion), up = new THREE.Vector3(0, side.y < 0 ? -1 : 1, 0), k = 1 - Math.exp(-14 * dt); d.g.quaternion.slerp(new THREE.Quaternion().setFromUnitVectors(side, up).multiply(d.g.quaternion), k); d.g.position.y = Math.max(d.floor, d.g.position.y); if (d.t > 0.4) { d.g.position.y += (d.floor - d.g.position.y) * k; d.v.multiplyScalar(1 - k); d.v.y = 0; } }
     }
   }
-  dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.isInstancedMesh) { o.dispose(); } }); }
+  dispose() { this.scene.remove(this.group); this.rod.dispose(); free(this.group, this.view.models); }
 }
 void Heap;

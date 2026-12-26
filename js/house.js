@@ -43,6 +43,16 @@ export class Heap {
   }
 }
 
+/** Gives back the graphics memory of everything under `group` that was made for one round. Shapes that belong to the models stay, and so does all under the things in `keep`. */
+export function free(group, models, keep = new Set()) {
+  const shared = new Set(); for (const m of Object.values(models)) m.traverse((o) => { if (o.geometry) shared.add(o.geometry); });
+  const visit = (o) => {
+    if (keep.has(o)) return; for (const c of o.children) visit(c); if (o.isInstancedMesh) o.dispose(); if (o.geometry && !shared.has(o.geometry)) o.geometry.dispose();
+    for (const m of [].concat(o.material ?? [])) if (m.map?.isCanvasTexture) m.map.dispose(); // painted signs, pictures and letters
+  };
+  visit(group);
+}
+
 export class House {
   constructor(scene, mats, models, world) {
     Object.assign(this, { scene, mats, models, world, group: new THREE.Group(), loose: new Map(), seen: new Map() });
@@ -87,19 +97,21 @@ export class House {
     for (const w of this.world.walls) {
       if (this.seen.get(w) === w.version) continue;
       this.seen.set(w, w.version);
+      for (const p of w.plates ?? []) if (!p.cut && this.holed(w, p)) { p.cut = true; for (const g of p.drawn ?? []) this.panels.remove(g); } // a hole in the steel: from now on it is drawn piece by piece
       const old = this.loose.get(w); if (w.kind === 'boards') { if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } const g = new THREE.Group(); if (!w.open) this.planks(w).meshes(this.mats, g); g.position.y = w.y ?? 0; this.group.add(g); this.loose.set(w, g); continue; }
       if (old) { for (const c of old.children) c.geometry.dispose(); this.group.remove(old); } else this.unmerge(w);
       const g = new THREE.Group(); if (!w.open) this.build(w).meshes(this.mats, g); this.group.add(g); this.loose.set(w, g);
-      for (const p of w.plates ?? []) if (!p.drawn) { p.drawn = true; this.panel(w, p); }
+      for (const p of w.plates ?? []) if (!p.drawn && !p.cut) p.drawn = this.panel(w, p);
     }
   }
   panel(w, [a, b]) {
-    const mid = w.from + ((a + b) / 2) * CELL;
+    const mid = w.from + ((a + b) / 2) * CELL, made = [];
     for (const s of [-1, 1]) {
       const p = this.model('panel'), off = w.at + s * (w.t / 2 + 0.02); p.scale.x = ((b - a) * CELL) / 2;
       if (w.axis === 'x') { p.position.set(mid, w.y, off); p.rotation.y = s > 0 ? 0 : Math.PI; } else { p.position.set(off, w.y, mid); p.rotation.y = s > 0 ? Math.PI / 2 : -Math.PI / 2; }
-      const d = new THREE.Mesh(this.flat ??= new THREE.PlaneGeometry(0.84, 0.42), this.mats.get('stencil')); d.position.set(0, 1.36, 0.105); d.rotation.z = 0.03; d.receiveShadow = true; p.add(d); this.panels.add(p);
+      const d = new THREE.Mesh(this.flat ??= new THREE.PlaneGeometry(0.84, 0.42), this.mats.get('stencil')); d.position.set(0, 1.36, 0.105); d.rotation.z = 0.03; d.receiveShadow = true; p.add(d); this.panels.add(p); made.push(p);
     }
+    return made;
   }
   /** Boards across an opening: planks two squares high, and two uprights behind them. */
   planks(w) {
@@ -110,7 +122,13 @@ export class House {
     const lo = w.opening.type === 'window' ? w.opening.y0 - 0.08 : 0.02; for (const c of [0.16, nu * CELL - 0.26]) { const u = Math.floor(c / CELL); let v = Math.round(lo / CELL), s = v; for (; v <= nv; v++) if (v === nv || !w.has(u, v)) { if (v - s > 2) this.slab(w, h, 'pine', c, c + 0.09, s * CELL + 0.02, v * CELL - 0.02, w.side * 0.02, w.side * 0.045, 0.5); s = v + 1; } }
     return h;
   }
-  build(w) { return this.shape(w).lift(w.y); }
+  build(w) { const h = this.shape(w); this.steel(w, h); return h.lift(w.y); }
+  holed(w, [a, b]) { for (let v = 0; v < w.nv; v++) for (let u = a; u < b; u++) if (w.whole[v * w.nu + u] && !w.cells[v * w.nu + u]) return true; return false; }
+  /** What is left of steel panels with a hole in them. */
+  steel(w, h) {
+    for (const p of w.plates ?? []) { if (!p.cut) continue; const [a, b] = p, n = w.t / 2, there = (u, v) => w.cells[v * w.nu + u] === 2;
+      for (let v = 0; v < w.nv; v++) for (let u = a, from = -1; u <= b; u++) { const ok = u < b && there(u, v); if (ok && from < 0) from = u; if (ok || from < 0) continue; const rib = v % 7 === 0 || v === w.nv - 1; for (const s of [-1, 1]) this.slab(w, h, rib ? 'bluesteel' : 'steel', from * CELL, u * CELL, v * CELL, (v + 1) * CELL, s * n, s * (n + (rib ? 0.05 : 0.036)), 0.6); from = -1; } }
+  }
   /** One wall, as if its foot were at 0. */
   shape(w) {
     const all = new Heap(), { nu, nv } = w, alongX = w.axis === 'x', half = w.t / 2; let h = all; const broken = (u, v) => u >= 0 && v >= 0 && u < nu && v < nv && w.whole[v * nu + u] && !w.cells[v * nu + u];
@@ -360,7 +378,7 @@ export class House {
     for (const f of match.fighters) {
       const b = f.busy; if (!b?.at) continue; const W = work(b, (this.doing ??= {}).L ? this.doing : undefined); this.doing = W;
       if (W.item) { // what they are putting down, between their hands
-        let o = this.jobs.get(b); if (!o) { o = W.item === 'alarm' ? alarm() : this.model(W.item); this.jobs.set(b, o); this.group.add(o); } const c = Math.cos(f.yaw), n = Math.sin(f.yaw), [r, u, d] = W.put; o.position.set(b.at.x + c * r + n * d, b.at.y + u, b.at.z - n * r + c * d); o.rotation.order = 'YXZ'; o.rotation.y = W.item === 'charge' ? Math.atan2(b.spot.nx, b.spot.nz) : f.yaw + Math.PI; o.rotation.x = W.tip; o.rotation.z = -W.roll; if (W.size.length) o.scale.set(...W.size); else o.scale.setScalar(W.size); continue;
+        let o = this.jobs.get(b); if (!o) { o = W.item === 'alarm' ? alarm() : this.model(W.item); this.jobs.set(b, o); this.group.add(o); } const c = Math.cos(f.yaw), n = Math.sin(f.yaw), [r, u, d] = W.put; o.position.set(b.at.x + c * r + n * d, b.at.y + u, b.at.z - n * r + c * d); o.rotation.order = 'YXZ'; o.rotation.y = W.item === 'charge' ? Math.atan2(b.spot.nx, b.spot.nz) : f.yaw + Math.PI; o.rotation.x = W.tip; o.rotation.z = -W.roll; if (b.kind === 'mantlet') o.rotation.y = b.spot.yaw + Math.PI; if (W.size.length) o.scale.set(...W.size); else o.scale.setScalar(W.size); continue;
       }
       if (b.kind !== 'board' && b.kind !== 'seal') continue; let g = this.jobs.get(b);
       if (!g) {
@@ -381,5 +399,5 @@ export class House {
       const turn = x ? -a : a, c = Math.cos(turn), n = Math.sin(turn), px = x ? w.from : w.at, pz = x ? w.at : w.from; g.rotation.y = turn; g.position.set(px - (px * c + pz * n), swing * 0.004, pz - (-px * n + pz * c)); // about its hinges
     }
   }
-  dispose() { this.scene.remove(this.group); this.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); }); for (const g of [this.walls, ...this.loose.values()]) for (const c of g.children) c.geometry?.dispose(); }
+  dispose() { this.scene.remove(this.group); free(this.group, this.models, new Set([this.props])); }
 }

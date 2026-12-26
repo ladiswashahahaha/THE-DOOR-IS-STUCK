@@ -32,7 +32,7 @@ export class Range extends Match {
     for (const g of f.guns) g.spare = g.s.spare; f.plates = RULES.plates; // there is always more of everything
     if (f.gadgets < f.full) { if ((f.empty = (f.empty ?? 0) + dt) > W.refill && !f.busy && !f.toss) { f.gadgets++; f.empty = 0; } } else { f.full ??= f.gadgets; f.empty = 0; }
     if (this.time - f.hurtAt > 3) f.hp = Math.min(f.max, f.hp + 30 * dt);
-    for (const p of this.placed) if (['spikes', 'tripwire'].includes(p.kind) && p.team !== 'range') { p.age = (p.age ?? 0) + dt; if (p.age > 2.5) p.team = 'range'; } // nobody else is here to walk into them, so they will do for you
+    for (const p of this.placed) if (['spikes', 'tripwire', 'wire', 'floodlight'].includes(p.kind) && p.team !== 'range') { p.age = (p.age ?? 0) + dt; if (p.age > 2.5) p.team = 'range'; } // nobody else is here to walk into them, so they will do for you
     for (const t of this.targets) this.stand(t, dt); this.running(dt);
   }
   judge() {} // nobody wins

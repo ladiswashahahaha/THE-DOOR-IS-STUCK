@@ -105,6 +105,13 @@ div.over { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 26px; }
 #kitopts.paints { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); max-height: calc(100vh - min(30vh, 260px) - 230px); min-height: 190px; overflow: auto; padding: 5px 5px 5px 0; } #kitopts.paints button { min-width: 0; } #kitopts .locked canvas { opacity: 0.55; } #kitopts .locked b { color: #b9b4a5; } #kitopts .peek { outline: 2px solid #ffffff70; outline-offset: -2px; } #kitsay .todo { color: var(--hot); font-weight: 700; }
 .fresh { font-style: normal; font-size: 14px; font-weight: 700; background: var(--hot); color: #17120a; padding: 1px 6px; margin-left: 7px; vertical-align: 2px; }
 
+/* your own keys */
+#menu:has(#keys:not([hidden])) { background: #090a0cf2; } #menu #keys { width: min(1280px, 100%); } #keys .lead { margin: 16px 0 20px; min-height: 2.9em; max-width: 44em; }
+#keylist { columns: 2; column-gap: 64px; } #keylist > div { break-inside: avoid; margin-bottom: 22px; } #keylist > div:first-child { break-after: column; } #keylist h3 { margin: 0 0 8px; font-size: 26px; line-height: 1; }
+.key { display: grid; grid-template-columns: minmax(0, 1fr) 132px 132px; gap: 4px; align-items: center; margin-bottom: 4px; } .key button { min-height: 38px; padding: 5px 10px; font-size: 18px; text-align: center; white-space: nowrap; } .key button.on { background: var(--hot); color: #17120a; font-weight: 700; } .key.bare span, .key.bare button:not(.on):nth-child(2) { color: var(--hot); }
+@media (max-width: 860px) { #keylist { columns: 1; } #keylist > div:first-child { break-after: auto; } .key { grid-template-columns: minmax(0, 1fr) 104px 104px; } }
+#help :is(kbd, table span) { font: inherit; font-weight: 700; }
+
 /* the service record */
 .badge { display: inline-block; width: 1em; line-height: 0; } .badge svg { width: 100%; height: auto; fill: var(--hot); } .badge .not { fill: #ffffff30; } .xpbar { height: 9px; background: #ffffff26; } .xpbar i { display: block; height: 100%; background: var(--hot); }
 #title nav [data-go=record] .badge { width: 25px; margin: 0 9px 0 6px; vertical-align: -5px; } #title nav [data-go=record] small { font-size: 20px; font-weight: 500; color: #d3cdbd; } #title nav [data-go=record]:is(:hover, :focus-visible) :is(small, svg) { color: #17120a; fill: #17120a; } #title nav [data-go=record]:is(:hover, :focus-visible) .not { fill: #17120a50; }

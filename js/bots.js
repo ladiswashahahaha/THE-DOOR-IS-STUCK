@@ -1,5 +1,6 @@
 // The bots. They get the same body, guns and gadgets as you, only see what is in front of them, need time to react and
 // have to turn before they can shoot. What they'd press comes out as the same input the player gives. No graphics here.
+import { TRAPS, satchelOf, screenSpot } from './traps.js';
 import { weak } from './acts.js';
 import { roomAt, siteAt } from './map.js';
 import { DOOR, DUCK, VAULT } from './world.js';
@@ -281,10 +282,18 @@ export class Brain {
     this.watch = spots.map((o) => ({ ...o, far: Math.hypot(o.x - e.x, o.y - e.y, o.z - e.z) })).filter((p) => { const k = 1 - 0.25 / p.far; return p.far > 0.8 && p.far < 14 && m.world.clear(e, { x: e.x + (p.x - e.x) * k, y: e.y + (p.y - e.y) * k, z: e.z + (p.z - e.z) * k }); }).sort((a, b) => a.far - b.far);
     if (!this.watch.length) { const d = f.look(); this.watch = [{ x: f.x - d.x * 5, y: f.y + 1.4, z: f.z - d.z * 5, far: 5 }]; }
   }
+  /** Their remote charge, lying somewhere or still in the air. */
+  waiting() { const { f, m } = this; return satchelOf(m, f) ?? m.thrown.find((g) => g.kind === 'satchel' && g.by === f); }
+  /** Is somebody they know about close enough to it, and no friend? */
+  worthIt() {
+    const { f, m } = this, p = satchelOf(m, f), R = TRAPS.satchel.near; if (!p || m.phase !== 'action' || Math.hypot(p.x - f.x, p.z - f.z) < R + 1.2) return false; const by = (q, r) => Math.abs(q.y - p.y) < 1.5 && Math.hypot(q.x - p.x, q.z - p.z) < r;
+    return !m.team(f.team, true).some((o) => o !== f && by(o, R + 1)) && [...m.known[f.team]].some(([o, q]) => o.alive && m.time - q.at < 1.5 && by(q, R));
+  }
   gear(k) {
     const { f, m } = this;
     const g = f.guns[f.gun];
     if (g.ammo <= 0 && f.reload <= 0) { if (this.foe && f.gun === 0 && f.guns[1].ammo > 0 && !f.was.swap) k.swap = true; else if (g.spare) k.reload = !f.was.reload; else if (!f.was.swap) k.swap = true; }
+    if (f.gadget === 'satchel' && this.waiting()) { if (!f.was.gadget && !f.busy && !f.toss && this.worthIt()) k.gadget = true; return; }
     if (f.gadgets <= 0 || f.was.gadget || f.busy) return;
     this.gearWait = (this.gearWait ?? 0) - 1 / 60; if (this.gearWait > 0) return;
     if (f.gadget === 'shield') { // up when they go in or see somebody, away when there is nothing left to shoot with
@@ -292,9 +301,12 @@ export class Brain {
     }
     const use = () => { k.gadget = true; this.gearWait = 5; };
     if (f.gadget === 'firstaid' && !this.sees && this.lost > 1.5 && m.team(f.team, true).some((o) => o.hp < o.max * 0.55 && far(o, f) < 2.8)) use();
-    if (['spikes', 'camera', 'tripwire'].includes(f.gadget) && !this.foe && !k.use) { // next to a way in
-      const o = m.world.openings.find((o) => o.type !== 'garage' && o.type !== 'slot' && !this.done.has(o.id) && Math.abs(o.y - f.y) < 1 && Math.hypot(o.x - f.x, o.z - f.z) < 2.1 && Math.hypot(o.x - f.x, o.z - f.z) > 0.7);
-      if (o || (m.phase === 'prep' && m.clock < 3)) { if (o) { this.done.add(o.id); if (f.gadget === 'tripwire' && Math.abs(gap(this.yaw, toYaw(o.x - f.x, o.z - f.z))) > 0.5) { this.done.delete(o.id); this.want = { x: o.x, z: o.z, y: o.y + 0.6, keen: true }; return; } } this.want = o ? { x: o.x, z: o.z, y: o.y + 0.6 } : this.want; use(); }
+    if (['spikes', 'camera', 'tripwire', 'wire', 'floodlight', 'satchel'].includes(f.gadget) && !this.foe && !k.use) { // next to a way in
+      const o = m.world.openings.find((o) => o.type !== 'garage' && o.type !== 'slot' && !this.done.has(o.id) && Math.abs(o.y - f.y) < 1 && Math.hypot(o.x - f.x, o.z - f.z) < (f.gadget === 'satchel' ? 5 : f.gadget === 'floodlight' ? 3.5 : 2.1) && Math.hypot(o.x - f.x, o.z - f.z) > 0.7);
+      if (o || (m.phase === 'prep' && m.clock < 3 && f.gadget !== 'satchel')) { if (o) { this.done.add(o.id); if (['tripwire', 'floodlight', 'satchel'].includes(f.gadget) && Math.abs(gap(this.yaw, toYaw(o.x - f.x, o.z - f.z))) > 0.5) { this.done.delete(o.id); this.want = { x: o.x, z: o.z, y: o.y + 0.6, keen: true }; return; } } this.want = o ? { x: o.x, z: o.z, y: o.y + 0.6 } : this.want; use(); }
+    }
+    if (f.gadget === 'mantlet' && !this.foe && !k.use && !this.moving && roomAt(f.x, f.z, f.y)) { // between them and a way in they are watching
+      const o = this.watch.find((p) => p.far > 2.2 && p.far < 9); if (o) { if (Math.abs(gap(this.yaw, toYaw(o.x - f.x, o.z - f.z))) > 0.4) this.want = { x: o.x, z: o.z, y: o.y, keen: true }; else if (screenSpot(m, f)) use(); else this.gearWait = 3; }
     }
     if (f.gadget === 'cutter' && m.phase === 'action' && this.phase === 'inside' && !this.foe && !this.sees && this.last && m.time - this.last.at < 8 && far(this.last, f) < 9) { // somebody is behind this wall: a hole to shoot them through
       const s = m.cutSpot(f), d = f.look(); if (s && (this.last.x - f.x) * d.x + (this.last.z - f.z) * d.z > 1.5) { use(); this.gearWait = 16; }

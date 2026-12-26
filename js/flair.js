@@ -55,7 +55,7 @@ export class Flair {
   /** Before a round. */
   brief(match, wins) {
     this.follow(match); this.kills = 0; $('pick').style.setProperty('--shot', `url(${picture(match.map.id)})`); $('pick').dataset.side = match.side;
-    $('standing').replaceChildren(el('b', 'us', numbers(match)[0]), el('b', 'them', numbers(match)[1]), squares(this.rounds, wins, true));
+    $('jobaims').replaceChildren(); $('standing').replaceChildren(el('b', 'us', numbers(match)[0]), el('b', 'them', numbers(match)[1]), squares(this.rounds, wins, true));
   }
   /** Somebody went down: counted for the results. */
   downed(e, match) { this.follow(match); if (match.player && e.by === match.player && e.f.team !== e.by.team && e.f.team !== 'civil') this.kills++; }

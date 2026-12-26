@@ -32,7 +32,7 @@ export class MissionScreen {
   /** The screen before a mission: the same one as before a round, with other words. */
   brief(m) {
     const d = m.mission; $('roundline').textContent = `${d.part}: ${where(d)}, ${m.sky.name.toLowerCase()}. ${TEAM_NAMES[d.side]}`; $('job').textContent = d.name; $('jobtext').textContent = d.brief;
-    $('standing').replaceChildren(el('ul', 'aims', ...extrasOf(d).map((t, k) => el('li', this.done[d.id]?.[k + 1] ? 'got' : '', el('i'), t))));
+    $('standing').replaceChildren(); $('jobaims').replaceChildren(el('ul', 'aims', ...extrasOf(d).map((t, k) => el('li', this.done[d.id]?.[k + 1] ? 'got' : '', el('i'), t))));
   }
   /** Afterwards. fresh: how many of the stars are new. */
   results(m, tally) {
